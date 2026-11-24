@@ -138,3 +138,25 @@ def test_checklist_schedule_line_builds_a_rehearsal_plan_only_with_the_flag(rehe
     status, text = a3_launch.check_schedule("evodevo/experiments/configs/benchmark.yaml", dt.timezone.utc,
                                             rehearsal=True)
     assert status == "FAIL" and "REHEARSAL" in text
+
+
+@pytest.mark.parametrize("grid", [None, 5, 7])
+def test_progress_and_dashboard_read_grid_qualified_and_legacy_run_directories(tmp_path, grid):
+    """I7 rehearsal finding: progress.compute (and the dashboard's current-phase
+    count) looked for arm/task/seed_N only, so every A3 campaign read 0%."""
+    from evodevo.campaign import progress
+    from evodevo.campaign.plan import RunPlan
+    config = {"eval_budget": 4, "ppo_seeds": 2, **({"grid_size": grid} if grid else {})}
+    run = {"arm": "nca", "task": "Walker-v0", "seed": 3, "config": config}
+    manifest = {"campaign_id": "t", "status": "running", "started_at": 0,
+                "plan": {"phases": [{"task": "Walker-v0", "key": "Walker-v0", "runs": [run]}]},
+                "phase_status": {}}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    directory = tmp_path / "runs" / RunPlan(**run).run_key
+    assert ("grid_" in str(directory)) == bool(grid)
+    directory.mkdir(parents=True)
+    rows = [{"eval_index": i, "generation": 0, "valid": True, "fitness": 0.0} for i in range(3)]
+    (directory / "run_log.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    snapshot = progress.compute(tmp_path, now=10.0)
+    assert snapshot["evaluations_done"] == 3 and snapshot["trainings_done"] == 6
+    assert snapshot["trainings_planned"] == 8

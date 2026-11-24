@@ -88,6 +88,15 @@ def _stage_planned(stage: dict, plan: dict) -> int:
     return int(stage.get("n", 0)) * champions
 
 
+def run_key(run: dict, task: str) -> str:
+    """``plan.RunPlan.run_key`` without importing plan (this module stays
+    stdlib-only for the watchdog): grid-qualified for explicit grids (A3),
+    ``arm/task/seed_N`` otherwise. A run without its own task takes ``task``."""
+    grid = (run.get("config") or {}).get("grid_size")
+    base = f"{run['arm']}/{run.get('task', task)}"
+    return f"{base}/grid_{grid}/seed_{run['seed']}" if grid is not None else f"{base}/seed_{run['seed']}"
+
+
 def compute(root, now: float | None = None, *, include_journal: bool = False,
             include_fitness: bool = False) -> dict:
     """Progress of the campaign in ``root``. ``include_journal`` adds the
@@ -120,7 +129,7 @@ def compute(root, now: float | None = None, *, include_journal: bool = False,
                 config = run.get("config", {})
                 budget = int(config.get("eval_budget", 0))
                 seeds = int(config.get("ppo_seeds", 1) or 1)
-                directory = os.path.join(root, "runs", run["arm"], phase["task"], f"seed_{run['seed']}")
+                directory = os.path.join(root, "runs", run_key(run, phase["task"]))
                 counts = run_log_counts(os.path.join(directory, "run_log.jsonl"), budget, include_fitness)
                 u_runs += 1
                 u_total += budget

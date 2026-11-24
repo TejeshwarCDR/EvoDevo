@@ -261,8 +261,10 @@ def collect(root: str, now: float | None = None, telemetry: dict | None = None) 
     if stage is not None:
         phase_total, completed_phase = stage_totals[stage["stage_id"]]
     else:
-        completed_phase = sum(len(_rows(os.path.join(root, "runs", r["arm"], task,
-                                                f"seed_{r['seed']}", "run_log.jsonl"))) for r in runs)
+        from .plan import RunPlan
+        completed_phase = sum(len(_rows(os.path.join(root, "runs", RunPlan(r["arm"], r.get("task", task), r["seed"],
+                                                                           r["config"]).run_key, "run_log.jsonl")))
+                              for r in runs)
         phase_total = sum(int(r["config"]["eval_budget"]) for r in runs)
     worker_count = len(manifest.get("worker_slots", {}).get("slots", []))
     phase_started = float(status.get(key, {}).get("started_at", manifest.get("started_at", now)))
