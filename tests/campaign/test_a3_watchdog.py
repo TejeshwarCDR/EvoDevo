@@ -331,3 +331,33 @@ def test_a_legacy_ntfy_topic_url_file_drives_the_watchdog(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert sink.requests[0]["path"] == "/evodevo-lab"
     assert sink.requests[0]["headers"]["Title"].startswith("[lab] camp: daily summary")
+
+
+def test_scheduler_killed_alone_is_gone_although_its_group_lives(tmp_path):
+    """I7 rehearsal: after kill -9 of the scheduler PID only, its orphaned
+    workers keep the process group alive. A running heartbeat of that same
+    group with a dead pid means GONE; one from an earlier group (a resume
+    starting up) does not."""
+    import json
+    import os
+    import subprocess
+    import sys
+    from evodevo.campaign.watchdog import Watchdog
+    camp = tmp_path / "camp"
+    camp.mkdir()
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    group = os.getpgrp()  # alive: this test's own group
+    (camp / "scheduler.pgid").write_text(f"{group}\n")
+    dog = Watchdog(camp, {"machine_id": "mac"}, state_path=tmp_path / "s.json", clock=lambda: 0.0)
+
+    def beat(**fields):
+        (camp / "heartbeat.json").write_text(json.dumps({"state": "running", "pgid": group, "pid": dead.pid, **fields}))
+    beat()
+    assert dog.scheduler_alive() is False
+    beat(pgid=group + 1)  # an earlier scheduler's heartbeat, before the new one writes its own
+    assert dog.scheduler_alive() is True
+    beat(pid=os.getpid())
+    assert dog.scheduler_alive() is True
+    beat(state="exited_clean")
+    assert dog.scheduler_alive() is True

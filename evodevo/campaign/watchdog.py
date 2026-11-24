@@ -199,16 +199,27 @@ class Watchdog:
         return now - max(stamps), "newest scheduler-written file (legacy)"
 
     def scheduler_alive(self):
-        """True, False, or None when there is nothing to check."""
+        """True, False, or None when there is nothing to check.
+
+        The group in ``scheduler.pgid`` decides, except that a "running"
+        heartbeat written by that same group whose pid is dead also means
+        gone: after a kill of the scheduler alone, its orphaned workers (and
+        the pane's shell and tee) keep the group alive (I7 rehearsal). A
+        heartbeat from an earlier group (a resume starting up) is ignored."""
+        beat = None if self.legacy else progress_mod.read_json(os.path.join(self.dir, "heartbeat.json"), None)
+        running = isinstance(beat, dict) and beat.get("state") == "running"
         try:
             with open(os.path.join(self.dir, "scheduler.pgid"), encoding="ascii") as handle:
-                return machine.group_alive(handle.read().strip())
+                pgid = handle.read().strip()
         except OSError:
-            pass
-        if not self.legacy:
-            beat = progress_mod.read_json(os.path.join(self.dir, "heartbeat.json"), None)
-            if isinstance(beat, dict) and beat.get("state") == "running":
-                return machine.pid_alive(beat.get("pid"))
+            pgid = None
+        if pgid is not None:
+            alive = machine.group_alive(pgid)
+            if alive and running and str(beat.get("pgid")) == pgid and machine.pid_alive(beat.get("pid")) is False:
+                return False
+            return alive
+        if running:
+            return machine.pid_alive(beat.get("pid"))
         return None
 
     def check_liveness(self, now, status):
