@@ -121,6 +121,8 @@ def grid_arm_kwargs(grid_size: int, arm_id: str, base_encoder: str, path=None) -
             "refusing to build the config: there are no default settings for this grid")
     if not isinstance(entry, dict):
         raise GridDecisionsError(f"{where} must be a mapping")
+    if entry.get("provenance", {}).get("status") not in (None, "PASS"):
+        raise GridDecisionsError(f"{where}: grid study is not deployable: {entry['provenance']['status']}")
     unknown = sorted(set(entry) - _GRID_KEYS)
     if unknown:
         raise GridDecisionsError(f"{where}: unknown key(s) {unknown}")
@@ -142,8 +144,9 @@ def grid_arm_kwargs(grid_size: int, arm_id: str, base_encoder: str, path=None) -
     if base_encoder == "rule_based":
         from evodevo.encoders.rule_based._rules.interpreter import HARD_MAX_ITERATIONS
         if dev_steps > HARD_MAX_ITERATIONS:
-            raise GridDecisionsError(f"{where}: dev_steps {dev_steps} exceeds the rule interpreter's "
-                                     f"HARD_MAX_ITERATIONS ({HARD_MAX_ITERATIONS})")
+            if dev_steps > 400:
+                raise GridDecisionsError(f"{where}: dev_steps {dev_steps} exceeds the registered sweep (400)")
+            kwargs["extended_horizon"] = True
 
     mutation = entry.get("mutation")
     if base_encoder not in MUTATION_PARAMS:
@@ -151,7 +154,9 @@ def grid_arm_kwargs(grid_size: int, arm_id: str, base_encoder: str, path=None) -
     if not isinstance(mutation, dict) or not isinstance(mutation.get(base_encoder), dict) \
             or not mutation[base_encoder]:
         raise GridDecisionsError(f"{where} has no mutation parameters for encoder {base_encoder!r}")
-    params = mutation[base_encoder]
+    # New records explicitly name direct_v as well. Its one-draw encoder
+    # parameter remains equal to direct's (section 2 / fairness gate).
+    params = mutation.get(arm_id, mutation[base_encoder])
     bad = sorted(set(params) - MUTATION_PARAMS[base_encoder])
     if bad:
         raise GridDecisionsError(f"{where}: mutation[{base_encoder!r}] has unknown parameter(s) {bad}; "
@@ -162,3 +167,12 @@ def grid_arm_kwargs(grid_size: int, arm_id: str, base_encoder: str, path=None) -
                                      f"number, got {value!r}")
         kwargs[name] = value
     return kwargs
+
+
+def grid_gen0_sampler(grid_size, path=None):
+    """The grid study's direct_v gen0 decision; old records may omit it."""
+    entry = load_grid_decisions(path)["grids"].get(str(grid_size), {})
+    mode = entry.get("provenance", {}).get("gen0_sampler")
+    if mode not in (None, "rejection", "evogym"):
+        raise GridDecisionsError(f"grid {grid_size}: unknown direct_v gen0_sampler {mode!r}")
+    return mode

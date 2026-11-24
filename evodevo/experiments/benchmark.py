@@ -605,6 +605,11 @@ def resolve_configs(bconfig: BenchmarkConfig) -> dict:
                     resolved[(arm.arm_id, task)], grid_size=n, grid_shape=(n, n))
             sampler = arm.resolved_sampler()
             if sampler is not None:
+                if uses_grid_decisions(grid_size):
+                    from evodevo.experiments.grid_settings import grid_gen0_sampler
+                    mode = grid_gen0_sampler(grid_size, getattr(bconfig, "grid_decisions_path", None))
+                    if mode is not None:
+                        sampler = {**sampler, "gen0_sampler": mode}
                 # Amendment 3 sampler arm (direct_v); check_fairness validates it.
                 resolved[(arm.arm_id, task)] = dataclasses.replace(resolved[(arm.arm_id, task)], sampler=sampler)
     return resolved

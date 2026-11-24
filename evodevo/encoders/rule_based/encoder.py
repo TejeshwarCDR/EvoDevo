@@ -118,10 +118,15 @@ class RuleBasedEncoder(Encoder):
         boundary: str = "no_op",
         neighbourhood: str = "von_neumann",
         action_monotonicity: str = "unrestricted",
+        extended_horizon: bool = False,
     ):
         self.grid_shape = tuple(grid_shape)
         self.factors = factors
         self.developmental_iterations = factors.dev_steps
+        # Amendment 3 only: repeated synchronous one-step calls permit the
+        # fitness-blind T<=400 (+5 shift) sweep without changing the legacy
+        # interpreter's 105-step safety ceiling or its default trajectory.
+        self.extended_horizon = extended_horizon
         self._initial_condition = get_initial_condition(factors.init_condition)
         # factors.mutation_scale multiplies this arm's own mutation
         # probability -- it does not change the mutation operator itself
@@ -251,6 +256,8 @@ class RuleBasedEncoder(Encoder):
               tests/encoders/test_rule_based_readout_policy.py).
         """
         if self.readout_mode == "fixed_t":
+            if self.extended_horizon:
+                return self.develop_trajectory(genome)[-1]
             initial_grid = self._initial_condition.as_discrete_grid(self.grid_shape)
             body = develop_rules(
                 genome,
@@ -286,6 +293,27 @@ class RuleBasedEncoder(Encoder):
         count t=0..developmental_iterations, which is cheap at this grid
         size/iteration cap and keeps the interpreter itself untouched."""
         initial_grid = self._initial_condition.as_discrete_grid(self.grid_shape)
+        if self.extended_horizon:
+            trajectory = [initial_grid]
+            seen = {initial_grid.tobytes(): 0}
+            for t in range(1, self.developmental_iterations + 1):
+                body = develop_rules(
+                    genome, shape=self.grid_shape, iterations=1, initial_grid=trajectory[-1],
+                    conflict_resolution=self.conflict_resolution, copy_neighbor_reads=self.copy_neighbor_reads,
+                    boundary=self.boundary, neighbourhood=self.neighbourhood,
+                    action_monotonicity=self.action_monotonicity,
+                )
+                # The interpreter is an autonomous deterministic map. Exact
+                # repeated grids imply an exact cycle; expand it, preserving
+                # every time index (including periodic readout ties).
+                key = body.tobytes()
+                if key in seen:
+                    cycle = trajectory[seen[key]:]
+                    trajectory.extend(cycle[i % len(cycle)] for i in range(self.developmental_iterations + 1 - t))
+                    break
+                seen[key] = t
+                trajectory.append(body)
+            return trajectory
         return [
             np.asarray(
                 develop_rules(

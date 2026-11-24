@@ -108,10 +108,26 @@ def test_a_missing_record_refuses(tmp_path):
         grid_arm_kwargs(7, "direct", "direct", str(tmp_path / "absent.json"))
 
 
-def test_rule_based_dev_steps_beyond_the_interpreter_cap_refuses(tmp_path):
+def test_rule_based_extended_grid_horizon_is_explicitly_opted_in(tmp_path):
     record = _mutated(lambda r: r["grids"]["7"].update(dev_steps=200))
-    with pytest.raises(GridDecisionsError, match="HARD_MAX_ITERATIONS"):
-        grid_arm_kwargs(7, "rule_based", "rule_based", _write(tmp_path, record))
+    assert grid_arm_kwargs(7, "rule_based", "rule_based", _write(tmp_path, record))["extended_horizon"] is True
+
+
+def test_new_grid_record_supplies_sampler_and_preserves_identical_direct_mutation(tmp_path):
+    record = _mutated(lambda r: r["grids"]["7"].update(provenance={"status": "PASS", "gen0_sampler": "evogym"}))
+    record["grids"]["7"]["mutation"]["direct_v"] = dict(record["grids"]["7"]["mutation"]["direct"])
+    bench = _bench(7, _write(tmp_path, record))
+    check_fairness(bench)
+    configs = resolve_configs(bench)
+    assert configs[("direct_v", "Walker-v0")].sampler["gen0_sampler"] == "evogym"
+    assert configs[("direct", "Walker-v0")].sampler is None
+
+
+@pytest.mark.parametrize("status", ["SMOKE_PENDING_M1", "CALIBRATION_FAILED", "NO_HORIZON_PASSES"])
+def test_incomplete_study_refuses_even_with_plausible_settings(tmp_path, status):
+    record = _mutated(lambda r: r["grids"]["7"].update(provenance={"status": status}))
+    with pytest.raises(GridDecisionsError, match="not deployable"):
+        resolve_configs(_bench(7, _write(tmp_path, record)))
 
 
 # --- benchmark resolution -----------------------------------------------------
@@ -124,10 +140,10 @@ def test_without_an_entry_the_config_is_not_built(tmp_path):
         _resolved_arm_kwargs(_bench(9, path), _bench(9, path).resolved_arms()[0])
 
 
-def test_the_committed_record_does_not_exist_yet_so_seven_refuses():
-    # Written later by the grid study; until then no 7x7 config can be built.
-    assert not resolve_decisions_path().exists()
-    with pytest.raises(GridDecisionsError, match="does not exist"):
+def test_the_committed_smoke_record_cannot_launch_seven():
+    # M1 replaces the smoke record with a fully calibrated study later.
+    assert resolve_decisions_path().exists()
+    with pytest.raises(GridDecisionsError, match="not deployable"):
         resolve_configs(_bench(7))
 
 

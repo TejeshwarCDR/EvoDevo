@@ -39,5 +39,8 @@ results/thermal_worker_study/SELECTION_GATES_*
 # Extension preflight output (python -m evodevo.extension preflight): generated, not source.
 results/extension_preflight/
 
+# E5 raw samples and figures are regenerated on the run machine (M1).
+results/a3/grid_study/
+
 # macOS
 .DS_Store

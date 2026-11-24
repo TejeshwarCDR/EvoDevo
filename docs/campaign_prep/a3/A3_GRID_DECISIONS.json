@@ -1,0 +1,176 @@
+{
+  "format": "evodevo-a3-grid-decisions-v1",
+  "grids": {
+    "11": {
+      "dev_steps": 220,
+      "mutation": {},
+      "provenance": {
+        "gen0_sampler": null,
+        "horizon_selection": {
+          "nca": {
+            "dev_steps": 220,
+            "readout_window": 50,
+            "recommended_2pct_met": true,
+            "status": "PASS",
+            "threshold": 0.02
+          },
+          "rule_based": {
+            "dev_steps": 10,
+            "readout_window": 6,
+            "recommended_2pct_met": null,
+            "status": "PASS",
+            "threshold": 0.0
+          }
+        },
+        "status": "SMOKE_PENDING_M1"
+      },
+      "readout_window": {
+        "nca": 50,
+        "rule_based": 6
+      }
+    },
+    "5": {
+      "dev_steps": 100,
+      "mutation": {
+        "direct": {
+          "mutation_rate": 0.15353558052434457
+        },
+        "direct_v": {
+          "mutation_rate": 0.15353558052434457
+        },
+        "nca": {
+          "mutation_sigma": 0.03045437279788335
+        },
+        "rule_based": {
+          "mutation_rate": 0.07785310734463277
+        }
+      },
+      "provenance": {
+        "gen0_sampler": "rejection",
+        "horizon_selection": {},
+        "note": "Frozen deployed settings; displacement audited, never recalibrated.",
+        "status": "PASS"
+      },
+      "readout_window": {
+        "nca": 50,
+        "rule_based": 6
+      }
+    },
+    "7": {
+      "dev_steps": 160,
+      "mutation": {},
+      "provenance": {
+        "gen0_sampler": "rejection",
+        "horizon_selection": {
+          "nca": {
+            "dev_steps": 160,
+            "readout_window": 50,
+            "recommended_2pct_met": false,
+            "status": "PASS",
+            "threshold": 0.100000001
+          },
+          "rule_based": {
+            "dev_steps": 20,
+            "readout_window": 6,
+            "recommended_2pct_met": null,
+            "status": "PASS",
+            "threshold": 0.0
+          }
+        },
+        "status": "SMOKE_PENDING_M1"
+      },
+      "readout_window": {
+        "nca": 50,
+        "rule_based": 6
+      }
+    },
+    "9": {
+      "dev_steps": 330,
+      "mutation": {},
+      "provenance": {
+        "gen0_sampler": null,
+        "horizon_selection": {
+          "nca": {
+            "dev_steps": 330,
+            "readout_window": 50,
+            "recommended_2pct_met": true,
+            "status": "PASS",
+            "threshold": 0.02
+          },
+          "rule_based": {
+            "dev_steps": 20,
+            "readout_window": 6,
+            "recommended_2pct_met": null,
+            "status": "PASS",
+            "threshold": 0.0
+          }
+        },
+        "status": "SMOKE_PENDING_M1"
+      },
+      "readout_window": {
+        "nca": 50,
+        "rule_based": 6
+      }
+    }
+  },
+  "provenance": {
+    "commit": "3f692b50f145bdf59f99b216c9c29d2ef76da077",
+    "design": {
+      "full": false,
+      "gen0_valid_target": 2,
+      "grid_points": 10,
+      "horizon_n": 10,
+      "max_consecutive_rejections": 2000,
+      "n": 200,
+      "parents": 10,
+      "walk_steps": 50,
+      "walks": 1
+    },
+    "inputs": {
+      "docs/campaign_prep/a3/AMENDMENT_3.md": "e16e7f6dd4a299437689b28e2e812791879032ce84401efeaa98cc27960b1757",
+      "evodevo/analysis/mutation_calibration.py": "0da58239c5810910b43c8d71b7521ff6b88b2467fb9a2415df13aad700e5f26e",
+      "evodevo/analysis/readout_policy_selection.py": "bb8b960479c8b3455861e496171cd28bae7646aef59ca08641a3e8337575f45a",
+      "evodevo/analysis/rule_based_capacity_study.py": "b63fac36f35a4cdf56144014d566c6f60226e77be6c130aa54dc503483c9267a",
+      "evodevo/analysis/rule_based_readout_policy.py": "25bd3f08330ba9621a7574735ec1c786a7cec736f1d15a5e7cb822f5f92233c1",
+      "evodevo/analysis/t_primary_unified.py": "eb1777cf48454d04542f0b8c04836eeb4d389c029cbecb0ec76ddd82bc3e70a0",
+      "evodevo/analysis/windowed_readout.py": "d2771c55e8c6d8e30a39971b49e4c0e6353836069534a98720f048165a00acba",
+      "evodevo/core/factors.py": "ba3ad41af1ae2f114b8416fc4520d1e8abc54325e8e81bc019e16812a3261c97",
+      "evodevo/core/initial_conditions.py": "cc98622f06531a9bc2c129a95e5a547c418b55875c538459f36d406a7f34224e",
+      "evodevo/core/materials.py": "333e6564d791ae6d6dd0f8f7e557cfc64899af4db6522cff1c0acc0aa7560c28",
+      "evodevo/encoders/__init__.py": "8d259d3ea5c1596ee8910e06bf67a25ef4a5ada6ff6e75cf06c05c9e5c85af81",
+      "evodevo/encoders/base.py": "df77701784f860061b05a9eb8c5f3b62780c6d90ca8d6b5324c0f95430c13186",
+      "evodevo/encoders/direct/__init__.py": "36db9b357751ef2fd7689d0d73a646aeb3afeb7028f6e65d843250c7d2fce735",
+      "evodevo/encoders/direct/encoder.py": "1f2d82362630d1b566c44f3bbc0ce16a78168bc94e9a5ed2202fa47f11733160",
+      "evodevo/encoders/nca/__init__.py": "67b5fea434cc649cc97adb9161d46c8fbe731b916ba447129f0a7a72f37227c9",
+      "evodevo/encoders/nca/certificate.py": "9030bf6300fd929ce6b4cae5f8477889efbb6b7d7397b746edac6c62700eb3cb",
+      "evodevo/encoders/nca/encoder.py": "ea49b996cb72020b20363d8b831748a6422e4f8ec7c59d8bed25d5de396ac9ff",
+      "evodevo/encoders/nca/resolved_config.py": "215ce05f5ff5a8c952f76782c4a14b6e27f0aa43ae00c23c860dc5ba806f14f6",
+      "evodevo/encoders/registry.py": "3af7a796ed6a84eae4f5828e6837cedd9919ac8ca6991316071bd7f6ad81e0ea",
+      "evodevo/encoders/rule_based/__init__.py": "c74cbeebf2fac34ca4676a3134407802566142b32f070cd89566024c4666c7ec",
+      "evodevo/encoders/rule_based/_rules/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "evodevo/encoders/rule_based/_rules/genome.py": "5fcede1442d6919f07aec23e5e375fe38a31fab00832916049a272dfdc2758d6",
+      "evodevo/encoders/rule_based/_rules/interpreter.py": "a356cc29e0b0494d1ab17efa1e9f67faeb6137559528a776fe99b85f47fd28cf",
+      "evodevo/encoders/rule_based/_rules/types.py": "23488045f1fcad7761cd98be0fd9758d26d1382d24f993714ca8d657b120e2c9",
+      "evodevo/encoders/rule_based/context_analysis.py": "c2d2011552552ec1a4f54d34ec7c7526def5b31a7f28f5a1ca53a1e5a1059cb2",
+      "evodevo/encoders/rule_based/encoder.py": "8988763f9137843205b3064722b4e3366e8e69519516478846305c64ac8498b9",
+      "evodevo/encoders/rule_based/resolved_config.py": "c3148ca1b59adb510e574671f3162394280ed2401237889abcf09b9645577b0a",
+      "evodevo/experiments/benchmark.py": "066408641ad02b72e328cbb75acf17b55eee9a17af6cef90c3693f4022de15cd",
+      "evodevo/experiments/configs/benchmark.yaml": "a11838b790859d7307008bbb3853161cea2f61faab3237e0949c06453dd42730",
+      "evodevo/experiments/grid_settings.py": "06d8c9cda31d81055146fbf621159aac1ce66dddff3dca0b1fb49acac64e6dc0",
+      "evodevo/extension/a3_io.py": "2c9ca2b1c0ee61ec766611029f400dd3fa77de5d12f27da652dd02616a7a2f71",
+      "evodevo/extension/grid_study.py": "ff62519a8cc6f7aa0c6bb8f7ee9aafa28a4480219a6f3a093ecca2ea1c886622",
+      "evodevo/morphology/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "evodevo/morphology/connectivity.py": "388528c8e213b911acac5c4e3830f14a13704cb866ee8c7d341f395741be3175",
+      "evodevo/morphology/metrics.py": "e3a8e73090ba7116d4b8300555a504d2f4f486ab6e5f32a9d5ecbfb3974873a4",
+      "evodevo/morphology/validate.py": "f4e0760ac413cb028f291a164ac73eed8f1dfbde54bc93d4451b80f40fdf591b",
+      "results/mutation/mutation_calibration_raw.json": "21979f58f988e0340196915f3a95c715812ecea5242e390dbae42494d61124cc"
+    },
+    "raw_sha256": {
+      "grid_11.json": "0ea2053e6105f1aa69abcb441e4df5decef7fe29cb44abbdac1f54f9bf22a5ff",
+      "grid_5.json": "dbb755f6a3e01a3908c66542a8dd11570945798d18fe7816d562f7a91106c72a",
+      "grid_7.json": "91e15e400800526c4e0abeae09bf211f6a0ede2cfb17c4f5eaa36d02a25be032",
+      "grid_9.json": "10a8b157272e9abbb1071344f7646af9ee3c2090799d669077fd2e01305f8ca5"
+    },
+    "seed": 0
+  }
+}
