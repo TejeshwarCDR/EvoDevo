@@ -68,6 +68,8 @@ def check_config(args, python):
                "--cpu-profile", args.cpu_profile, "--mode", "real", "--local-config", args.local_config]
     command += ["--resume", args.campaign_id] if args.resume else ["--campaign-id", args.campaign_id]
     command += ["--mirror-dir", args.mirror_dir] if args.mirror_dir else ["--no-mirror"]
+    if getattr(args, "rehearsal", False):
+        command.append("--rehearsal")
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     try:
         result = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, timeout=600, env=env)
@@ -176,7 +178,7 @@ def check_tools(profile, campaign_id):
     return "PASS", "tools: tmux" + (" and caffeinate" if profile == "macos" else "") + " present; no session " + campaign_id
 
 
-def check_schedule(config_path, zone, now=None):
+def check_schedule(config_path, zone, now=None, rehearsal=False):
     """stop_dispatch_at and the estimate's projected finish (informational)."""
     from evodevo.experiments.benchmark import BenchmarkConfig
     from . import estimate as estimates
@@ -184,7 +186,11 @@ def check_schedule(config_path, zone, now=None):
     now = time.time() if now is None else now
     try:
         benchmark = BenchmarkConfig.from_yaml(config_path)
-        plan = CampaignPlan.from_benchmark(benchmark)
+        if rehearsal:
+            from evodevo.extension.a3_derive import is_rehearsal_config
+            if not is_rehearsal_config(benchmark):
+                return "FAIL", "stop_dispatch_at: --rehearsal needs a REHEARSAL-labelled A3 decision record"
+        plan = CampaignPlan.from_benchmark(benchmark, allow_test_record=rehearsal)
     except Exception as exc:  # noqa: BLE001 -- reported as a failed check
         return "FAIL", f"stop_dispatch_at: the plan cannot be built: {type(exc).__name__}: {exc}"
     stop_text = (plan.amendment3 or {}).get("stop_dispatch_at")
@@ -234,10 +240,11 @@ def run_checklist(args, *, python=None, checks=None, out=print) -> int:
             lambda: check_disk(args.output_root, config),
             lambda: check_processes(),
             lambda: check_tools(args.profile, args.campaign_id),
-            lambda: check_schedule(args.config, _zone_or_utc(config)),
+            lambda: check_schedule(args.config, _zone_or_utc(config), rehearsal=getattr(args, "rehearsal", False)),
         ]
     out(f"A3 LAUNCH CHECKLIST: campaign {args.campaign_id}, profile {args.profile}, workers {args.workers}, "
-        f"cpu profile {args.cpu_profile}" + (", resume" if getattr(args, "resume", False) else ""))
+        f"cpu profile {args.cpu_profile}" + (", resume" if getattr(args, "resume", False) else "")
+        + (", REHEARSAL" if getattr(args, "rehearsal", False) else ""))
     failed = False
     for check in checks:
         try:
@@ -272,6 +279,8 @@ def main(argv=None):
     checklist.add_argument("--output-root", default="results/campaign")
     checklist.add_argument("--mirror-dir")
     checklist.add_argument("--resume", action="store_true")
+    checklist.add_argument("--rehearsal", action="store_true",
+                           help="I7 rehearsal: a REHEARSAL-labelled A3 config (passed on to the config check)")
     checklist.add_argument("--python", default=sys.executable)
     args = parser.parse_args(argv)
     if args.command == "defaults":

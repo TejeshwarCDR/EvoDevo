@@ -212,7 +212,10 @@ def collect(root: str, now: float | None = None, telemetry: dict | None = None) 
             budget = int(run["config"]["eval_budget"])
             total_evals += budget
             from .plan import RunPlan
-            path = os.path.join(root, "runs", RunPlan(**run).run_key, "run_log.jsonl")
+            # A run without its own "task" (older manifest shapes) takes the
+            # phase's, as the pre-I6b path did.
+            path = os.path.join(root, "runs", RunPlan(run["arm"], run.get("task", phase.get("task")), run["seed"],
+                                                      run["config"]).run_key, "run_log.jsonl")
             rows = _rows(path)
             completed_evals += len(rows)
             if unit_keys.phase_key(phase) == key:

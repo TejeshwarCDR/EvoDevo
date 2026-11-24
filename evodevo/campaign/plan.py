@@ -83,7 +83,13 @@ def verify_decision_record(benchmark, allow_test_record: bool = False,
     record = json.loads(path.read_text())
     if record.get("format") == "evodevo-a3-machine-decisions-v1":
         from evodevo.extension.a3_derive import verify_record
-        verify_record(benchmark, record, path, allow_test_record)
+        try:
+            verify_record(benchmark, record, path, allow_test_record)
+        except DecisionRecordError:
+            raise
+        except ValueError as exc:
+            # A clean launcher refusal ("refusing to start: ..."), not a traceback.
+            raise DecisionRecordError(f"decision record {path}: {exc}") from exc
         return record
     if record.get("format") == "evodevo-a2-decisions-v1":
         return verify_a2_record(benchmark, record, path, allow_test_record)

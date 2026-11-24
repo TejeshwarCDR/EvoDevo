@@ -43,6 +43,7 @@ results/extension_preflight/
 results/a3/grid_study/
 results/a3/bench/
 results/a3/screen/
+results/a3/rehearsal/
 
 # macOS
 .DS_Store

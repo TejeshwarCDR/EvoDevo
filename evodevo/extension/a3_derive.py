@@ -32,6 +32,15 @@ I7_ARMS = ("nca", "rule_based", "direct_v", "direct")
 DEFAULT_GRID = DOCS / "A3_GRID_DECISIONS.json"
 DEFAULT_LAB = ROOT / "docs/campaign_prep/ext/final_estimate_a2.json"
 I2 = DOCS / "reports/I2.md"
+# Rehearsals (I7): tiny-budget plans from synthetic REHEARSAL-labelled inputs.
+# They are written only under results/ (never under the registered config or
+# decision names), carry label REHEARSAL, and launch only with --rehearsal.
+REHEARSAL = "REHEARSAL"
+REHEARSAL_FORMAT = "evodevo-a3-rehearsal-v1"
+REHEARSAL_STAMP = "REHEARSAL - NOT A RESULT"
+REHEARSAL_INSTANTS = ("plan_start", "stop_dispatch_at", "task_deadline", "reeval_deadline")
+REHEARSAL_COUNTS = ("workers", "ppo_timesteps", "eval_budget", "population_size", "offspring_size", "seeds_per_block")
+REHEARSAL_BASE = ROOT / "results"
 
 
 def dump(value):
@@ -52,9 +61,56 @@ def _load(path):
     return json.loads(resolve(path).read_text())
 
 
-def _production(value, name, allow_test):
+def _production(value, name, allow_test, rehearsal=None):
+    if rehearsal is not None:
+        if value.get("label") != REHEARSAL:
+            raise ValueError(f"{name}: a rehearsal derives only from REHEARSAL-labelled inputs "
+                             f"(not {value.get('label')!r})")
+        return
     if value.get("label") != "PRODUCTION" and not allow_test:
         raise ValueError(f"{name}: production measurements required (not {value.get('label')!r})")
+
+
+def load_rehearsal(path):
+    """A rehearsal spec: the registered design's sequence and rules with tiny
+    budgets, its own calendar and the first ``seeds_per_block`` seeds of
+    every registered seed block."""
+    spec = _load(path)
+    if spec.get("format") != REHEARSAL_FORMAT or spec.get("label") != REHEARSAL:
+        raise ValueError(f"{path}: not a {REHEARSAL_FORMAT} spec labelled {REHEARSAL}")
+    expected = {"format", "label", *REHEARSAL_INSTANTS, *REHEARSAL_COUNTS}
+    if set(spec) != expected:
+        raise ValueError(f"{path}: rehearsal spec keys must be exactly {sorted(expected)}")
+    for key in REHEARSAL_INSTANTS:
+        amend3.parse_instant(spec[key])
+    for key in REHEARSAL_COUNTS:
+        if not isinstance(spec[key], int) or isinstance(spec[key], bool) or spec[key] < 1:
+            raise ValueError(f"{path}: {key} must be a positive integer")
+    if spec["eval_budget"] < spec["population_size"] or \
+            (spec["eval_budget"] - spec["population_size"]) % spec["offspring_size"]:
+        raise ValueError(f"{path}: eval_budget must be population_size plus whole offspring generations")
+    return spec
+
+
+def rehearsal_output_dir(output_root):
+    """Rehearsal plans may only be written under results/ (git-ignored),
+    so they can never replace or be committed as a registered config."""
+    root = Path(output_root).resolve()
+    if not root.is_relative_to(Path(REHEARSAL_BASE).resolve()):
+        raise ValueError(f"rehearsal output {root} must be under {REHEARSAL_BASE}")
+    return root
+
+
+def is_rehearsal_config(benchmark):
+    """True when the config's decision record is an A3 REHEARSAL record."""
+    raw = getattr(benchmark, "decisions_path", None)
+    if not raw:
+        return False
+    try:
+        record = _load(raw)
+    except (OSError, ValueError):
+        return False
+    return record.get("format") == FORMAT and record.get("label") == REHEARSAL
 
 
 def assignment(screen, mac_bench):
@@ -141,9 +197,9 @@ def _band(count, seconds, sd, workers, utilization, relative_error):
     return {"p5": max(0.0, mean * (1 - half)), "mean": mean, "p95": mean * (1 + half)}
 
 
-def projection(sequence, phases, stages, machine, workers, benches, estimate, mac_bench):
+def projection(sequence, phases, stages, machine, workers, benches, estimate, mac_bench, *, start=None, stop=STOP):
     elapsed = {q: 0.0 for q in ("p5", "mean", "p95")}
-    starts = amend3.parse_instant(STARTS[machine])
+    starts = amend3.parse_instant(start or STARTS[machine])
     phase_map, stage_map = {p["id"]: p for p in phases}, {s["id"]: s for s in stages}
     out = {}
     for key in sequence:
@@ -168,11 +224,11 @@ def projection(sequence, phases, stages, machine, workers, benches, estimate, ma
         out[key] = {"duration_h": band, "finish": finish, "trainings_upper_bound": count,
                     "seconds_per_training": seconds, "utilization": utilization,
                     "seconds_per_training_sd": sd,
-                    "projected_skip_at_hard_stop": amend3.parse_instant(finish["p95"]) > amend3.parse_instant(STOP)}
+                    "projected_skip_at_hard_stop": amend3.parse_instant(finish["p95"]) > amend3.parse_instant(stop)}
     return out
 
 
-def _run_configs(phase, grid_path, cache):
+def _run_configs(phase, grid_path, cache, population=15, offspring=15):
     base = BenchmarkConfig.from_yaml(str(ROOT / "evodevo/experiments/configs/benchmark.yaml"))
     base.encoders, base.tasks = phase["arms"], ["Walker-v0"]
     base.grid_size, base.grid_decisions_path = phase["grid"], str(grid_path)
@@ -183,7 +239,8 @@ def _run_configs(phase, grid_path, cache):
         kwargs = _resolved_arm_kwargs(base, arm)
         for seed in phase["seeds"]:
             config = dataclasses.replace(resolved[(arm.arm_id, "Walker-v0")], seed=seed, task=phase["task"],
-                                         population_size=15, offspring_size=15, eval_budget=phase["eval_budget"],
+                                         population_size=population, offspring_size=offspring,
+                                         eval_budget=phase["eval_budget"],
                                          ppo_timesteps=phase["ppo_timesteps"], ppo_seeds=phase["ppo_seeds"],
                                          ppo_seed_aggregation="max", cache_enabled=cache).to_dict()
             config["campaign_encoder_kwargs"] = kwargs
@@ -200,8 +257,11 @@ def plan_lock(phases):
     return compute_lock_hash(resolved)
 
 
-def paths(machine, output_root=ROOT):
+def paths(machine, output_root=ROOT, rehearsal=False):
     root = Path(output_root)
+    if rehearsal:
+        return (root / f"campaign_a3_{machine}_{REHEARSAL}.yaml",
+                root / f"A3_{machine.upper()}_{REHEARSAL}_DECISIONS.json")
     return (root / f"evodevo/experiments/configs/campaign_a3_{machine}.yaml",
             root / f"docs/campaign_prep/a3/A3_{machine.upper()}_DECISIONS.json")
 
@@ -232,9 +292,24 @@ def render_md(record):
 
 
 def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAULT_LAB,
-           *, output_root=ROOT, commit=None, allow_test=False):
+           *, output_root=ROOT, commit=None, allow_test=False, rehearsal=None):
     if machine not in MACHINES:
         raise ValueError("unknown machine")
+    spec = load_rehearsal(rehearsal) if rehearsal is not None else None
+    start = spec["plan_start"] if spec else STARTS[machine]
+    stop = spec["stop_dispatch_at"] if spec else STOP
+    task_deadline = spec["task_deadline"] if spec else TASK_DEADLINE
+    reeval_deadline = spec["reeval_deadline"] if spec else REEVAL_DEADLINE
+    campaign_id = f"rehearsal-a3-{machine}" if spec else f"a3-{machine}"
+
+    def budget(registered):
+        return spec["ppo_timesteps"] if spec else registered
+
+    def evaluations(registered):
+        return spec["eval_budget"] if spec else registered
+
+    def block(seeds):
+        return list(seeds)[:spec["seeds_per_block"]] if spec else list(seeds)
     if not bench:
         bench = sorted((ROOT / "results/a3/bench").glob("*.json"))
     grid_path, estimate_path = resolve(grid), resolve(lab_estimate)
@@ -245,7 +320,7 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
         value = _load(path)
         if value.get("format") != "evodevo-a3-bench-v1":
             raise ValueError(f"{path}: not an A3 benchmark")
-        _production(value, str(path), allow_test)
+        _production(value, str(path), allow_test, spec)
         name = value["machine"]["name"]
         if name in benches:
             raise ValueError(f"two benchmarks for {name}; select one explicitly")
@@ -255,7 +330,7 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
     assignment_record, screen_record = None, None
     if machine in {"lab", "mac"}:
         screen_record = _load(screen_path)
-        _production(screen_record, str(screen_path), allow_test)
+        _production(screen_record, str(screen_path), allow_test, spec)
         if screen_record.get("status") != "FINAL":
             raise ValueError("screen decisions must be FINAL")
         if "mac" not in benches:
@@ -263,7 +338,7 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
         assignment_record = assignment(screen_record, benches["mac"])
         sources.append(screen_path)
         for task in screen_record["selected"].values():
-            if benches["mac"]["cells"][f"{task}|5"]["protocol_timesteps"] != screen_record["tasks"][task]["ppo_timesteps"]:
+            if benches["mac"]["cells"][f"{task}|5"]["protocol_timesteps"] != budget(screen_record["tasks"][task]["ppo_timesteps"]):
                 raise ValueError("mac benchmark was extrapolated to a different screened budget")
     cache = I2.read_text().startswith("STATUS: PASS") and "Cache equivalence" in I2.read_text()
     if machine == "i7":
@@ -278,9 +353,13 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
     else:
         workers = 18 if machine == "lab" else 8
         decision = None
+    if spec:
+        workers = spec["workers"]
     phases, stages, sequence, conditions = [], [], [], {}
     applied = ["Cache enabled iff I2 equivalence passed", "Invalid below valid; incomplete runs excluded",
-               "Dispatch cutoff " + STOP, "Block start: p95_finish_before_stop", "Population/offspring 15; max over K",
+               "Dispatch cutoff " + stop, "Block start: p95_finish_before_stop",
+               (f"Population/offspring {spec['population_size']}/{spec['offspring_size']}; max over K" if spec
+                else "Population/offspring 15; max over K"),
                "Projection assumes a distinct valid training in every evaluation slot (conservative upper workload)",
                "Duration: training_count * protocol_seconds / (workers * utilization) + half a training for tail",
                "p5/p95 band: +/- max(10%, absolute A2 backtest error, 1.645*training_SD/mean); p5 floored at zero"]
@@ -288,25 +367,29 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
         phases.append(p)
         sequence.append(p["id"])
     if machine in {"msi", "lab"}:
-        seeds = list(range(5)) if machine == "msi" else list(range(5, 10))
-        up = _phase("UpStepper-v0", ["direct_v"], seeds, 300, 1_200_000, 2, 5)
+        seeds = block(range(5) if machine == "msi" else range(5, 10))
+        up = _phase("UpStepper-v0", ["direct_v"], seeds, evaluations(300), budget(1_200_000), 2, 5)
         add(up)
-        stage = _stage([up["id"]], "UpStepper-v0", 1_200_000, 10)
+        stage = _stage([up["id"]], "UpStepper-v0", budget(1_200_000), 10)
         stages.append(stage)
         sequence.append(stage["id"])
-        add(_phase("Walker-v0", ["direct_v"], seeds, 200, 1_000_000, 1, 5))
+        add(_phase("Walker-v0", ["direct_v"], seeds, evaluations(200), budget(1_000_000), 1, 5))
         applied.append("E2 UpStepper 300/1.2M/K2 -> 10 re-evaluations/champion using A2 PPO seed base -> Walker 200/1M/K1")
     if machine in {"lab", "mac"}:
         task = assignment_record[machine]
         settings = screen_record["tasks"][task]
         for seeds in ([0, 1, 2], [3, 4]):
-            add(_phase(task, ARMS, seeds, 300, settings["ppo_timesteps"], settings["ppo_seeds"], 5))
-        trial = projection(sequence, phases, stages, machine, workers, benches, estimate, benches["mac"])
+            add(_phase(task, ARMS, block(seeds), evaluations(300), budget(settings["ppo_timesteps"]),
+                       settings["ppo_seeds"], 5))
+        trial = projection(sequence, phases, stages, machine, workers, benches, estimate, benches["mac"],
+                           start=start, stop=stop)
         last = phases[-1]["id"]
-        if amend3.parse_instant(trial[last]["finish"]["p95"]) > amend3.parse_instant(TASK_DEADLINE):
+        if amend3.parse_instant(trial[last]["finish"]["p95"]) > amend3.parse_instant(task_deadline):
             removed = phases.pop()
             sequence.remove(removed["id"])
-            applied.append(f"E3 full-task p95 {trial[last]['finish']['p95']} > {TASK_DEADLINE}: keep block 1 only")
+            applied.append(f"E3 full-task p95 {trial[last]['finish']['p95']} > {task_deadline}: keep block 1 only")
+        elif spec:
+            applied.append(f"E3 full-task p95 meets the rehearsal task deadline {task_deadline}: keep both blocks")
         else:
             applied.append("E3 full-task p95 meets December 16 deadline: keep both blocks")
         applied.append(assignment_record["rule"])
@@ -314,19 +397,26 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
             applied.append("Lab throughput: committed A2 Walker pool-busy seconds and utilization, scaled by mac task protocol-cost ratio")
         if machine == "mac":
             source_ids = [p["id"] for p in phases]
-            stage = _stage(source_ids, task, settings["ppo_timesteps"], 5)
+            stage = _stage(source_ids, task, budget(settings["ppo_timesteps"]), 5)
             stages.append(stage)
             sequence.append(stage["id"])
-            conditions[stage["id"]] = {"all_runs_finished_before": REEVAL_DEADLINE, "phases": source_ids}
-            applied.append("Mac re-evaluation: five/champion only if every planned run actually finished strictly before " + REEVAL_DEADLINE)
+            conditions[stage["id"]] = {"all_runs_finished_before": reeval_deadline, "phases": source_ids}
+            applied.append("Mac re-evaluation: five/champion only if every planned run actually finished strictly before " + reeval_deadline)
     if machine == "i7":
         for seeds in ([0, 1, 2], [3, 4]):
             if all(s in decision["seeds"] for s in seeds):
-                add(_phase("Walker-v0", I7_ARMS, seeds, decision["eval_budget"], 1_000_000, 1, 7))
+                add(_phase("Walker-v0", I7_ARMS, block(seeds), evaluations(decision["eval_budget"]),
+                           budget(1_000_000), 1, 7))
         applied += [decision["rule"], "7x7 T, mutation and generation-0 sampler only from passing M1 grid decisions"]
-    blocks = projection(sequence, phases, stages, machine, workers, benches, estimate, benches.get("mac"))
+    blocks = projection(sequence, phases, stages, machine, workers, benches, estimate, benches.get("mac"),
+                        start=start, stop=stop)
+    if spec:
+        applied.append(f"{REHEARSAL}: tiny budgets ({spec['ppo_timesteps']} PPO steps, {spec['eval_budget']} "
+                       f"evaluations, first {spec['seeds_per_block']} seeds of each registered block) and the "
+                       "rehearsal calendar; not a registered plan")
     for p in phases:
-        p["runs"] = _run_configs(p, grid_path, cache)
+        p["runs"] = (_run_configs(p, grid_path, cache, spec["population_size"], spec["offspring_size"]) if spec
+                     else _run_configs(p, grid_path, cache))
         block = blocks[p["id"]]
         p["timeout_s"] = 4 * (block["seconds_per_training"] + 1.645 * block["seconds_per_training_sd"]) * 2.3172
     for stage in stages:
@@ -340,12 +430,12 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
         if family in previous:
             dependencies[phase["id"]] = [previous[family]]
         previous[family] = phase["id"]
-    design = {"machine": machine, "campaign_id": f"a3-{machine}", "workers": workers,
-              "plan_start": STARTS[machine], "phases": phases, "stages": stages, "sequence": sequence,
+    design = {"machine": machine, "campaign_id": campaign_id, "workers": workers,
+              "plan_start": start, "phases": phases, "stages": stages, "sequence": sequence,
               "stage_conditions": conditions, "block_p95_h": {k: b["duration_h"]["p95"] for k, b in blocks.items()},
               "phase_dependencies": dependencies,
               "lock_hash": lock, "ranking": "invalid_below_valid"}
-    campaign_spec = {"cache_enabled": cache, "stop_dispatch_at": STOP,
+    campaign_spec = {"cache_enabled": cache, "stop_dispatch_at": stop,
                      "block_start_rule": "p95_finish_before_stop", "design": design}
     # Include implementation and every base/config/calibration input used to
     # resolve runs, in addition to measurement records.
@@ -358,14 +448,18 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
     sources += list((ROOT / "evodevo/campaign").glob("*.py"))
     sources += list((ROOT / "evodevo/encoders").rglob("*.py"))
     sources += list((ROOT / "evodevo/core").glob("*.py"))
+    if spec:
+        sources.append(resolve(rehearsal))
     test_input = any(v.get("label") != "PRODUCTION" for v in benches.values()) or (
         screen_record is not None and screen_record.get("label") != "PRODUCTION")
-    record = {"format": FORMAT, "status": "FINAL", "label": "TEST" if test_input else "PRODUCTION",
-              "machine": machine, "campaign_id": f"a3-{machine}", "workers": workers, "plan_start": STARTS[machine],
+    label = REHEARSAL if spec else ("TEST" if test_input else "PRODUCTION")
+    record = {"format": FORMAT, "status": "FINAL", "label": label,
+              "machine": machine, "campaign_id": campaign_id, "workers": workers, "plan_start": start,
               "commit": commit or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "inputs": {rel(p): sha256(p) for p in sorted(set(sources))},
               "arguments": {"screen": rel(screen_path) if screen_record else None, "grid": rel(grid_path),
-                            "bench": sorted(rel(p) for p in bench), "lab_estimate": rel(estimate_path)},
+                            "bench": sorted(rel(p) for p in bench), "lab_estimate": rel(estimate_path),
+                            **({"rehearsal": rel(resolve(rehearsal))} if spec else {})},
               "assignment": assignment_record, "B18": decision, "blocks": blocks,
               "rules_applied": applied, "collision_check": registered_collision_check(),
               "lock_hash": lock, "campaign_spec": campaign_spec,
@@ -379,8 +473,11 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
 
 
 def write(machine, **kwargs):
+    rehearsal = kwargs.get("rehearsal") is not None
+    if rehearsal:
+        kwargs["output_root"] = rehearsal_output_dir(kwargs.get("output_root", ROOT))
     record = derive(machine, **kwargs)
-    config_path, record_path = paths(machine, kwargs.get("output_root", ROOT))
+    config_path, record_path = paths(machine, kwargs.get("output_root", ROOT), rehearsal)
     write_json(record_path, record)
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text(render_yaml(record, record_path))
@@ -400,10 +497,13 @@ def verify_record(benchmark, record, path, allow_test=False):
         raise ValueError("A3 config lock hash differs")
 
 
-def check(machine, *, output_root=ROOT, allow_test=False):
-    config_path, record_path = paths(machine, output_root)
+def check(machine, *, output_root=ROOT, allow_test=False, rehearsal=False):
+    config_path, record_path = paths(machine, output_root, rehearsal)
     try:
         record = _load(record_path)
+        if rehearsal != (record.get("label") == REHEARSAL):
+            raise ValueError(f"{record_path} is labelled {record.get('label')!r}")
+        allow_test = allow_test or rehearsal
         fresh = derive(machine, **record["arguments"], output_root=output_root,
                        commit=record["commit"], allow_test=allow_test)
         expected = {record_path: dump(fresh), record_path.with_suffix(".md"): render_md(fresh),

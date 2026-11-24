@@ -18,7 +18,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/campaign/run_a3_campaign.sh --profile lab|wsl|linux|macos --campaign-id ID
          --config YAML --local-config FILE [--workers N] [--mirror-dir DIR] [--dry-run]
-         [--output-root DIR] [--pin] [--resume] [--grace-s SEC]
+         [--output-root DIR] [--pin] [--resume] [--grace-s SEC] [--rehearsal]
 
   --workers N      default: lab 18 (fixed); others physical cores minus 2
   --mirror-dir DIR mirror copy after every unit (default: no mirror)
@@ -26,6 +26,8 @@ Usage: scripts/campaign/run_a3_campaign.sh --profile lab|wsl|linux|macos --campa
                    starts nothing, writes nothing (sends one ntfy test message)
   --pin            wsl/linux only: pin workers (cpu profile "standard")
   --resume         resume campaign ID instead of starting it
+  --rehearsal      tiny-budget rehearsal: the config must come from `amend3 derive --rehearsal`
+                   (decision record labelled REHEARSAL); artifacts are stamped REHEARSAL - NOT A RESULT
 The lab profile must be run with sudo (as user ubuntu), like run_production_campaign.sh.
 Stop: scripts/campaign/stop_a3_campaign.sh --campaign-id ID
 Status: scripts/campaign/status_a3_campaign.sh --campaign-id ID
@@ -48,6 +50,7 @@ OUTPUT_ROOT="results/campaign"
 GRACE_S=120
 DRY_RUN=0
 RESUME=0
+REHEARSAL=0
 PIN=0
 CAPPED=0
 PY="${EVODEVO_CAMPAIGN_PYTHON:-.venv/bin/python}"
@@ -67,6 +70,7 @@ while [[ $# -gt 0 ]]; do
     --grace-s) need "$@"; GRACE_S="$2"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --resume) RESUME=1; shift ;;
+    --rehearsal) REHEARSAL=1; shift ;;
     --pin) PIN=1; shift ;;
     --_capped) CAPPED=1; shift ;;  # internal: the lab profile re-entered under the power-cap supervisor
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -116,6 +120,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
          --cpu-profile "$CPU_PROFILE" --output-root "$OUTPUT_ROOT" --python "$PY")
   if [[ -n "$MIRROR_DIR" ]]; then CHECK+=(--mirror-dir "$MIRROR_DIR"); fi
   if [[ "$RESUME" -eq 1 ]]; then CHECK+=(--resume); fi
+  if [[ "$REHEARSAL" -eq 1 ]]; then CHECK+=(--rehearsal); fi
   exec "${CHECK[@]}"
 fi
 
@@ -129,6 +134,7 @@ SCHED=("$PY" -m evodevo.campaign --config "$CONFIG" --output-root "$OUTPUT_ROOT"
        --cpu-profile "$CPU_PROFILE" --mode real --grace-s "$GRACE_S" --local-config "$LOCAL_CONFIG")
 if [[ "$RESUME" -eq 1 ]]; then SCHED+=(--resume "$CAMPAIGN_ID"); else SCHED+=(--campaign-id "$CAMPAIGN_ID"); fi
 if [[ -n "$MIRROR_DIR" ]]; then SCHED+=(--mirror-dir "$MIRROR_DIR"); else SCHED+=(--no-mirror); fi
+if [[ "$REHEARSAL" -eq 1 ]]; then SCHED+=(--rehearsal); fi
 # Every refusal (dirty tree, notifier, config hash on resume, power state on
 # the lab) is decided in Python before any tmux session exists.
 if ! env "EVODEVO_NOTIFY_CONFIG=$LOCAL_CONFIG" "${SCHED[@]}" --check-only; then

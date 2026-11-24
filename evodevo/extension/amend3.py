@@ -42,6 +42,12 @@ def main(argv=None):
             derive.add_argument("--grid", type=Path, default=Path("docs/campaign_prep/a3/A3_GRID_DECISIONS.json"))
             derive.add_argument("--bench", type=Path, nargs="+", action="extend", default=[])
             derive.add_argument("--lab-estimate", type=Path, default=Path("docs/campaign_prep/ext/final_estimate_a2.json"))
+            derive.add_argument("--rehearsal", type=Path,
+                                help="rehearsal spec (evodevo-a3-rehearsal-v1); needs --out under results/ and "
+                                     "REHEARSAL-labelled inputs; writes a REHEARSAL plan, never a registered config")
+            derive.add_argument("--out", type=Path, help="rehearsal output directory (with --rehearsal only)")
+        else:
+            derive.add_argument("--rehearsal-dir", type=Path, help="check a rehearsal plan written by derive --rehearsal")
     args = parser.parse_args(argv)
     if args.command in {"bench", "screen", "derive", "check"}:
         try:
@@ -55,16 +61,26 @@ def main(argv=None):
                 screen(args.tasks.split(","), fallbacks, args.workers, args.out, args.decisions)
             elif args.command == "derive":
                 from .a3_derive import write
+                if (args.rehearsal is None) != (args.out is None):
+                    parser.error("--rehearsal and --out go together")
+                extra = {"rehearsal": args.rehearsal, "output_root": args.out} if args.rehearsal else {}
                 record = write(args.machine, screen=args.screen, grid=args.grid, bench=args.bench,
-                               lab_estimate=args.lab_estimate)
-                print(f"a3-{args.machine}: lock={record['lock_hash']} plan={record['plan_hash']}")
+                               lab_estimate=args.lab_estimate, **extra)
+                if args.rehearsal:
+                    print(f"{record['campaign_id']}: label={record['label']} lock={record['lock_hash']} "
+                          f"plan={record['plan_hash']}")
+                else:
+                    print(f"a3-{args.machine}: lock={record['lock_hash']} plan={record['plan_hash']}")
             else:
                 from .a3_derive import check
-                problems = check(args.machine)
+                if args.rehearsal_dir:
+                    problems = check(args.machine, output_root=args.rehearsal_dir, rehearsal=True)
+                else:
+                    problems = check(args.machine)
                 if problems:
                     print("\n".join(problems))
                     return 1
-                print(f"a3-{args.machine}: byte-for-byte check PASS")
+                print(f"{'rehearsal-' if args.rehearsal_dir else ''}a3-{args.machine}: byte-for-byte check PASS")
         except (OSError, ValueError, KeyError, InterruptedError) as exc:
             parser.error(str(exc))
         return 0

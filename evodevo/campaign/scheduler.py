@@ -860,12 +860,20 @@ def drained_resume_refusal(manifest: dict, plan, override_cutoff: bool, now: flo
             f"({plan.amendment3['stop_dispatch_at']}); pass --override-cutoff to dispatch anyway")
 
 
-def _plan_from_config(parser, path):
+def _plan_from_config(parser, path, rehearsal=False):
     """The plan a config builds, or a clean launcher refusal naming why not
-    (a superseded or inconsistent decision record, a missing estimate...)."""
+    (a superseded or inconsistent decision record, a missing estimate...).
+    ``rehearsal`` (Amendment 3, I7) accepts exactly a REHEARSAL-labelled A3
+    decision record and nothing else; without it such a record is refused."""
     from evodevo.experiments.benchmark import BenchmarkConfig
     try:
-        return CampaignPlan.from_benchmark(BenchmarkConfig.from_yaml(path))
+        benchmark = BenchmarkConfig.from_yaml(path)
+        if rehearsal:
+            from evodevo.extension.a3_derive import is_rehearsal_config
+            if not is_rehearsal_config(benchmark):
+                parser.error("refusing to start: --rehearsal accepts only a config whose Amendment 3 decision "
+                             "record is labelled REHEARSAL (amend3 derive --rehearsal)")
+        return CampaignPlan.from_benchmark(benchmark, allow_test_record=rehearsal)
     except DecisionRecordError as exc:
         parser.error(f"refusing to start: {exc}")
 
@@ -904,6 +912,10 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
                         help="Amendment 2 rehearsals only: skip the check that Walker-v0/UpStepper-v0 runs use "
                              "the original campaign's configs. Accepted only for a TEST-labelled config; "
                              "a PRODUCTION config refuses it")
+    parser.add_argument("--rehearsal", action="store_true",
+                        help="Amendment 3 rehearsals only: accept a config whose decision record is labelled "
+                             "REHEARSAL (amend3 derive --rehearsal); every artifact is stamped "
+                             "'REHEARSAL - NOT A RESULT'. Any other config refuses it")
     parser.add_argument("--override-cutoff", action="store_true",
                         help="Amendment 3: resume a DRAINED campaign and dispatch past its "
                              "stop_dispatch_at (recorded in the manifest)")
@@ -930,6 +942,11 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         parser.error("--allow-same-disk-mirror requires --mirror-dir")
     if args.resume and args.campaign_id:
         parser.error("--resume and --campaign-id are mutually exclusive")
+    if args.rehearsal:
+        from evodevo.extension.a3_derive import REHEARSAL_STAMP
+        if args.stamp not in (None, REHEARSAL_STAMP):
+            parser.error(f"--rehearsal stamps every artifact {REHEARSAL_STAMP!r}; --stamp {args.stamp!r} conflicts")
+        args.stamp = REHEARSAL_STAMP
     try:
         cpu_placement(detect_topology(), args.workers, args.cpu_profile)
     except ValueError as exc:
@@ -937,7 +954,7 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
     if args.dry_run:
         from evodevo.experiments.benchmark import BenchmarkConfig
         from .dry_run import render
-        plan = _plan_from_config(parser, args.config)
+        plan = _plan_from_config(parser, args.config, args.rehearsal)
         campaign_id = args.resume or args.campaign_id or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         print(render(args, plan, campaign_id), end="", flush=True)
         return 0
@@ -960,7 +977,7 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
             manifest = json.load(handle)
         plan = CampaignPlan.from_dict(manifest["plan"])
         from evodevo.experiments.benchmark import BenchmarkConfig
-        current = _plan_from_config(parser, args.config)
+        current = _plan_from_config(parser, args.config, args.rehearsal)
         if current.config_hash != plan.config_hash or current.config_hash != manifest.get("config_hash"):
             parser.error("campaign config-hash mismatch")
         requested_slots, requested_scheduler_cpus = cpu_placement(
@@ -980,7 +997,7 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         if os.path.isfile(manifest_path):
             parser.error(f"campaign {campaign_id} already exists; use --resume {campaign_id}")
         from evodevo.experiments.benchmark import BenchmarkConfig
-        plan = _plan_from_config(parser, args.config)
+        plan = _plan_from_config(parser, args.config, args.rehearsal)
     from .plan import VALIDATION_STAMP
     validation_plan = plan.validation_profile is not None
     if validation_plan != (args.mode == "validation"):
