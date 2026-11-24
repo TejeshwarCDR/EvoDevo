@@ -160,3 +160,19 @@ def test_progress_and_dashboard_read_grid_qualified_and_legacy_run_directories(t
     snapshot = progress.compute(tmp_path, now=10.0)
     assert snapshot["evaluations_done"] == 3 and snapshot["trainings_done"] == 6
     assert snapshot["trainings_planned"] == 8
+
+
+@pytest.mark.parametrize("grid", [None, 7])
+def test_complete_runs_of_a_campaign_finds_grid_qualified_runs(tmp_path, grid):
+    """I7 finding: analysis.aggregate.complete_runs looked for arm/task/seed_N,
+    so every A3 run counted as incomplete (excluded)."""
+    from evodevo.analysis.aggregate import complete_runs
+    from evodevo.campaign.plan import RunPlan
+    runs = [{"arm": "nca", "task": "Walker-v0", "seed": s, "config": {"eval_budget": 2, **({"grid_size": grid} if grid else {})}}
+            for s in (0, 1)]
+    (tmp_path / "manifest.json").write_text(json.dumps({"plan": {"phases": [{"task": "Walker-v0", "runs": runs}]}}))
+    for run, n in zip(runs, (2, 1)):
+        directory = tmp_path / "runs" / RunPlan(**run).run_key
+        directory.mkdir(parents=True)
+        (directory / "run_log.jsonl").write_text("".join(json.dumps({"eval_index": i}) + "\n" for i in range(n)))
+    assert complete_runs(str(tmp_path)) == [str(tmp_path / "runs" / RunPlan(**runs[0]).run_key)]

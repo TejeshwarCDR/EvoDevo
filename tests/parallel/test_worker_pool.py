@@ -311,3 +311,25 @@ def test_campaign_workers_survive_a_group_sigint_only_when_asked(ignore_sigint):
             assert [r.fitness for r in second] == [r.fitness for r in first]
         else:
             assert not alive
+
+
+@pytest.mark.parametrize("wait", [True, False])
+def test_campaign_pool_shut_down_before_any_task_lets_the_interpreter_exit(wait):
+    """I7: an eagerly spawned campaign pool (ignore_sigint=True) shut down before
+    its first submit must not leave workers blocked on the call queue; before
+    the fix the interpreter's exit waited for them forever (a scheduler that
+    drained on resume, before dispatching anything, never exited)."""
+    import subprocess
+    import sys
+    script = (
+        "from evodevo.parallel.topology import cpu_slots, detect_topology\n"
+        "from evodevo.parallel.worker_pool import EvaluationPool\n"
+        "if __name__ == '__main__':\n"
+        "    pool = EvaluationPool(n_workers=2, plan=cpu_slots(detect_topology(), 2), mode='surrogate',\n"
+        "                          timeout_s=60, ignore_sigint=True)\n"
+        "    assert len(pool._executor._processes) == 2\n"
+        f"    pool.shutdown(wait={wait})\n"
+        "    print('shut down', flush=True)\n")
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert "shut down" in result.stdout

@@ -682,7 +682,18 @@ class EvaluationPool:
 
     def shutdown(self, wait: bool = True) -> None:
         if self._executor is not None:
-            self._executor.shutdown(wait=wait)
+            executor = self._executor
+            if getattr(executor, "_executor_manager_thread", None) is None and executor._processes:
+                # Workers spawned eagerly (ignore_sigint) but never given a
+                # task: ProcessPoolExecutor starts its manager thread, which
+                # sends each worker its exit sentinel, only on submit. Without
+                # it they stay blocked on the call queue and interpreter exit
+                # waits for them forever (I7: a resume past the dispatch cutoff
+                # drained before dispatching and never exited). Start it now;
+                # a pool that ever submitted already has one, so nothing else
+                # changes.
+                executor._start_executor_manager_thread()
+            executor.shutdown(wait=wait)
 
     def __enter__(self) -> "EvaluationPool":
         return self

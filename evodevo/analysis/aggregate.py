@@ -212,7 +212,9 @@ def _campaign_eval_budgets(campaign_root: str) -> dict:
     budgets = {}
     for phase in manifest.get("plan", {}).get("phases", []):
         for run in phase.get("runs", []):
-            run_dir = os.path.join(campaign_root, "runs", run["arm"], run["task"], f"seed_{run['seed']}")
+            # Grid-qualified for explicit grids (Amendment 3), arm/task/seed_N otherwise.
+            from evodevo.campaign.progress import run_key
+            run_dir = os.path.join(campaign_root, "runs", run_key(run, phase.get("task")))
             budgets[run_dir] = int(run["config"]["eval_budget"])
     return budgets
 
