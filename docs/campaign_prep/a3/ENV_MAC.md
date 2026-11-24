@@ -62,6 +62,8 @@ Interpreter: CPython 3.10.20 (Homebrew `python@3.10`, Clang 21), arm64.
 - Without psutil: 14 `tests/preflight` tests fail (module missing or no telemetry samples), and the rest of the suite behaves as in the lab.
 - With psutil 7.2.2 installed: 4 telemetry tests recover, but `psutil.sensors_temperatures` does not exist on macOS, and `evodevo/preflight/telemetry.py:76` calls it without a guard. That breaks `dashboard.collect` and therefore the surrogate campaign-scheduler tests: a measured run had **53 failed, 10 errors** against 38 failed without psutil. I removed psutil and did not change code (R4).
 - Implication for Amendment 3 on the Mac: do not install psutil here unless that call is guarded (a separate, reviewed change).
+- **I5 (2026-11-24): the call is now guarded** (`hasattr(psutil, "sensors_temperatures")` in both temperature readers; no sensor means `None`, as for any missing sensor). Verified with a stub `psutil` that has macOS's surface (no `sensors_temperatures`): without the guard the scheduler/dashboard tests fail again (5 failed in `test_scheduler_resume.py` + `test_notification_dashboard.py`); with it they pass (11 passed, 4 skipped).
+- **psutil is still not installed.** I5 asked for `psutil==7.2.2` (the version in `ENVIRONMENT_REPORT.md`; the lab manifest has no psutil entry), but this session had no name resolution for pypi.org (`NameResolutionError`, also outside the sandbox), no cached wheel existed, and the only local copy (pgAdmin's bundled Python) is an x86_64 build. To finish: `.venv/bin/python -m pip install psutil==7.2.2`, then `.venv/bin/python -m pytest -q tests/campaign tests/preflight` (expect the group F failures below to shrink).
 
 ## Test summary
 

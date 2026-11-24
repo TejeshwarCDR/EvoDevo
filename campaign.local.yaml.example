@@ -1,6 +1,33 @@
 # Local notification configuration for an EvoDevo campaign.
-# Copy to campaign.local.yaml (which is intentionally ignored) and uncomment
-# exactly the delivery channel(s) you own.  Values are never committed.
+# Copy to campaign.local.yaml (which is intentionally ignored) and fill in the
+# values for THIS machine. Values are never committed.
+#
+# Read by the scheduler (python -m evodevo.campaign), the watchdog
+# (python -m evodevo.campaign.watchdog, standard library only, so keep to plain
+# YAML: mappings, flow lists/mappings, quoted or plain values, comments) and
+# `python -m evodevo.campaign.alerts --test --config campaign.local.yaml`.
 
-# ntfy_topic_url: https://ntfy.example.org/your-private-topic
+# Which machine this is: lab | msi | i7 | mac. Every notification title starts
+# "[machine_id] campaign_id". Defaults to lab when absent.
+# machine_id: msi
+
+# ntfy channel. One topic per machine; the lab keeps its existing topic.
+# ntfy:
+#   server: https://ntfy.sh
+#   topic: your-private-topic-for-this-machine
+#   token: tk_optional_access_token
+
+# Times in messages and the daily summary use this zone, not the system's.
+# timezone: Asia/Kolkata
+# daily_summary_time: "18:00"
+
+# Thresholds (defaults shown).
+# progress_every_pct: 10          # a progress message every 10% of planned trainings
+# eta_shift_alert_hours: 12       # alert when the ETA moves by more than this
+# heartbeat_stale_minutes: 45     # watchdog alert when the scheduler heartbeat is older
+# disk_free_alert_gb: 10
+# summary_include_fitness: false  # keeps outcome values out of routine messages
+
+# Earlier keys, still supported unchanged (the lab's current file needs no edit):
+# ntfy_topic_url: https://ntfy.example.org/your-private-topic   # used when there is no ntfy block
 # shell_command: ["/absolute/path/to/your-notifier", "--campaign", "evodevo"]

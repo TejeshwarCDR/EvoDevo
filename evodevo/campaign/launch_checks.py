@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 
+from . import localcfg
 from .alerts import NO_NOTIFIER_MESSAGE, Notifier, load_local_config, notify_config_path
 from .idle_gate import check_machine_idle
 from .production import PROFILE as PRODUCTION_CPU_PROFILE, WORKER_CPUS, power_refusals
@@ -17,15 +18,25 @@ from .production import PROFILE as PRODUCTION_CPU_PROFILE, WORKER_CPUS, power_re
 
 def notifier_status(config_path=None) -> dict:
     path = notify_config_path(config_path)
-    notifier = Notifier(load_local_config(path))
-    return {"config_path": path, "configured": notifier.configured, "channels": notifier.channels}
+    config = load_local_config(path)
+    notifier = Notifier(config)
+    status = {"config_path": path, "configured": notifier.configured, "channels": notifier.channels}
+    try:
+        settings = localcfg.normalize(config)
+        localcfg.zone(settings)
+        status.update({"machine_id": settings["machine_id"], "timezone": settings["timezone"]})
+    except localcfg.LocalConfigError as exc:
+        status["invalid"] = str(exc)
+    return status
 
 
 def notifier_refusals(args, status: dict) -> list:
+    if status.get("invalid"):
+        return [f"{status['config_path']}: {status['invalid']}"]
     if args.mode != "real" or status["configured"] or args.no_notify:
         return []
-    return [f"{NO_NOTIFIER_MESSAGE}: {status['config_path']} configures neither ntfy_topic_url nor "
-            "shell_command. Configure one (and prove delivery with `python -m evodevo.campaign.alerts "
+    return [f"{NO_NOTIFIER_MESSAGE}: {status['config_path']} configures none of ntfy (server/topic), "
+            "ntfy_topic_url or shell_command. Configure one (and prove delivery with `python -m evodevo.campaign.alerts "
             "--test`), or pass --no-notify explicitly."]
 
 

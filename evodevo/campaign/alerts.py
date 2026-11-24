@@ -18,6 +18,8 @@ import yaml
 
 from evodevo.preflight.telemetry import thermal_throttle_is_genuine
 
+from . import localcfg, ntfy
+
 REN_NOTIFY_S = 6 * 3600
 HEARTBEAT_S = 24 * 3600
 TEMPERATURE_SUSTAIN_S = 10 * 60
@@ -81,20 +83,39 @@ class Notifier:
 
     @property
     def channels(self):
-        return [name for name in ("ntfy_topic_url", "shell_command") if self.config.get(name)]
+        # Amendment 3 (I5): an ``ntfy: {server, topic, token}`` block is a
+        # channel too, and takes the place of ntfy_topic_url when both exist.
+        names = ["ntfy"] if self._ntfy_block() else []
+        names += [name for name in ("ntfy_topic_url", "shell_command")
+                  if self.config.get(name) and not (names and name == "ntfy_topic_url")]
+        return names
+
+    def _ntfy_block(self):
+        block = self.config.get("ntfy")
+        return block if isinstance(block, dict) and block.get("topic") else None
 
     @property
     def configured(self) -> bool:
         return bool(self.channels)
 
-    def send(self, message: str):
+    def send(self, message: str, *, title=None, priority="default", tags=()):
         """Deliver on every configured channel; raise unless each one
-        verifiably succeeded (HTTP 2xx / shell exit 0). Returns channels."""
+        verifiably succeeded (HTTP 2xx / shell exit 0). Returns channels.
+
+        ``title``/``priority``/``tags`` become ntfy headers. Without a title a
+        legacy ``ntfy_topic_url`` receives exactly the plain POST it always did."""
         if not self.configured:
             raise NotifierNotConfigured(NO_NOTIFIER_MESSAGE)
         url = self.config.get("ntfy_topic_url")
         command = self.config.get("shell_command")
-        if url:
+        if self._ntfy_block():
+            target, token = localcfg.ntfy_target(self.config)
+            machine = self.config.get("machine_id") or localcfg.DEFAULT_MACHINE
+            ntfy.publish(target, title=title or f"[{machine}] EvoDevo campaign", body=message,
+                         priority=priority, tags=tags, token=token)
+        elif url and title is not None:
+            ntfy.publish(url, title=title, body=message, priority=priority, tags=tags)
+        elif url:
             req = urllib.request.Request(url, data=message.encode("utf-8"), method="POST")
             with urllib.request.urlopen(req, timeout=15) as response:
                 status = getattr(response, "status", None)
@@ -364,16 +385,31 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not args.test:
         parser.error("use --test")
-    notifier = Notifier(load_local_config(args.config))
+    config = load_local_config(args.config)
+    try:
+        settings = localcfg.normalize(config)
+        zone = localcfg.zone(settings)
+    except localcfg.LocalConfigError as exc:
+        print(f"INVALID LOCAL CONFIG ({notify_config_path(args.config)}): {exc}")
+        return 2
+    notifier = Notifier(config)
     if not notifier.configured:
         print(NO_NOTIFIER_MESSAGE)
         return 2
+    now = dt.datetime.now(zone)
+    machine, timezone = settings["machine_id"], settings["timezone"]
+    message = ("[test] EvoDevo campaign notification\n"
+               f"machine_id: {machine}\n"
+               f"time zone: {timezone} (now {now.strftime('%Y-%m-%d %H:%M %Z')})\n"
+               f"daily summary at {settings['daily_summary_time']} {timezone}")
     try:
-        channels = notifier.send("[test] EvoDevo campaign notification")
+        channels = notifier.send(message, title=f"[{machine}] test notification ({timezone})",
+                                 priority="default", tags=["test_tube"])
     except Exception as exc:
         print(f"NOTIFICATION DELIVERY FAILED: {type(exc).__name__}: {exc}")
         return 1
-    print(f"Test notification delivered via {', '.join(channels)}")
+    print(f"Test notification delivered via {', '.join(channels)} "
+          f"(machine_id {machine}, time zone {timezone}, now {now.strftime('%Y-%m-%d %H:%M %Z')})")
     return 0
 
 

@@ -73,6 +73,10 @@ def read_cpu_package_temp_c() -> Optional[float]:
     not two that could drift."""
     import psutil
 
+    # psutil has no sensors_temperatures on macOS (and Windows); there the
+    # reading is simply unavailable. Linux behaviour is unchanged.
+    if not hasattr(psutil, "sensors_temperatures"):
+        return None
     temps = psutil.sensors_temperatures()
     if not temps:
         return None
@@ -121,6 +125,10 @@ def read_cpu_package_temp_critical_c() -> Optional[float]:
     a missing current-temp reading does (see this module's own docstring)."""
     import psutil
 
+    # psutil has no sensors_temperatures on macOS (and Windows); there the
+    # reading is simply unavailable. Linux behaviour is unchanged.
+    if not hasattr(psutil, "sensors_temperatures"):
+        return None
     temps = psutil.sensors_temperatures()
     if not temps:
         return None

@@ -67,10 +67,10 @@ TMUX_ARGS=()
 if [[ -n "${EVODEVO_TMUX_SOCKET:-}" ]]; then
   TMUX_ARGS=(-L "$EVODEVO_TMUX_SOCKET")
 fi
-if tmux "${TMUX_ARGS[@]}" has-session -t evodevo-campaign 2>/dev/null; then
-  SESSION_OWNER="$(tmux "${TMUX_ARGS[@]}" show-environment -t evodevo-campaign EVODEVO_CAMPAIGN_ID 2>/dev/null || true)"
+if tmux ${TMUX_ARGS[@]+"${TMUX_ARGS[@]}"} has-session -t evodevo-campaign 2>/dev/null; then
+  SESSION_OWNER="$(tmux ${TMUX_ARGS[@]+"${TMUX_ARGS[@]}"} show-environment -t evodevo-campaign EVODEVO_CAMPAIGN_ID 2>/dev/null || true)"
   if [[ "$SESSION_OWNER" == "EVODEVO_CAMPAIGN_ID=$CAMPAIGN_ID" ]]; then
-    tmux "${TMUX_ARGS[@]}" kill-session -t evodevo-campaign
+    tmux ${TMUX_ARGS[@]+"${TMUX_ARGS[@]}"} kill-session -t evodevo-campaign
   else
     echo "Leaving tmux session intact: it belongs to ${SESSION_OWNER:-an unlabelled campaign}, not $CAMPAIGN_ID" >&2
   fi

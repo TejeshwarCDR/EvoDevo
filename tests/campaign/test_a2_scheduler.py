@@ -101,7 +101,9 @@ def test_rerunning_a_finished_campaign_changes_nothing(world):
     tmp_path, plan, calls = world
     _, root = _run(tmp_path, plan)
     snapshot = {p: p.read_bytes() for p in root.rglob("*") if p.is_file() and p.name not in
-                {"alerts.jsonl", "manifest.json", "dispatch_status.json", "transcript.log"}}
+                {"alerts.jsonl", "manifest.json", "dispatch_status.json", "transcript.log",
+                 # Amendment 3 (I5) live status files: a rerun legitimately rewrites them
+                 "heartbeat.json", "progress.json", "events.jsonl"}}
     calls.clear()
     _run(tmp_path, plan)
     assert calls == []

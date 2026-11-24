@@ -12,6 +12,19 @@ from pathlib import Path
 
 INTERVAL_S = 6 * 3600
 MANIFEST_NAME = "mirror_checksums.json"
+# Amendment 3 (I5) live status files, rewritten by the scheduler's event thread
+# while a sync runs (heartbeat every minute). They are operational, not results,
+# and are left out of the mirror so a copy can always verify. alerts.jsonl
+# remains the mirrored record of every alert. Campaigns that predate I5 have
+# none of these files, so nothing changes for them. Their temporary siblings
+# (``heartbeat.json.<pid>.<thread>.tmp``) are excluded too: a temp file renamed
+# away mid-copy would otherwise make rsync fail with "vanished" (exit 24).
+LIVE_FILES = ("heartbeat.json", "progress.json", "events.jsonl")
+
+
+def _is_live(path, directory) -> bool:
+    return path.parent == directory and any(path.name == name or path.name.startswith(name + ".")
+                                            for name in LIVE_FILES)
 
 
 def checksum_manifest(directory):
@@ -19,6 +32,8 @@ def checksum_manifest(directory):
     result = {}
     for path in sorted(directory.rglob("*")):
         if not path.is_file() or path.name == MANIFEST_NAME or path.name.endswith(".tmp"):
+            continue
+        if _is_live(path, directory):
             continue
         digest = hashlib.sha256()
         with path.open("rb") as handle:
@@ -177,7 +192,8 @@ def sync(source, mirror_dir, *, alert_manager=None, location_policy=None):
         for attempt in range(3):
             # --checksum is essential for same-size rewrites within rsync's
             # timestamp resolution (notably manifest.json/checkpoint files).
-            subprocess.run(["rsync", "-a", "--checksum", "--delete", str(source) + "/", str(target) + "/"],
+            excludes = [f"--exclude=/{name}{suffix}" for name in LIVE_FILES for suffix in ("", ".*")]
+            subprocess.run(["rsync", "-a", "--checksum", "--delete", *excludes, str(source) + "/", str(target) + "/"],
                            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             result = verify_mirror(source, target)
             if result["ok"]:

@@ -32,7 +32,7 @@ from evodevo.evaluation.ppo_runner import (EvalResult, PPOTask, PPOTaskResult,
 from evodevo.evolution.ea import EvolutionRun
 from evodevo.evolution.samplers import base_encoder as sampler_base_encoder
 from evodevo.evolution.logging import RunLogger
-from evodevo.parallel.affinity import pin_current_process
+from evodevo.parallel.affinity import current_affinity, pin_current_process
 from evodevo.parallel.topology import AffinityPlan, allocation_order, cpu_slots, detect_topology
 from evodevo.parallel.worker_pool import EvaluationPool
 from evodevo.morphology.metrics import body_hash as compute_body_hash
@@ -46,6 +46,8 @@ from .milestone import run_subprocess
 from .mirror import sync
 from . import amend2
 from . import amend3
+from . import events as campaign_events
+from . import localcfg
 from .plan import CampaignPlan, DecisionRecordError, PhasePlan
 from .production import PROFILE as PRODUCTION_CPU_PROFILE, WORKER_CPUS as PRODUCTION_WORKER_CPUS
 from .production import contract as production_contract
@@ -58,6 +60,10 @@ from .status import CampaignStatus, status_footer
 # controls are attested; this constant only covers affinity.
 DEFAULT_WORKERS = len(PRODUCTION_WORKER_CPUS)
 DEFAULT_CPU_PROFILE = PRODUCTION_CPU_PROFILE
+# Amendment 3 (I5) portable launcher: no CPU pinning at all. Every worker slot
+# is the process's whole allowed CPU set and the scheduler is not pinned.
+UNPINNED_CPU_PROFILE = "unpinned"
+CPU_PROFILES = (PRODUCTION_CPU_PROFILE, "standard", "e-cores", UNPINNED_CPU_PROFILE)
 
 
 def genome_hash(encoder, genome) -> str:
@@ -96,6 +102,13 @@ def cpu_placement(topology, workers, cpu_profile=DEFAULT_CPU_PROFILE):
     """
     if cpu_profile == PRODUCTION_CPU_PROFILE:
         return production_placement(topology, workers)
+    if cpu_profile == UNPINNED_CPU_PROFILE:
+        if workers < 1:
+            raise ValueError(f"workers must be >= 1, got {workers}")
+        allowed = tuple(current_affinity()) or tuple(sorted(core.logical_id for core in topology.cores))
+        return AffinityPlan(n_workers=workers, slots=tuple(allowed for _ in range(workers)),
+                            oversubscribed=workers > len(allowed),
+                            allocation_order=tuple(allocation_order(topology))), []
     if cpu_profile == "standard":
         affinity_plan = cpu_slots(topology, workers)
         used = {cpu for slot in affinity_plan.slots for cpu in slot}
@@ -130,8 +143,17 @@ class CampaignScheduler:
         self.root = os.path.join(output_root, campaign_id)
         self.journal = ResultJournal(os.path.join(self.root, "journal.jsonl"))
         from .alerts import Notifier, load_local_config
-        self.alerts = AlertManager(os.path.join(self.root, "alerts.jsonl"),
-                                   notifier=Notifier(load_local_config(local_config)))
+        local = load_local_config(local_config)
+        # Amendment 3 (I5) event stream: per-machine ntfy titles, async delivery.
+        self.events = campaign_events.CampaignEvents(
+            self.root, campaign_id, localcfg.normalize(local), plan={"amendment3": plan.amendment3},
+            eta_provider=self._eta_epochs, expected_training_s=self._expected_training_s)
+        if self.events.notifying:
+            # ntfy now goes through the event stream; AlertManager keeps its
+            # durable alerts.jsonl journal (and a shell channel, if any), so
+            # nothing is notified twice.
+            local = {"shell_command": local["shell_command"]} if local.get("shell_command") else {}
+        self.alerts = AlertManager(os.path.join(self.root, "alerts.jsonl"), notifier=Notifier(local))
         self.mirror_dir, self.no_mirror = mirror_dir, no_mirror
         self.prefetch = prefetch
         topology = detect_topology()
@@ -198,6 +220,7 @@ class CampaignScheduler:
         return total
 
     def _dispatch_status(self, running: int, queued: int, task=None, generations=None, worker_pids=()):
+        self.events.set_inflight(running)
         path = os.path.join(self.root, "dispatch_status.json")
         temporary = path + ".tmp"
         with open(temporary, "w", encoding="utf-8") as handle:
@@ -364,6 +387,10 @@ class CampaignScheduler:
                 outputs[rp.run_key] = run.result()
                 _logger.close()
                 core.mark_run_complete(rp.run_key)
+                self.events.run_complete(
+                    rp.run_key, evaluations=int(run.tracker.evaluations_used), budget=int(run.budget),
+                    valid=getattr(run.tracker, "evals_valid_cumulative", None),
+                    duration_s=time.time() - phase_started_at, best_fitness=run.tracker.best_fitness)
                 if self.plan.amendment3 is not None or run.sampler is not None:
                     amend3.write_run_final(directory, rp, run, "complete")
             elif not self._cutoff_reached():
@@ -436,6 +463,9 @@ class CampaignScheduler:
             h = genome_hash(by_run[task.run_key][1], candidate.genome)
             self.journal.append_task(task, result, h)
             journaled[identity] = {"genome_hash": h, "result": dataclasses.asdict(result)}
+            self.events.training_finished(result.wall_clock_s)
+            if str(result.reason or "").startswith("infra_failure:"):
+                self.events.infra_failure(task.run_key, task.eval_index, task.ppo_k, result.error or result.reason)
             wall_finished = time.time()
             component_busy["journal"] += time.perf_counter() - measured_started
             scheduler_intervals.append((wall_started, wall_finished, "journal"))
@@ -517,6 +547,7 @@ class CampaignScheduler:
         stage_dict = dataclasses.asdict(stage)
 
         def progress(running, queued):
+            self.events.training_finished()  # amend2.run_stage reports after each settled re-training
             self._dispatch_status(running, queued, stage.stage_id)
 
         metrics = amend2.run_stage(
@@ -535,11 +566,68 @@ class CampaignScheduler:
         return 1
 
     def run(self):
+        """Run the campaign; the event stream reports how the scheduler exits."""
+        self.events.start()
+        try:
+            outputs = self._run()
+        except BaseException as exc:
+            self.events.scheduler_exit(clean=False, status=self._manifest_status(),
+                                       reason=f"{type(exc).__name__}: {exc}")
+            self.events.close()
+            raise
+        self.events.scheduler_exit(clean=True, status=self._manifest_status(),
+                                   reason="stop requested" if self.stop_requested else None)
+        self.events.close()
+        return outputs
+
+    def _manifest_status(self):
+        try:
+            return self._read_manifest().get("status")
+        except (OSError, ValueError):
+            return None
+
+    def _eta_epochs(self):
+        """(mean, p95) campaign finish epochs from the dashboard's ETA, or None."""
+        _snapshot, status = self._notification_status()
+        _low, mean, high = status.eta_range
+        if mean is None:
+            return None
+        return mean.timestamp(), (high.timestamp() if high else None)
+
+    def _expected_training_s(self, key):
+        """Stall-check prior until enough trainings are observed: the estimate's p95 E-core training time."""
+        from . import estimate as estimates
+        manifest = self._read_manifest()
+        return estimates.unit_p95_ecore_s(estimates.load(estimates.estimate_path_for_manifest(manifest)), key)
+
+    def _task_bounds(self):
+        """{task: (first phase key, last phase key)} in plan order."""
+        bounds = {}
+        for unit in self.plan.units():
+            if isinstance(unit, PhasePlan):
+                first, _last = bounds.get(unit.task, (unit.key, None))
+                bounds[unit.task] = (first, unit.key)
+        return bounds
+
+    def _emit_campaign_start(self, resumed):
+        try:
+            eta = self._eta_epochs()
+        except Exception:  # noqa: BLE001 -- an ETA is informative only
+            eta = None
+        manifest = self._read_manifest()
+        self.events.campaign_start(config_hash=self.plan.config_hash, commit=manifest.get("git_commit"),
+                                   workers=self.affinity_plan.n_workers, eta=eta, resumed=resumed,
+                                   cpu_profile=self.cpu_profile)
+
+    def _run(self):
         prior = self._read_manifest() if os.path.isfile(os.path.join(self.root, "manifest.json")) else {}
         self._manifest(status="running", started_at=prior.get("started_at", time.time()),
                        phase_status=prior.get("phase_status", {}))
         if not prior:
             self.alerts.campaign_started(self._started_details())
+        # cli_main writes the manifest (commit, launch checks) before run(), so
+        # a fresh launch already has one; only started_at marks an earlier run.
+        self._emit_campaign_start(resumed="started_at" in prior)
         outputs = {}
         phase_status = dict(prior.get("phase_status", {}))
         old_int, old_term = signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)
@@ -575,6 +663,9 @@ class CampaignScheduler:
                            "guard_outcome": self.plan.guard_outcome or "none", "milestone_packages": packages,
                            "marker_text": marker + status_footer(status)}
                 self.alerts.campaign_complete(details, Path.cwd() / "CAMPAIGN_COMPLETE.txt")
+                self.events.complete(wall_clock=str(status.elapsed),
+                                     evaluations=snapshot.get("completed_evaluations", 0),
+                                     infra_failures=failures, infra_failure_rate=failures / total if total else 0.0)
         finally:
             if pool is not None:
                 pool.shutdown(wait=not self.stop_requested)
@@ -596,12 +687,16 @@ class CampaignScheduler:
                 phase_status[key] = {"status": "skipped", **skip}
                 self._manifest(phase_status=phase_status)
                 self.alerts.block_skipped(key, skip)
+                self.events.block_skipped(key, skip)
                 return True
         phase_start = phase_status.get(key, {}).get("started_at", time.time())
         phase_status[key] = {"status": "running", "started_at": phase_start}
         self._manifest(phase=key, phase_status=phase_status)
         self._notification_status()
         self.alerts.phase_started(key)
+        unit_kind = "phase" if is_phase else unit.kind
+        bounds = self._task_bounds().get(unit.task, (None, None))
+        self.events.unit_start(key, unit_kind, unit.task, phase_starts=is_phase and bounds[0] == key)
         if is_phase:
             active = [(rp, *self._make_run(rp)) for rp in unit.runs]
             complete = self._run_phase(active, pool, unit, outputs, phase_started_at=phase_start)
@@ -623,11 +718,15 @@ class CampaignScheduler:
         # cannot roll back completed EvolutionRun checkpoints or logs.
         self._notification_status()
         self.alerts.phase_complete(key)
+        self.events.unit_end(key, unit_kind, unit.task, phase_ends=is_phase and bounds[1] == key,
+                             duration_s=time.time() - phase_start)
         packages = [key]
         if not is_phase and unit.kind == "robustness" and unit.stage_id == self.plan.units()[-1].stage_id:
             packages.append("robustness:all")  # the final task-budget-versus-2x package
         for package in packages:
             milestone = run_subprocess(self.root, package, self.alerts)
+            if not (milestone or {}).get("ok", True):
+                self.events.milestone_failure(package, milestone.get("missing"), milestone.get("error"))
             self._manifest(milestone_status={**self._read_manifest().get("milestone_status", {}),
                                              package: milestone})
         if self.mirror_dir:
@@ -635,6 +734,8 @@ class CampaignScheduler:
                           location_policy={"allow_same_disk": self.allow_same_disk_mirror})
             if result["ok"]:
                 self._manifest(last_mirror_success=result["timestamp"])
+            else:
+                self.events.mirror_failure(result.get("error") or result.get("warning"))
         return True
 
     def _block_skip(self, unit, key, is_phase, phase_status):
@@ -670,6 +771,7 @@ class CampaignScheduler:
                    "drained_at": now}
         self._manifest(status=amend3.DRAINED, drained_at=now, phase=key, phase_status=phase_status)
         self.alerts.drained(details)
+        self.events.drained(key, details["stop_dispatch_at"])
         return False
 
     def _read_manifest(self):
@@ -772,7 +874,7 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
     parser.add_argument("--config", default="evodevo/experiments/configs/benchmark.yaml")
     parser.add_argument("--output-root", default="results/campaign")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
-    parser.add_argument("--cpu-profile", choices=(PRODUCTION_CPU_PROFILE, "standard", "e-cores"),
+    parser.add_argument("--cpu-profile", choices=CPU_PROFILES,
                         default=DEFAULT_CPU_PROFILE,
                         help="worker CPU allocation (default: thermal-validated P8+E10 production profile)")
     parser.add_argument("--mode", choices=("real", "surrogate", "validation"), default="real")
