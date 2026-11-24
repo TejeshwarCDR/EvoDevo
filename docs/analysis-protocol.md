@@ -9,6 +9,14 @@ generic implementation of everything below is
 `evodevo/analysis/stats_protocol.py`; its two independent validations are in
 `results/STATS_PROTOCOL_VALIDATION.md`.
 
+> **Amendment 3 (2026-11-25):** the experiments E2–E5 (the validity-filtered
+> `direct_v` arm, manipulation tasks, a 7×7 grid, and a no-physics encoding
+> study) have their own pre-registered families, tests (exact Mann-Whitney U),
+> wording rules and verdict rules in
+> [`docs/campaign_prep/a3/AMENDMENT_3.md`](campaign_prep/a3/AMENDMENT_3.md)
+> (machine-readable: `docs/campaign_prep/a3/a3_registration.json`). This
+> document is unchanged for the original campaign and a2-production (E1).
+
 ## 1. Primary hypothesis test: Mann-Whitney U
 
 **Choice**: Mann-Whitney U, two-sided, for comparing two arms'/cells'

@@ -1,0 +1,297 @@
+{
+  "format": "evodevo-a3-registration-v1",
+  "amendment": "Amendment 3",
+  "text": "docs/campaign_prep/a3/AMENDMENT_3.md",
+  "date": "2026-11-25",
+  "status": "ACCEPTED",
+  "committed_before": [
+    "final analysis of Walker-v0 and UpStepper-v0 seeds 5-9",
+    "any run of experiments E2, E3, E4, E5"
+  ],
+  "builds_on": [
+    "docs/final_decisions.md",
+    "docs/decisions.md#pre-registered-analysis-plan",
+    "docs/analysis-protocol.md",
+    "docs/campaign_prep/ext/PREREGISTRATION_EXT.md",
+    "docs/campaign_prep/ext/A2_DECISIONS.json"
+  ],
+  "names": {
+    "E1": {
+      "repo_name": "a2-production",
+      "plan_hash_prefix": "ff8d339e",
+      "note": "Walker-v0/UpStepper-v0 seeds 0-4 come from the original campaign 20260930T044002Z (config hash prefix e50111cb), pooled with a2-production seeds 5-9 as Amendment 2 (d) defines"
+    },
+    "E2-E5": "new; not the roadmap's E0-E3",
+    "direct_v": "new arm id; no repo name yet",
+    "evaluations": "eval_budget, counted in genomes",
+    "K": "ppo_seeds with ppo_seed_aggregation max",
+    "PPO steps": "ppo_timesteps",
+    "P(EMPTY)": "DirectEncoder.empty_prob",
+    "per-cell redraw p": "DirectEncoder.mutation_rate",
+    "valid body": "morphology/validate.py validate_body (>= 3 non-empty cells, one 4-connected component, >= 1 actuator)",
+    "invalid fitness": "sentinel_fitness",
+    "shared pipeline": "evolution/ea.py EvolutionRun and evolution/eval_bookkeeping.py EvaluationTracker",
+    "A2 re-evaluation PPO seed base": "SEED_BASE_REEVAL = 20261101, ppo_seed(20261101, k)",
+    "protocol budget": "the task's ppo_timesteps",
+    "champion": "milestone definition (Amendment 2 (g)): maximum recorded fitness, ties to the lowest evaluation index, under the ranking rule",
+    "proxy bodies": "representative bodies (extension/preflight.py build_bodies; PREREGISTRATION_EXT section 3)",
+    "FLOOR gate": "D6-ext non_learning branch (extension/rules.py decide_budget)",
+    "registered D6 rule": "D6-ext (decide_budget, BUDGET_CAP 1500000)",
+    "D16 rule": "D16-ext as amended by Amendment 1 (decide_seeds)",
+    "noise repeats": "B5x (NOISE_REPS 4, ppo_seed(20261016, r))",
+    "learning curves to 2M": "B4x (CURVE_SEED 20261015, every 100000 steps)",
+    "episode return": "fitness on one deterministic evaluation episode",
+    "cache": "cache_enabled; a hit still consumes one budget slot",
+    "valid evaluations": "evals_valid_cumulative",
+    "T": "dev_steps",
+    "centre seed": "init_condition center_seed (CenterSeed at [rows // 2, cols // 2], 0-indexed)",
+    "T-shift-stability criterion": "analysis/t_primary_unified.py",
+    "P6, P7": "predictions here; also roadmap step names (P6 dual counter, P7 random-search decomposition)",
+    "machines": ["mac", "msi", "lab", "i7"]
+  },
+  "disclosure": {
+    "confounds_seen_in_seeds_0_4": {
+      "validity": "direct spends about 72% of its budget on invalid bodies",
+      "distinct_trainings": "search fitness follows how many distinct bodies were trained; champion re-evaluation on ObstacleTraverser-v1 removed the only significant search difference"
+    },
+    "seen_before_this_amendment": [
+      "interim ObstacleTraverser-v1 seeds 5-9 values",
+      "interim direct validity outcomes"
+    ],
+    "E1_changes": "none (no setting, endpoint or test changes)"
+  },
+  "arms": {
+    "direct_v": {
+      "same_as_direct": ["genome", "decoder", "random-genome distribution", "mutation"],
+      "random_genome_distribution": {"EMPTY": 0.6, "RIGID": 0.1, "SOFT": 0.1, "H_ACT": 0.1, "V_ACT": 0.1},
+      "mutation": "per-cell redraw with probability p (DirectEncoder.mutation_rate)",
+      "validity_filter": {
+        "location": "shared pipeline",
+        "generation_0": "keep the first 15 valid random genomes",
+        "invalid_child": "discard; mutate the same parent again",
+        "parent_redraw_after_failures": 10000,
+        "parent_redraw": "uniform (read as the existing rule: uniform among the survivors)",
+        "discarded_draws": "never simulated, never use budget; count logged and reported"
+      },
+      "precedent": "EvoGym baseline practice: sample only connected bodies with an actuator"
+    }
+  },
+  "experiments": {
+    "E2": {
+      "kind": "ablation",
+      "runs": [
+        {
+          "task": "UpStepper-v0", "arm": "direct_v", "seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+          "evaluations": 300, "ppo_timesteps": 1200000, "K": 2, "aggregation": "max",
+          "champion_reevaluation": {"trainings_per_champion": 10, "ppo_timesteps": 1200000, "seed_base": 20261101}
+        },
+        {
+          "task": "Walker-v0", "arm": "direct_v", "seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+          "evaluations": 200, "ppo_timesteps": 1000000, "K": 1,
+          "champion_reevaluation": null, "note": "no re-evaluation (ceiling)"
+        }
+      ],
+      "comparators": {
+        "source": "E1 nca, rule_based and direct runs of the same task and seeds",
+        "read_at_evaluation": {"UpStepper-v0": 300, "Walker-v0": 200},
+        "also": "E1 re-evaluated UpStepper-v0 champions"
+      },
+      "machines": {"seeds_0_4": "msi", "seeds_5_9": "lab", "pooled": true}
+    },
+    "E3": {
+      "kind": "new task family",
+      "candidates": [
+        {"primary": "Carrier-v0", "fallback": "BeamToppler-v0"},
+        {"primary": "Pusher-v0", "fallback": "Pusher-v1"}
+      ],
+      "fallback_screened_only_if_primary_fails": true,
+      "screening": {
+        "bodies": "proxy bodies only, never arm comparisons",
+        "learning_curves_to": 2000000,
+        "noise_repeats": true,
+        "random_valid_bodies_per_task": 12,
+        "gates": {
+          "FLOOR": "extension preflight non-learning test (D6-ext non_learning branch)",
+          "CEILING": {"best_random_over_best_proxy_at_chosen_budget_min": 0.90}
+        },
+        "ppo_budget_rule": "D6-ext", "ppo_budget_cap": 1500000,
+        "K_rule": "D16-ext",
+        "record": "minimum valid episode return per task",
+        "report_every_screened_task": "appendix, pass or fail"
+      },
+      "arms": ["nca", "rule_based", "direct", "direct_v"],
+      "seeds": [0, 1, 2, 3, 4],
+      "blocks": [[0, 1, 2], [3, 4]],
+      "evaluations": 300,
+      "machine_assignment": {
+        "larger_projected_cost": "mac",
+        "other": "lab",
+        "block_1_only_if_projected_p95_finish_after": "2026-12-16T18:00:00+05:30",
+        "one_task_one_machine": true
+      },
+      "conditional_reevaluation": {
+        "machine": "mac",
+        "trainings_per_champion": 5,
+        "runs_only_if_all_runs_finished_before": "2026-12-14T18:00:00+05:30",
+        "condition_depends_on": "time only"
+      },
+      "rationale": {
+        "claims": "per task",
+        "action_interface": "unchanged",
+        "observation": "adds object terms (n+6), as the locomotion tasks add orientation and terrain terms; EvoGym code: 6 + num_robot_points (Walker-v0: 2 + num_robot_points)",
+        "precedent": "Pigozzi, Camerota Verdu, Medvet, How the Morphology Encoding Influences the Learning Ability in Body-Brain Co-Optimization, GECCO 2023",
+        "standard_tasks": "Carrier-v0 and Pusher-v0 are standard in recent co-design work",
+        "relation_to_D2": "D2 rejected manipulation tasks for the original second task; E3 is a separate experiment with per-task claims"
+      }
+    },
+    "E4": {
+      "kind": "scaling",
+      "task": "Walker-v0",
+      "grid": [7, 7],
+      "centre_seed_row_col_0_indexed": [3, 3],
+      "arms": ["nca", "rule_based", "direct_v", "direct"],
+      "seeds": [0, 1, 2, 3, 4],
+      "blocks": [[0, 1, 2], [3, 4]],
+      "ppo_timesteps": 1000000,
+      "K": 1,
+      "evaluations_rule": {
+        "name": "B18",
+        "source": "i7 benchmark (not yet in the repo)",
+        "input": "7x7 / 5x5 per-training cost multiplier",
+        "bands": [
+          {"multiplier_max_inclusive": 1.8, "evaluations": 300, "seeds": [0, 1, 2, 3, 4]},
+          {"multiplier_min_exclusive": 1.8, "multiplier_max_inclusive": 2.8, "evaluations": 200, "seeds": [0, 1, 2, 3, 4]},
+          {"multiplier_min_exclusive": 2.8, "evaluations": 200, "seeds": [0, 1, 2]}
+        ]
+      },
+      "dev_steps_and_mutation": {
+        "source": "fitness-blind grid study (not yet in the repo)",
+        "T": "original T-shift-stability criterion",
+        "mutation_target_changed_cells": 2.5,
+        "mutation_tolerance": 0.5,
+        "applies_to": "every arm"
+      },
+      "direct_v_generation_0_sampler": {
+        "rejection_if_draws_per_valid_genome_at_most": 1e7,
+        "else": "EvoGym random-robot sampler (evogym.utils.sample_robot), disclosed"
+      },
+      "references_5x5": "E1 arms and E2 Walker-v0 direct_v at the same evaluation count",
+      "larger_grids": "no physics (E5)",
+      "excluded": "10x10 (no centre cell)",
+      "machine": "i7"
+    },
+    "E5": {
+      "kind": "encoding study, no physics",
+      "grid_sizes": [5, 7, 9, 11],
+      "per_arm": [
+        "random-genome validity and failure reasons",
+        "distinct valid bodies",
+        "mutation displacement at the deployed readout (mean, median, distribution, neutral share); closes the open calibration item",
+        "coverage along mutation random walks",
+        "prior structure of random valid bodies (fill, compactness, symmetry, material entropy, actuator fraction)",
+        "growth reach",
+        "direct_v draws per valid genome",
+        "genome size in bits"
+      ],
+      "exploratory_after_data": [
+        "matched-valid and matched-distinct-body curves",
+        "lottery-ticket null: expected best of n draws from each arm's own random valid bodies",
+        "compute-matched curves",
+        "parent-child fitness correlation"
+      ]
+    }
+  },
+  "shared_rules": {
+    "ranking": {
+      "valid_above_invalid": true,
+      "invalid_fitness_stored": -10.0,
+      "run_with_no_valid_body": "worst rank in its family (analysis)",
+      "precondition": "no valid evaluation in existing data scored below -10",
+      "precondition_checked_on": ["mac", "lab (full data)"]
+    },
+    "cache": {
+      "new_experiments": "on if the equivalence test passes, off otherwise",
+      "equivalence_test": "identical genomes, fitness and survivors with cache on and off"
+    },
+    "complete_runs_only": "a run enters the analysis only if it used its full evaluation budget",
+    "hard_stop": {
+      "no_new_trainings_dispatched_after": "2026-12-18T18:00:00+05:30",
+      "in_flight_trainings": "finish",
+      "block_not_started_if_projected_p95_finish_after": "2026-12-18T18:00:00+05:30",
+      "results_freeze": "2026-12-20",
+      "unfinished_runs": "excluded; may resume later for the thesis"
+    }
+  },
+  "predictions": {
+    "P3'": {"task": "Walker-v0", "statement": "direct_v reaches fitness 10.0 in about as few evaluations as nca and rule_based (the developmental speed advantage on Walker is validity)"},
+    "P5": {"task": "Carrier-v0", "statement": "nca >= direct_v; rule_based lowest (uniform blocks cannot hold the box)"},
+    "P6": {"task": "Pusher-v0", "statement": "nca ~ direct_v (little structure needed)"},
+    "P7": {"task": "Walker-v0 7x7", "statement": "the nca-versus-direct_v gap (A12) in evaluations-to-target and best-at-evaluation grows from 5x5 to 7x7"},
+    "fallback_inherits_primary_prediction": true
+  },
+  "statistics": {
+    "unit": "run",
+    "families": {
+      "scope": "per task, and per grid size",
+      "E2": {"pairs": [["nca", "direct_v"], ["rule_based", "direct_v"], ["direct", "direct_v"]], "correction": "Holm within the family"},
+      "E3": {"omnibus": "Kruskal-Wallis over 4 arms", "pairs": 6, "correction": "Holm"},
+      "E4": {"omnibus": "Kruskal-Wallis over 4 arms", "pairs": 6, "correction": "Holm"},
+      "E1": "unchanged"
+    },
+    "pairwise_test": "exact Mann-Whitney U, unequal n allowed",
+    "effect_size": {"name": "A12", "bootstrap_ci_reported": 0.95, "bootstrap_ci_for_wording": 0.90},
+    "wording": {
+      "very_large_effect_ruled_out_if_90ci_within": [0.25, 0.75],
+      "otherwise": "no detectable difference at this sample size",
+      "never": "equivalent"
+    },
+    "secondary_experiments": ["E3", "E4"],
+    "endpoints": {
+      "primary": "best fitness at the evaluation budget",
+      "E2_UpStepper-v0_secondary": "re-evaluated champion mean",
+      "Walker-v0": ["evaluations to reach 10.0 (total)", "evaluations to reach 10.0 (valid)", "best at evaluation 200"],
+      "all_experiments_exploratory": "best at matched valid-evaluation count"
+    }
+  },
+  "verdicts": {
+    "applies_to": [["nca", "direct_v"], ["rule_based", "direct_v"]],
+    "per": "task",
+    "V1": {
+      "label": "prior beyond validity",
+      "rule": "X vs direct_v A12 >= 0.71 on the primary endpoint with Holm p < 0.05; on UpStepper-v0 also re-evaluated A12 >= 0.64 in the same direction",
+      "a12_min": 0.71, "holm_p_max_exclusive": 0.05, "upstepper_reevaluated_a12_min": 0.64
+    },
+    "V2": {
+      "label": "validity only",
+      "rule": "X vs direct A12 >= 0.64, and X vs direct_v A12 between 0.36 and 0.64",
+      "vs_direct_a12_min": 0.64, "vs_direct_v_a12_range": [0.36, 0.64]
+    },
+    "V3": {
+      "label": "prior hurts",
+      "rule": "direct_v vs X A12 >= 0.71 with Holm p < 0.05",
+      "a12_min": 0.71, "holm_p_max_exclusive": 0.05
+    },
+    "V0": {"label": "inconclusive at this sample size", "rule": "otherwise; report the CIs"},
+    "H1_stance": {
+      "supports_conditional_form": "V1 where structure matters (UpStepper, Carrier) with V2 or V0 elsewhere",
+      "refutes_mechanism": "V2 everywhere",
+      "evidence_against": "V3 anywhere"
+    }
+  },
+  "machines": {
+    "x86": {"lab": "i7-14700K", "msi": "i7-12650H under WSL2"},
+    "E2": {"seeds_0_4": "msi", "seeds_5_9": "lab", "pooled": true,
+           "replay_check": "against recorded lab evaluations: IDENTICAL or DIFFERENT; DIFFERENT still pools, is disclosed, and per-machine results are also reported"},
+    "E3": "each task entirely on one machine",
+    "E4": "entirely on the i7",
+    "mac_arm_never_pooled_with_x86_same_task": true,
+    "library_versions": "as recorded (AGENT_RULES R10); machine-specific builds recorded"
+  },
+  "unchanged": [
+    "everything in E1 (a2-production)",
+    "H1",
+    "P1-P4",
+    "shared pipeline semantics other than the ranking rule (a no-op on existing data)",
+    "the 5x5 mutation calibration"
+  ]
+}
