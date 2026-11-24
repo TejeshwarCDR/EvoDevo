@@ -2,27 +2,31 @@
   "format": "evodevo-a3-grid-decisions-v1",
   "grids": {
     "11": {
-      "dev_steps": 220,
-      "mutation": {},
+      "dev_steps": 340,
+      "mutation": {
+        "nca": {
+          "mutation_sigma": 5.893238434163703e-10
+        }
+      },
       "provenance": {
-        "gen0_sampler": null,
+        "gen0_sampler": "evogym",
         "horizon_selection": {
           "nca": {
-            "dev_steps": 220,
+            "dev_steps": 320,
             "readout_window": 50,
-            "recommended_2pct_met": true,
+            "recommended_2pct_met": false,
             "status": "PASS",
-            "threshold": 0.02
+            "threshold": 0.198500001
           },
           "rule_based": {
-            "dev_steps": 10,
+            "dev_steps": 340,
             "readout_window": 6,
             "recommended_2pct_met": null,
             "status": "PASS",
-            "threshold": 0.0
+            "threshold": 0.0115
           }
         },
-        "status": "SMOKE_PENDING_M1"
+        "status": "CALIBRATION_FAILED"
       },
       "readout_window": {
         "nca": 50,
@@ -57,27 +61,40 @@
       }
     },
     "7": {
-      "dev_steps": 160,
-      "mutation": {},
+      "dev_steps": 320,
+      "mutation": {
+        "direct": {
+          "mutation_rate": 0.07813987022350397
+        },
+        "direct_v": {
+          "mutation_rate": 0.07813987022350397
+        },
+        "nca": {
+          "mutation_sigma": 2.099260823653644e-08
+        },
+        "rule_based": {
+          "mutation_rate": 0.03458539264140582
+        }
+      },
       "provenance": {
         "gen0_sampler": "rejection",
         "horizon_selection": {
           "nca": {
-            "dev_steps": 160,
+            "dev_steps": 320,
             "readout_window": 50,
             "recommended_2pct_met": false,
             "status": "PASS",
-            "threshold": 0.100000001
+            "threshold": 0.177500001
           },
           "rule_based": {
-            "dev_steps": 20,
+            "dev_steps": 280,
             "readout_window": 6,
             "recommended_2pct_met": null,
             "status": "PASS",
-            "threshold": 0.0
+            "threshold": 0.008
           }
         },
-        "status": "SMOKE_PENDING_M1"
+        "status": "PASS"
       },
       "readout_window": {
         "nca": 50,
@@ -85,27 +102,37 @@
       }
     },
     "9": {
-      "dev_steps": 330,
-      "mutation": {},
+      "dev_steps": 380,
+      "mutation": {
+        "direct": {
+          "mutation_rate": 0.04706277863041731
+        },
+        "direct_v": {
+          "mutation_rate": 0.04706277863041731
+        },
+        "rule_based": {
+          "mutation_rate": 0.02047850634468109
+        }
+      },
       "provenance": {
-        "gen0_sampler": null,
+        "gen0_sampler": "rejection",
         "horizon_selection": {
           "nca": {
-            "dev_steps": 330,
+            "dev_steps": 380,
             "readout_window": 50,
-            "recommended_2pct_met": true,
+            "recommended_2pct_met": false,
             "status": "PASS",
-            "threshold": 0.02
+            "threshold": 0.190000001
           },
           "rule_based": {
-            "dev_steps": 20,
+            "dev_steps": 170,
             "readout_window": 6,
             "recommended_2pct_met": null,
             "status": "PASS",
-            "threshold": 0.0
+            "threshold": 0.0085
           }
         },
-        "status": "SMOKE_PENDING_M1"
+        "status": "CALIBRATION_FAILED"
       },
       "readout_window": {
         "nca": 50,
@@ -114,17 +141,17 @@
     }
   },
   "provenance": {
-    "commit": "3f692b50f145bdf59f99b216c9c29d2ef76da077",
+    "commit": "93e29d01e96aef9f3215626695987b4a6a350742",
     "design": {
-      "full": false,
-      "gen0_valid_target": 2,
+      "full": true,
+      "gen0_valid_target": 15,
       "grid_points": 10,
-      "horizon_n": 10,
-      "max_consecutive_rejections": 2000,
-      "n": 200,
-      "parents": 10,
-      "walk_steps": 50,
-      "walks": 1
+      "horizon_n": 2000,
+      "max_consecutive_rejections": 10000000,
+      "n": 10000,
+      "parents": 2000,
+      "walk_steps": 1000,
+      "walks": 50
     },
     "inputs": {
       "docs/campaign_prep/a3/AMENDMENT_3.md": "e16e7f6dd4a299437689b28e2e812791879032ce84401efeaa98cc27960b1757",
@@ -166,10 +193,10 @@
       "results/mutation/mutation_calibration_raw.json": "21979f58f988e0340196915f3a95c715812ecea5242e390dbae42494d61124cc"
     },
     "raw_sha256": {
-      "grid_11.json": "0ea2053e6105f1aa69abcb441e4df5decef7fe29cb44abbdac1f54f9bf22a5ff",
-      "grid_5.json": "dbb755f6a3e01a3908c66542a8dd11570945798d18fe7816d562f7a91106c72a",
-      "grid_7.json": "91e15e400800526c4e0abeae09bf211f6a0ede2cfb17c4f5eaa36d02a25be032",
-      "grid_9.json": "10a8b157272e9abbb1071344f7646af9ee3c2090799d669077fd2e01305f8ca5"
+      "grid_11.json": "b4bca80b88b48dc2906e7bd50393ab18604289a30cb93597cd1c54142073618f",
+      "grid_5.json": "dc5f39ca5fff7965e766e0d437dfe40c9e51dba6933d8b9fc3a38e0b30827540",
+      "grid_7.json": "d272bcf30b04f49c819a14e52bf7b8d3fa4235325572ae76af516e6e5f51ec57",
+      "grid_9.json": "797c306e68554e4cba76bd397fc06554026015ca10fcf757c502f2c19397947a"
     },
     "seed": 0
   }
