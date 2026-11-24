@@ -37,7 +37,9 @@ from evodevo.encoders.rule_based.resolved_config import (
 from evodevo.evaluation.ppo_runner import make_evaluator
 from evodevo.evolution.progress import ProgressTracker
 from evodevo.evolution.ea import resolved_policy_for
-from evodevo.experiments.fairness import FairnessViolation, assert_comparable, assert_identical_policy
+from evodevo.evolution.samplers import SAMPLER_ARMS, registered_sampler_problems
+from evodevo.experiments.fairness import (FairnessViolation, assert_comparable, assert_identical_policy,
+                                          assert_sampler_arm_kwargs)
 from evodevo.experiments.run_experiment import (
     DEFAULT_STRATEGY,
     DONE_MARKER,
@@ -264,6 +266,11 @@ class ArmSpec:
     encoder: str
     variant: Optional[str] = None
     encoder_kwargs: dict = field(default_factory=dict)
+    # Amendment 3: a declared pipeline sampler block. Only a registered
+    # sampler arm (evolution.samplers.SAMPLER_ARMS: direct_v) may carry one,
+    # and it gets its registered block when it declares none; check_fairness
+    # rejects anything else. None for every other arm.
+    sampler: Optional[dict] = None
 
     @property
     def arm_id(self) -> str:
@@ -276,12 +283,24 @@ class ArmSpec:
     @classmethod
     def from_yaml_entry(cls, entry: Union[str, dict]) -> "ArmSpec":
         if isinstance(entry, str):
+            if entry in SAMPLER_ARMS:
+                # A sampler arm by name ("direct_v" = direct encoder, variant "v").
+                return cls(encoder=SAMPLER_ARMS[entry]["encoder"], variant=SAMPLER_ARMS[entry]["variant"])
             return cls(encoder=entry)
         return cls(
             encoder=entry["encoder"],
             variant=entry.get("variant"),
             encoder_kwargs=dict(entry.get("encoder_kwargs", {})),
+            sampler=entry.get("sampler"),
         )
+
+    def resolved_sampler(self) -> Optional[dict]:
+        """The sampler block this arm runs with: its declared block, else the
+        registered one for a sampler arm, else None."""
+        if self.sampler is not None:
+            return dict(self.sampler)
+        registered = SAMPLER_ARMS.get(self.arm_id)
+        return None if registered is None else dict(registered["sampler"])
 
 
 @dataclass
@@ -552,6 +571,10 @@ def resolve_configs(bconfig: BenchmarkConfig) -> dict:
             resolved[(arm.arm_id, task)] = dataclasses.replace(
                 config, seed=representative_seed, **_profile_kwargs_for_task(profile_kwargs, task)
             )
+            sampler = arm.resolved_sampler()
+            if sampler is not None:
+                # Amendment 3 sampler arm (direct_v); check_fairness validates it.
+                resolved[(arm.arm_id, task)] = dataclasses.replace(resolved[(arm.arm_id, task)], sampler=sampler)
     return resolved
 
 
@@ -608,7 +631,28 @@ def check_fairness(bconfig: BenchmarkConfig) -> dict:
     resolved = resolve_configs(bconfig)
     for task in bconfig.tasks:
         for arm_a, arm_b in itertools.combinations(arms, 2):
-            assert_comparable(resolved[(arm_a.arm_id, task)], resolved[(arm_b.arm_id, task)])
+            assert_comparable(resolved[(arm_a.arm_id, task)], resolved[(arm_b.arm_id, task)],
+                              arm_a=arm_a.arm_id, arm_b=arm_b.arm_id)
+
+    # Amendment 3: a sampler block only on a registered sampler arm, and only
+    # its registered block. A sampler arm (direct_v) must equal its base arm
+    # (direct) in every other respect -- every config field and every encoder
+    # kwarg -- whether or not the base arm is part of this benchmark.
+    for arm in arms:
+        for task in bconfig.tasks:
+            problems = registered_sampler_problems(arm.arm_id, resolved[(arm.arm_id, task)].sampler)
+            if problems:
+                raise FairnessViolation(f"{arm.arm_id} on {task}: " + "; ".join(problems))
+        if arm.arm_id in SAMPLER_ARMS:
+            base_name = SAMPLER_ARMS[arm.arm_id]["encoder"]
+            base = next((a for a in arms if a.arm_id == base_name), ArmSpec(encoder=base_name))
+            base_bconfig = dataclasses.replace(bconfig, encoders=[base.encoder])
+            base_resolved = resolve_configs(base_bconfig)
+            for task in bconfig.tasks:
+                assert_comparable(resolved[(arm.arm_id, task)], base_resolved[(base.arm_id, task)],
+                                  arm_a=arm.arm_id, arm_b=base.arm_id)
+            assert_sampler_arm_kwargs(arm.arm_id, _resolved_arm_kwargs(bconfig, arm),
+                                      _resolved_arm_kwargs(bconfig, base))
 
     # Run-start assertion (see evodevo.evolution.ea.resolved_policy_for):
     # the invalid-genome/cache-charging/budget-counter policy every arm will

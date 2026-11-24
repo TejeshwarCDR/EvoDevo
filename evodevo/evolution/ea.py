@@ -15,6 +15,7 @@ from evodevo.evolution.eval_bookkeeping import (
     resolved_policy_for,
 )
 from evodevo.evolution.logging import RunLogger
+from evodevo.evolution.samplers import arm_rng, make_sampler, sampler_summary
 from evodevo.morphology.metrics import body_hash as compute_body_hash
 
 __all__ = ["Candidate", "EvolutionRun", "run_ea", "RunResult", "Individual", "selection_key",
@@ -45,14 +46,23 @@ class Candidate:
     cache_hit: bool = False
     cached_result: object = None
     cache_source_eval_index: Optional[int] = None
+    # Amendment 3 sampler bookkeeping (rejected_draws, parent_repicks, ...),
+    # added to this evaluation's record. None without a sampler.
+    sampler_info: Optional[dict] = None
 
 
 class EvolutionRun:
     """Resumable proposal/tell state machine with no evaluator dependency."""
     def __init__(self, encoder: Encoder, config, logger: Optional[RunLogger] = None,
-                 cache: Optional[FitnessCache] = None):
+                 cache: Optional[FitnessCache] = None, arm: Optional[str] = None):
         self.encoder, self.config = encoder, config
-        self.rng = np.random.default_rng(config.seed)
+        # A config with a sampler block (Amendment 3, direct_v) proposes through
+        # that sampler and draws from the arm's own stream (seed, arm name);
+        # every other config keeps exactly the stream below. ``arm`` is read
+        # only when a sampler block is present.
+        self.sampler = make_sampler(encoder, config, arm)
+        self.arm = arm
+        self.rng = np.random.default_rng(config.seed) if self.sampler is None else arm_rng(config.seed, arm)
         self.mu, self.lam, self.budget = config.population_size, config.offspring_size, config.eval_budget
         self.resolved_policy = resolved_policy_for(config)
         assert_resolved_policy_unchanged(self.resolved_policy)
@@ -88,8 +98,18 @@ class EvolutionRun:
         # a repeated body later in this batch is the hit that it would have
         # seen after its earlier slot had populated the cache.
         pending_by_hash = {}
+        sampled = None
+        if self.sampler is not None:
+            sampled = (self.sampler.initial(self.rng, batch_size) if self._initial_population
+                       else self.sampler.offspring(self.rng, survivors, batch_size))
         for offset in range(batch_size):
-            if self._initial_population:
+            sampler_info = None
+            if sampled is not None:
+                if self._initial_population:
+                    (genome, sampler_info), parent_id = sampled[offset], None
+                else:
+                    genome, parent_id, sampler_info = sampled[offset]
+            elif self._initial_population:
                 genome, parent_id = self.encoder.random_genome(self.rng), None
             elif self.use_crossover:
                 parent_a = survivors[self.rng.integers(0, len(survivors))]
@@ -112,7 +132,7 @@ class EvolutionRun:
                 genome, self.tracker.next_genome_id + offset, parent_id, self.generation,
                 self.tracker.evaluations_used + offset, body,
                 cached_result is not None or cache_source_eval_index is not None, cached_result,
-                cache_source_eval_index,
+                cache_source_eval_index, sampler_info,
             ))
             if self.cache is not None and cached_result is None and cache_source_eval_index is None:
                 pending_by_hash[compute_body_hash(body)] = proposed[-1]
@@ -147,7 +167,8 @@ class EvolutionRun:
             if self.cache is not None and not candidate.cache_hit:
                 self.cache.put(result.body_hash, result)
             individual = self.tracker.record_result(candidate.genome, candidate.parent_id,
-                candidate.generation, result, body=candidate.body, cache_hit=candidate.cache_hit)
+                candidate.generation, result, body=candidate.body, cache_hit=candidate.cache_hit,
+                extra=candidate.sampler_info)
             if individual.genome_id != candidate.genome_id:
                 raise AssertionError("candidate genome_id drifted from tracker order")
             evaluated.append(individual)
@@ -165,7 +186,8 @@ class EvolutionRun:
             raise RuntimeError("result() is only available after the run is done")
         return RunResult(self.population, self.tracker.evaluations_used, self.tracker.best_fitness,
             self.tracker.records, self.cache.hit_rate if self.cache is not None else None,
-            self.resolved_policy, self.tracker.generation_records)
+            self.resolved_policy, self.tracker.generation_records,
+            sampler_summary(self.tracker.records) if self.sampler is not None else None)
 
     def get_state(self) -> dict:
         if self._pending:
@@ -193,8 +215,8 @@ class EvolutionRun:
         }
 
     @classmethod
-    def from_state(cls, encoder: Encoder, config, state: dict) -> "EvolutionRun":
-        run = cls(encoder, config)
+    def from_state(cls, encoder: Encoder, config, state: dict, arm: Optional[str] = None) -> "EvolutionRun":
+        run = cls(encoder, config, arm=arm)
         run.population = [Individual(i["genome_id"], i["parent_id"],
             encoder.deserialize_genome(i["genome"]), i["fitness"], i["valid"])
             for i in state["population"]]
@@ -214,9 +236,10 @@ class EvolutionRun:
 
 
 def run_ea(encoder: Encoder, evaluator: Callable, config, logger: Optional[RunLogger] = None,
-           cache: Optional[FitnessCache] = None) -> RunResult:
-    """Evaluate each complete proposed generation, then report it to the run."""
-    run = EvolutionRun(encoder, config, logger=logger, cache=cache)
+           cache: Optional[FitnessCache] = None, arm: Optional[str] = None) -> RunResult:
+    """Evaluate each complete proposed generation, then report it to the run.
+    ``arm`` is needed only by a config with a sampler block (direct_v)."""
+    run = EvolutionRun(encoder, config, logger=logger, cache=cache, arm=arm)
     while not run.done:
         candidates = run.propose()
         results = []

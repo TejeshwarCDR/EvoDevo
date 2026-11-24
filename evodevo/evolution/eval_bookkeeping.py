@@ -83,6 +83,9 @@ class RunResult:
     cache_hit_rate: Optional[float] = None
     resolved_policy: dict = field(default_factory=dict)
     generation_records: list = field(default_factory=list)
+    # Amendment 3 sampler totals (evolution.samplers.sampler_summary); None
+    # for every run without a sampler block.
+    sampler_summary: Optional[dict] = None
 
 
 class EvaluationTracker:
@@ -161,6 +164,7 @@ class EvaluationTracker:
         *,
         body: np.ndarray,
         cache_hit: bool = False,
+        extra: Optional[dict] = None,
     ) -> Individual:
         """Record an already-obtained evaluation result.
 
@@ -229,6 +233,12 @@ class EvaluationTracker:
             "best_fitness_so_far": self.best_fitness,
             **body_metrics(body),
         }
+        if extra:
+            # Amendment 3 sampler fields (direct_v only); never present otherwise.
+            overlap = set(extra) & set(record)
+            if overlap:
+                raise ValueError(f"sampler fields {sorted(overlap)} would overwrite evaluation fields")
+            record.update(extra)
         self.records.append(record)
         self._current_generation_records.append(record)
         if self.logger is not None:

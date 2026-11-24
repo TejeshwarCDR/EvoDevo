@@ -124,6 +124,11 @@ def write_run_final(directory: str, run_plan, run, status: str, now: float | Non
               "evals_valid_cumulative": int(run.tracker.evals_valid_cumulative),
               "evals_cache_hit_cumulative": int(run.tracker.evals_cache_hit_cumulative),
               "written_at": _iso(time.time() if now is None else now)}
+    if getattr(run, "sampler", None) is not None:
+        # direct_v: discarded draws are never evaluations; report them per run.
+        from evodevo.evolution.samplers import sampler_summary
+        record["sampler"] = dict(run.config.sampler)
+        record.update(sampler_summary(run.tracker.records) or {})
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, RUN_FINAL)
     temporary = path + ".tmp"

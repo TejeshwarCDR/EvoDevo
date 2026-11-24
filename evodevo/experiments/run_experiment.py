@@ -153,7 +153,14 @@ def run_experiment(
     logger = RunLogger(output_dir, heartbeat_path=heartbeat_path, encoder=config.encoder, seed=seed,
                        on_eval=progress_callback)
     try:
-        result = run_strategy(encoder, evaluator, config, logger=logger)
+        if config.sampler is not None:
+            # Amendment 3 sampler arm (direct_v): evolutionary search only; the
+            # arm name derives the run's own RNG stream.
+            if strategy != DEFAULT_STRATEGY:
+                raise ValueError(f"a sampler arm runs only the {DEFAULT_STRATEGY!r} strategy, not {strategy!r}")
+            result = run_strategy(encoder, evaluator, config, logger=logger, arm=arm_id)
+        else:
+            result = run_strategy(encoder, evaluator, config, logger=logger)
     finally:
         logger.close()
 
@@ -162,6 +169,8 @@ def run_experiment(
     meta_config["tag"] = tag
     meta_config["strategy"] = strategy
     meta_config["arm_id"] = arm_id or config.encoder
+    if result.sampler_summary is not None:
+        meta_config["sampler_summary"] = result.sampler_summary
     policy_sizes = [size for record in result.records for size in record.get("policy_file_sizes", [])]
     log_sizes = [size for record in result.records for size in record.get("training_log_file_sizes", [])]
     meta_config["artifact_size_averages"] = {

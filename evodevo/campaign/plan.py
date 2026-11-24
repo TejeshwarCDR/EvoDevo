@@ -8,8 +8,9 @@ import json
 from pathlib import Path
 from dataclasses import dataclass
 
+from evodevo.evolution.samplers import SAMPLER_ARMS
 from evodevo.experiments.benchmark import (CAMPAIGN, CAMPAIGN_VALIDATION,
-    BenchmarkConfig, resolve_configs, _resolved_arm_kwargs)
+    BenchmarkConfig, check_fairness, resolve_configs, _resolved_arm_kwargs)
 from . import units as unit_keys
 
 
@@ -217,6 +218,11 @@ class CampaignPlan:
         if benchmark.profile not in {CAMPAIGN, CAMPAIGN_VALIDATION}:
             raise ValueError("CampaignPlan requires the campaign profile")
         verify_decision_record(benchmark, allow_test_record=allow_test_record, allow_superseded=allow_superseded)
+        if any(arm.arm_id in SAMPLER_ARMS or arm.sampler is not None for arm in benchmark.resolved_arms()):
+            # Amendment 3 (direct_v): a plan with a sampler arm is built only if
+            # the arm passes the fairness checks (its registered sampler block
+            # is its only difference from its base arm). Not reached otherwise.
+            check_fairness(benchmark)
         resolved = resolve_configs(benchmark)
         estimate_path = Path(estimate_path) if estimate_path is not None else resolve_estimate_path(benchmark)
         estimate = json.loads(estimate_path.read_text())

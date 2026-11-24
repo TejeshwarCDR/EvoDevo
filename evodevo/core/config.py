@@ -4,7 +4,7 @@ from __future__ import annotations
 import dataclasses
 import os
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Optional
 
 import yaml
 
@@ -74,10 +74,19 @@ class ExperimentConfig:
     # until that support lands, so a K=2 config can never silently run K=1.
     ppo_seeds: int = 1
     ppo_seed_aggregation: str = "max"
+    # Amendment 3 (direct_v): the pipeline-level proposal sampler block,
+    # validated by evodevo.evolution.samplers and allowed only for the arms
+    # registered there (evodevo.experiments.fairness). None for every other
+    # config; to_dict() then leaves the key out, so every earlier config,
+    # lock_hash and campaign plan hash is unchanged. Not hashed with the
+    # dataclass (a dict is unhashable); equality still compares it.
+    sampler: Optional[dict] = field(default=None, hash=False)
 
     def __post_init__(self) -> None:
         if isinstance(self.ppo_seeds, bool) or not isinstance(self.ppo_seeds, int) or self.ppo_seeds < 1:
             raise ValueError(f"ppo_seeds must be an integer >= 1, got {self.ppo_seeds!r}")
+        if self.sampler is not None and not isinstance(self.sampler, dict):
+            raise ValueError(f"sampler must be a mapping or None, got {type(self.sampler).__name__}")
         if self.ppo_seed_aggregation not in PPO_SEED_AGGREGATIONS:
             raise ValueError(
                 f"unknown ppo_seed_aggregation {self.ppo_seed_aggregation!r}; "
@@ -153,6 +162,8 @@ class ExperimentConfig:
     def to_dict(self) -> dict[str, Any]:
         d = dataclasses.asdict(self)
         d["grid_shape"] = list(d["grid_shape"])
+        if d.get("sampler") is None:
+            d.pop("sampler", None)
         return d
 
     def to_yaml(self, path: str) -> None:

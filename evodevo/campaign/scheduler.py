@@ -30,6 +30,7 @@ from evodevo.evaluation.ppo_runner import (EvalResult, PPOTask, PPOTaskResult,
                                             evaluate_ppo_task, ppo_seed,
                                             validation_task_metadata)
 from evodevo.evolution.ea import EvolutionRun
+from evodevo.evolution.samplers import base_encoder as sampler_base_encoder
 from evodevo.evolution.logging import RunLogger
 from evodevo.parallel.affinity import pin_current_process
 from evodevo.parallel.topology import AffinityPlan, allocation_order, cpu_slots, detect_topology
@@ -77,6 +78,8 @@ def encoder_and_config_for(run_plan):
     config = ExperimentConfig(**cfg_dict)
     factors, kwargs = extract_factors(factor_kwargs, seed=config.seed)
     encoder_name = "rule_based" if run_plan.arm.startswith("rule_based") else run_plan.arm
+    # A sampler arm (Amendment 3: direct_v) is its base encoder, unchanged.
+    encoder_name = sampler_base_encoder(run_plan.arm) or encoder_name
     if run_plan.arm == "rule_based_monotone":
         kwargs["action_monotonicity"] = "monotone"
     encoder = get_encoder(encoder_name, factors=factors, grid_shape=config.grid_shape, **kwargs)
@@ -228,7 +231,8 @@ class CampaignScheduler:
                             os.fsync(handle.fileno())
                         os.replace(temporary, path)
         logger = RunLogger(directory, encoder=run_plan.arm, seed=run_plan.seed, append=state is not None)
-        run = EvolutionRun.from_state(encoder, config, state) if state is not None else EvolutionRun(encoder, config)
+        run = (EvolutionRun.from_state(encoder, config, state, arm=run_plan.arm) if state is not None
+               else EvolutionRun(encoder, config, arm=run_plan.arm))
         run.tracker.logger = logger
         return encoder, config, run, logger, directory
 
@@ -358,7 +362,7 @@ class CampaignScheduler:
                 outputs[rp.run_key] = run.result()
                 _logger.close()
                 core.mark_run_complete(rp.run_key)
-                if self.plan.amendment3 is not None:
+                if self.plan.amendment3 is not None or run.sampler is not None:
                     amend3.write_run_final(directory, rp, run, "complete")
             elif not self._cutoff_reached():
                 prepare(by_run[rp.run_key])
@@ -385,7 +389,7 @@ class CampaignScheduler:
                 outputs[ctx[0].run_key] = ctx[3].result()
                 ctx[4].close()
                 core.mark_run_complete(ctx[0].run_key)
-                if self.plan.amendment3 is not None:
+                if self.plan.amendment3 is not None or ctx[3].sampler is not None:
                     amend3.write_run_final(ctx[5], ctx[0], ctx[3], "complete")
             elif not self._cutoff_reached():
                 prepare(ctx)
