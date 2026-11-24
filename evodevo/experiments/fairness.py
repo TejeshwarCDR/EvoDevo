@@ -87,6 +87,12 @@ def assert_comparable(config_a: ExperimentConfig, config_b: ExperimentConfig,
             value_a, value_b = tuple(value_a), tuple(value_b)
         if value_a != value_b:
             violations.append(f"{field}: {value_a!r} != {value_b!r}")
+    # Amendment 3 (I4): grid_size is not a shared-base key (it is absent from
+    # every legacy config), but arms must agree on it; None == None for every
+    # earlier config, so this adds nothing there.
+    grid_a, grid_b = getattr(config_a, "grid_size", None), getattr(config_b, "grid_size", None)
+    if grid_a != grid_b:
+        violations.append(f"grid_size: {grid_a!r} != {grid_b!r}")
     violations += _sampler_violations(config_a, config_b, arm_a, arm_b)
 
     if violations:

@@ -19,7 +19,7 @@ from evodevo.analysis.aggregate import per_seed_finals, three_way_table
 from evodevo.analysis.budget_curves import plot_two_panel_comparison
 from evodevo.morphology.metrics import body_metrics
 from evodevo.visualization.morphology import plot_body
-from evodevo.morphology.validate import validate_body
+from evodevo.morphology.validate import own_grid_shape, validate_body
 
 REQUIRED = ("figures/fitness_curves.png", "figures/fitness_curves.pdf",
             "figures/budget_curves.png", "figures/budget_curves.pdf",
@@ -462,7 +462,7 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
         # repository's visualisation self-test gates rollout rendering; a
         # failed gate or renderer never invalidates the statistics package.
         policies = best.get("policy_paths")
-        if not snapshot and validate_body(body).valid and isinstance(policies, list) and policies:
+        if not snapshot and validate_body(body, grid_shape=own_grid_shape(body)).valid and isinstance(policies, list) and policies:
             policy = str(Path(str(policies[0])).resolve())
             if visualization_green is None:
                 try:

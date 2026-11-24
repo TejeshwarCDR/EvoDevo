@@ -21,7 +21,7 @@ from evodevo.evaluation.cache import FitnessCache
 from evodevo.evolution.logging import RunLogger
 from evodevo.morphology.metrics import body_hash as compute_body_hash
 from evodevo.morphology.metrics import body_metrics
-from evodevo.morphology.validate import categorize_reason
+from evodevo.morphology.validate import categorize_reason, validation_kwargs
 
 # Fixed constants of the shared evaluation pipeline, never parameterised per
 # encoder/config/strategy -- every (arm, strategy) cell gets exactly this
@@ -147,6 +147,7 @@ class EvaluationTracker:
                 generation=generation,
                 genome_id=self.next_genome_id,
                 eval_index=self.evaluations_used,
+                **validation_kwargs(self.config),
             )
             if self.cache is not None:
                 self.cache.put(result.body_hash, result)

@@ -177,7 +177,7 @@ def build_bodies(run_dir: Path, reference_campaign: Path) -> dict:
             rng = np.random.default_rng([spec.RANDOM_BODY_SEED, index, attempt])
             genome = encoder.random_genome(rng)
             candidate = np.asarray(encoder.decode(genome), dtype=int)
-            if validate_body(candidate).valid:
+            if validate_body(candidate, grid_shape=encoder.grid_shape).valid:
                 bodies[spec.body_label(arm, "random")] = {
                     "arm": arm, "kind": "random", "body": candidate.tolist(),
                     "body_hash": body_hash(candidate), "attempt": attempt,

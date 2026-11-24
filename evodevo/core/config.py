@@ -44,6 +44,25 @@ class ConfigOverrideError(ValueError):
     """Raised when a per-method config redefines a shared-base key."""
 
 
+# Amendment 3 (E4/E5): the smallest supported N x N grid. Every grid is odd so
+# that the centre seed (core/initial_conditions.py CenterSeed, cell
+# ((N-1)/2, (N-1)/2)) has a unique centre cell.
+MIN_GRID_SIZE = 5
+
+
+def check_grid_size(grid_size) -> int:
+    """Return ``grid_size`` if it is an odd integer of at least 5, else raise
+    ValueError. Even sizes are refused: the centre seed needs a centre cell."""
+    if isinstance(grid_size, bool) or not isinstance(grid_size, int):
+        raise ValueError(f"grid_size must be an odd integer >= {MIN_GRID_SIZE}, got {grid_size!r}")
+    if grid_size % 2 == 0:
+        raise ValueError(f"grid_size {grid_size} is even: the centre seed needs a centre cell "
+                         f"(grid_size must be an odd integer >= {MIN_GRID_SIZE})")
+    if grid_size < MIN_GRID_SIZE:
+        raise ValueError(f"grid_size must be an odd integer >= {MIN_GRID_SIZE}, got {grid_size}")
+    return grid_size
+
+
 @dataclass(frozen=True)
 class ExperimentConfig:
     seed: int
@@ -60,11 +79,10 @@ class ExperimentConfig:
     cache_enabled: bool = False
     use_crossover: bool = False
     # min_voxels/min_actuators mirror validate_body()'s own defaults (see
-    # evodevo/morphology/validate.py). They are recorded here so the
-    # base/override mechanism and fairness.py can treat them as a
-    # fairness-critical, must-match-across-arms setting; wiring them through
-    # to the actual validate_body() call inside evaluation/ppo_runner.py is
-    # a follow-up (not part of this config/tooling-only change).
+    # evodevo/morphology/validate.py) and are fairness-critical,
+    # must-match-across-arms settings. Amendment 3 (I4) wires them, with
+    # grid_shape, through to every evaluation-path validate_body() call
+    # (morphology.validate.validation_kwargs); campaign values stay 3 and 1.
     min_voxels: int = 3
     min_actuators: int = 1
     # D16 (docs/decisions.md, 2026-09-27): PPO trainings per genome (K) and how
@@ -81,10 +99,21 @@ class ExperimentConfig:
     # lock_hash and campaign plan hash is unchanged. Not hashed with the
     # dataclass (a dict is unhashable); equality still compares it.
     sampler: Optional[dict] = field(default=None, hash=False)
+    # Amendment 3 (I4): an odd N x N body grid, N >= 5. None for every earlier
+    # config (the grid is then grid_shape, 5x5 everywhere); to_dict() then
+    # leaves the key out, so every earlier lock_hash and campaign plan hash is
+    # unchanged. When set, grid_shape must be exactly (N, N): the two can never
+    # disagree, and nothing silently rewrites either.
+    grid_size: Optional[int] = None
 
     def __post_init__(self) -> None:
         if isinstance(self.ppo_seeds, bool) or not isinstance(self.ppo_seeds, int) or self.ppo_seeds < 1:
             raise ValueError(f"ppo_seeds must be an integer >= 1, got {self.ppo_seeds!r}")
+        if self.grid_size is not None:
+            n = check_grid_size(self.grid_size)
+            if tuple(self.grid_shape) != (n, n):
+                raise ValueError(f"grid_shape {tuple(self.grid_shape)} does not match grid_size {n}; "
+                                 f"a config with grid_size {n} must have grid_shape ({n}, {n})")
         if self.sampler is not None and not isinstance(self.sampler, dict):
             raise ValueError(f"sampler must be a mapping or None, got {type(self.sampler).__name__}")
         if self.ppo_seed_aggregation not in PPO_SEED_AGGREGATIONS:
@@ -164,6 +193,8 @@ class ExperimentConfig:
         d["grid_shape"] = list(d["grid_shape"])
         if d.get("sampler") is None:
             d.pop("sampler", None)
+        if d.get("grid_size") is None:
+            d.pop("grid_size", None)
         return d
 
     def to_yaml(self, path: str) -> None:

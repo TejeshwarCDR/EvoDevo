@@ -25,7 +25,8 @@ from typing import List, Optional, Union
 import numpy as np
 import yaml
 
-from evodevo.core.config import PPO_SEED_AGGREGATIONS, SHARED_BASE_KEYS, ConfigOverrideError, ExperimentConfig
+from evodevo.core.config import (PPO_SEED_AGGREGATIONS, SHARED_BASE_KEYS, ConfigOverrideError, ExperimentConfig,
+                                 check_grid_size)
 from evodevo.core.factors import ExperimentFactors, extract_factors
 from evodevo.core.provenance import DirtyTreeError, check_git_state, write_factors_json
 from evodevo.encoders import get_encoder
@@ -38,6 +39,8 @@ from evodevo.evaluation.ppo_runner import make_evaluator
 from evodevo.evolution.progress import ProgressTracker
 from evodevo.evolution.ea import resolved_policy_for
 from evodevo.evolution.samplers import SAMPLER_ARMS, registered_sampler_problems
+from evodevo.experiments.grid_settings import grid_arm_kwargs, uses_grid_decisions
+from evodevo.morphology.validate import validation_kwargs
 from evodevo.experiments.fairness import (FairnessViolation, assert_comparable, assert_identical_policy,
                                           assert_sampler_arm_kwargs)
 from evodevo.experiments.run_experiment import (
@@ -399,6 +402,15 @@ class BenchmarkConfig:
     # settings (cache, dispatch cutoff, block-start rule), validated by
     # evodevo.campaign.amend3. None reproduces every earlier campaign exactly.
     amendment3: Optional[dict] = None
+    # Amendment 3 (I4): an odd N x N body grid (N >= 5) for every arm and task.
+    # None reproduces every earlier benchmark exactly (5x5, nothing added to
+    # any resolved config). When set, every resolved config carries
+    # grid_size = N and grid_shape = (N, N). For N != 5, dev_steps, readout
+    # windows and mutation parameters come only from the grid decision record
+    # (experiments/grid_settings.py); `grid_decisions_path` names it (None =
+    # the committed docs/campaign_prep/a3/A3_GRID_DECISIONS.json).
+    grid_size: Optional[int] = None
+    grid_decisions_path: Optional[str] = None
 
     @classmethod
     def from_yaml(cls, path: str) -> "BenchmarkConfig":
@@ -507,8 +519,18 @@ def _resolved_arm_kwargs(bconfig: "BenchmarkConfig", arm: ArmSpec) -> dict:
     itself, layered with any explicit bconfig.encoder_kwargs[arm_id]
     override (highest precedence)."""
     merged = dict(bconfig.factors)
-    merged.update(_load_calibrated_mutation_kwargs().get(arm.encoder, {}))
-    merged.update(_BUILTIN_ARM_DEFAULT_KWARGS.get(arm.arm_id, {}))
+    grid_size = getattr(bconfig, "grid_size", None)
+    if not uses_grid_decisions(grid_size):
+        merged.update(_load_calibrated_mutation_kwargs().get(arm.encoder, {}))
+        merged.update(_BUILTIN_ARM_DEFAULT_KWARGS.get(arm.arm_id, {}))
+    else:
+        # Amendment 3 (I4), N != 5: dev_steps, the readout window and the
+        # mutation parameters come only from the grid decision record; the
+        # 5x5 calibration is not read. Non-size settings (readout mode,
+        # hidden_channels, action_monotonicity) keep their resolved defaults.
+        merged.update(_BUILTIN_ARM_DEFAULT_KWARGS.get(arm.arm_id, {}))
+        merged.update(grid_arm_kwargs(grid_size, arm.arm_id, arm.encoder,
+                                      getattr(bconfig, "grid_decisions_path", None)))
     merged.update(arm.encoder_kwargs)
     merged.update(bconfig.encoder_kwargs.get(arm.arm_id, {}))
     return merged
@@ -571,6 +593,16 @@ def resolve_configs(bconfig: BenchmarkConfig) -> dict:
             resolved[(arm.arm_id, task)] = dataclasses.replace(
                 config, seed=representative_seed, **_profile_kwargs_for_task(profile_kwargs, task)
             )
+            grid_size = getattr(bconfig, "grid_size", None)
+            if grid_size is not None:
+                # Amendment 3 (I4): the benchmark's N x N grid. Its per-size
+                # settings must exist before any config is built (refuses
+                # otherwise; never a silent 5x5 default).
+                n = check_grid_size(grid_size)
+                if uses_grid_decisions(n):
+                    grid_arm_kwargs(n, arm.arm_id, arm.encoder, getattr(bconfig, "grid_decisions_path", None))
+                resolved[(arm.arm_id, task)] = dataclasses.replace(
+                    resolved[(arm.arm_id, task)], grid_size=n, grid_shape=(n, n))
             sampler = arm.resolved_sampler()
             if sampler is not None:
                 # Amendment 3 sampler arm (direct_v); check_fairness validates it.
@@ -783,6 +815,7 @@ def estimate_wall_clock(bconfig: BenchmarkConfig, resolved_configs: dict) -> dic
             ppo_timesteps=config.ppo_timesteps,
             eval_episodes=config.ppo_eval_episodes,
             seed=config.seed,
+            **validation_kwargs(config),
         )
         per_encoder_cost[arm.arm_id] = time.time() - start
 

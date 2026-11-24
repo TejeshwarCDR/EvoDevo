@@ -36,7 +36,7 @@ from evodevo.parallel.affinity import pin_current_process
 from evodevo.parallel.topology import AffinityPlan, allocation_order, cpu_slots, detect_topology
 from evodevo.parallel.worker_pool import EvaluationPool
 from evodevo.morphology.metrics import body_hash as compute_body_hash
-from evodevo.morphology.validate import validate_body
+from evodevo.morphology.validate import validate_body, validation_kwargs
 
 from .checkpoint import latest_checkpoint, write_checkpoint
 from .dispatch import DispatchCore, DispatchItem
@@ -273,11 +273,12 @@ class CampaignScheduler:
                 if candidate.cached_result is not None or candidate.cache_source_eval_index is not None:
                     continue
                 if self.mode == "surrogate":
-                    result = evaluate_body_surrogate(candidate.body, task=config.task, seed=config.seed)
+                    result = evaluate_body_surrogate(candidate.body, task=config.task, seed=config.seed,
+                                                     **validation_kwargs(config))
                     result.eval_index = candidate.eval_index
                     generations[rp.run_key]["outcomes"][identity] = result
                     continue
-                validation = validate_body(candidate.body)
+                validation = validate_body(candidate.body, **validation_kwargs(config))
                 if not validation.valid:
                     generations[rp.run_key]["outcomes"][identity] = EvalResult(config.sentinel_fitness, False,
                         "; ".join(validation.reasons), 0.0, compute_body_hash(candidate.body),
@@ -292,7 +293,8 @@ class CampaignScheduler:
                         candidate.body, connections, config.ppo_timesteps, config.ppo_eval_episodes, directory)
                     if self.mode == "validation":
                         surrogate = evaluate_body_surrogate(
-                            candidate.body, task=config.task, seed=ppo_seed(config.seed, k))
+                            candidate.body, task=config.task, seed=ppo_seed(config.seed, k),
+                            **validation_kwargs(config))
                         validation_profile = {
                             **self.plan.validation_profile,
                             "e_core_ids": list(self.topology.e_core_ids),

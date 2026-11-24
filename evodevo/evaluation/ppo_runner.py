@@ -20,7 +20,12 @@ import numpy as np
 
 from evodevo.morphology.metrics import body_hash as compute_body_hash
 from evodevo.morphology.metrics import body_metrics
-from evodevo.morphology.validate import validate_body
+from evodevo.morphology.validate import (
+    DEFAULT_GRID_SHAPE,
+    DEFAULT_MIN_ACTUATORS,
+    DEFAULT_MIN_VOXELS,
+    validate_body,
+)
 
 DEFAULT_SENTINEL_FITNESS = -10.0
 
@@ -133,16 +138,22 @@ def aggregate_seed_results(results: list[PPOTaskResult], rule: str) -> tuple[Opt
     return (float(max(values) if rule == "max" else np.mean(values)), True, len(values) != len(results))
 
 
-def validate_and_decode(genome, encoder, sentinel_fitness: float = DEFAULT_SENTINEL_FITNESS):
+def validate_and_decode(genome, encoder, sentinel_fitness: float = DEFAULT_SENTINEL_FITNESS,
+                        grid_shape=None, min_voxels: int = DEFAULT_MIN_VOXELS,
+                        min_actuators: int = DEFAULT_MIN_ACTUATORS):
     """Decode then run evaluate_body's exact structural validation gate.
 
     Returns ``(body, connections, sentinel_result)``; sentinel_result is None
     only for a structurally valid body.  Connections are intentionally built
     outside worker processes so dispatchers can reuse this task unit.
+    ``grid_shape`` defaults to the encoder's own grid (5x5 for every
+    pre-Amendment-3 encoder, i.e. the earlier fixed default).
     """
     body = encoder.decode(genome)
     h = compute_body_hash(body)
-    validation = validate_body(body)
+    if grid_shape is None:
+        grid_shape = getattr(encoder, "grid_shape", DEFAULT_GRID_SHAPE)
+    validation = validate_body(body, grid_shape=grid_shape, min_voxels=min_voxels, min_actuators=min_actuators)
     if not validation.valid:
         return body, None, EvalResult(sentinel_fitness, False, "; ".join(validation.reasons), 0.0, h)
     from evogym import get_full_connectivity
@@ -260,13 +271,20 @@ def evaluate_body(
     generation: int = 0,
     genome_id: int = 0,
     eval_index: int = 0,
+    grid_shape=DEFAULT_GRID_SHAPE,
+    min_voxels: int = DEFAULT_MIN_VOXELS,
+    min_actuators: int = DEFAULT_MIN_ACTUATORS,
 ) -> EvalResult:
+    # grid_shape/min_voxels/min_actuators (Amendment 3, I4) default to
+    # validate_body()'s own defaults, so a caller that omits them validates
+    # exactly as before; run callers pass their config's values.
     # Preserve the historical default path verbatim.  It is pinned by the
     # pre-refactor test and is the K=1 compatibility contract.
     if ppo_seeds > 1 or output_dir is not None:
         start = time.time()
         h = compute_body_hash(body)
-        validation = validate_body(body)
+        validation = validate_body(body, grid_shape=grid_shape, min_voxels=min_voxels,
+                                   min_actuators=min_actuators)
         if not validation.valid:
             return EvalResult(sentinel_fitness, False, "; ".join(validation.reasons),
                               time.time() - start, h, per_seed_fitness=[],
@@ -294,7 +312,7 @@ def evaluate_body(
     start = time.time()
     h = compute_body_hash(body)
 
-    validation = validate_body(body)
+    validation = validate_body(body, grid_shape=grid_shape, min_voxels=min_voxels, min_actuators=min_actuators)
     if not validation.valid:
         return EvalResult(
             fitness=sentinel_fitness,
@@ -365,6 +383,9 @@ def evaluate_body_surrogate(
     seed: int = 0,
     output_dir: Optional[str] = None,
     sentinel_fitness: float = DEFAULT_SENTINEL_FITNESS,
+    grid_shape=DEFAULT_GRID_SHAPE,
+    min_voxels: int = DEFAULT_MIN_VOXELS,
+    min_actuators: int = DEFAULT_MIN_ACTUATORS,
     **_ignored,
 ) -> EvalResult:
     """FAST, deterministic, physics-free stand-in for evaluate_body.
@@ -377,7 +398,7 @@ def evaluate_body_surrogate(
     start = time.time()
     h = compute_body_hash(body)
 
-    validation = validate_body(body)
+    validation = validate_body(body, grid_shape=grid_shape, min_voxels=min_voxels, min_actuators=min_actuators)
     if not validation.valid:
         return EvalResult(
             fitness=sentinel_fitness,
@@ -417,6 +438,9 @@ def evaluate_body_with_curve(
     eval_episodes: int,
     seed: int,
     sentinel_fitness: float = DEFAULT_SENTINEL_FITNESS,
+    grid_shape=DEFAULT_GRID_SHAPE,
+    min_voxels: int = DEFAULT_MIN_VOXELS,
+    min_actuators: int = DEFAULT_MIN_ACTUATORS,
 ) -> CurveResult:
     """Trains PPO to max_timesteps ONCE, periodically evaluating the
     current policy every eval_interval timesteps via an SB3 callback --
@@ -437,7 +461,7 @@ def evaluate_body_with_curve(
     start = time.time()
     h = compute_body_hash(body)
 
-    validation = validate_body(body)
+    validation = validate_body(body, grid_shape=grid_shape, min_voxels=min_voxels, min_actuators=min_actuators)
     if not validation.valid:
         return CurveResult(
             curve=[],

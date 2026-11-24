@@ -1,4 +1,5 @@
-"""Direct (non-developmental) baseline encoding: 25 categorical values, one per voxel."""
+"""Direct (non-developmental) baseline encoding: one categorical value per voxel
+(rows * cols of them: 25 at 5x5, N^2 on an N x N grid)."""
 from __future__ import annotations
 
 import dataclasses

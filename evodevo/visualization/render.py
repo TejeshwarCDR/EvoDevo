@@ -19,7 +19,7 @@ from typing import Optional
 
 import numpy as np
 
-from evodevo.morphology.validate import validate_body
+from evodevo.morphology.validate import own_grid_shape, validate_body
 
 
 @dataclass
@@ -40,7 +40,10 @@ def _make_env(body: np.ndarray, task: str, seed: int = 0):
     # benchmark run" can actually hold; a benchmark's "best" body CAN be
     # invalid (e.g. every individual in a tiny/unlucky run was invalid,
     # so the max-sentinel-fitness individual is still an invalid body).
-    validation = validate_body(body)
+    # Validated on its own N x N grid (Amendment 3: odd grids; 5x5 for every
+    # earlier body), never against a fixed 5x5 shape.
+    body = np.asarray(body)
+    validation = validate_body(body, grid_shape=own_grid_shape(body))
     if not validation.valid:
         raise ValueError(
             f"refusing to render an invalid body (would risk crashing EvoGym's simulator): "

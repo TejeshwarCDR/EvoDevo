@@ -61,6 +61,9 @@ SAMPLER_ARMS = {DIRECT_V: {"encoder": "direct", "variant": "v", "sampler": DIREC
 # mutate() leaves every cell unchanged with probability >= (1 - p)^25 = 0.0155
 # at p = 0.1535, and an unchanged child of a valid parent is valid, so one
 # parent fails 10,000 tries with probability below 0.9845^10000 < 1e-67.
+# On an N x N grid the same bound is (1 - p)^(N^2) per try, for the grid's
+# own p (Amendment 3: from the grid decision record); it is only a floor,
+# since most mutated children of a valid parent are valid.
 MAX_PARENT_REPICKS = 1_000
 
 # EvoGym's default relative voxel weights in sample_robot (pd = get_uniform(5),

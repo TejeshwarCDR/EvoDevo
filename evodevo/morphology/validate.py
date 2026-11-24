@@ -69,7 +69,37 @@ class ValidationResult:
     reasons: list = field(default_factory=list)
 
 
-def validate_body(body, grid_shape=(5, 5), min_voxels=3, min_actuators=1) -> ValidationResult:
+DEFAULT_GRID_SHAPE = (5, 5)
+DEFAULT_MIN_VOXELS = 3
+DEFAULT_MIN_ACTUATORS = 1
+
+
+def validation_kwargs(config) -> dict:
+    """The validate_body() keyword arguments a run's config calls for: its
+    grid_shape (the N x N grid of Amendment 3, 5x5 for every earlier config)
+    and its configured min_voxels / min_actuators. A config object lacking a
+    field (test doubles) gets validate_body()'s own default for it, so for
+    every 5x5 config this is exactly validate_body()'s default call."""
+    return {
+        "grid_shape": tuple(getattr(config, "grid_shape", DEFAULT_GRID_SHAPE)),
+        "min_voxels": int(getattr(config, "min_voxels", DEFAULT_MIN_VOXELS)),
+        "min_actuators": int(getattr(config, "min_actuators", DEFAULT_MIN_ACTUATORS)),
+    }
+
+
+def own_grid_shape(body) -> tuple:
+    """The grid a stored body is validated on when no run config is at hand
+    (rendering, milestone packages): its own shape if that is a supported
+    odd N x N grid (N >= 5; Amendment 3), else the 5x5 default, so any other
+    shape is still refused as "wrong shape" exactly as before."""
+    shape = np.shape(body)
+    if len(shape) == 2 and shape[0] == shape[1] and shape[0] >= 5 and shape[0] % 2 == 1:
+        return tuple(int(s) for s in shape)
+    return DEFAULT_GRID_SHAPE
+
+
+def validate_body(body, grid_shape=DEFAULT_GRID_SHAPE, min_voxels=DEFAULT_MIN_VOXELS,
+                  min_actuators=DEFAULT_MIN_ACTUATORS) -> ValidationResult:
     reasons = []
 
     body_arr = np.asarray(body)

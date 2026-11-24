@@ -51,7 +51,8 @@ class Encoder(ABC):
 
     @abstractmethod
     def decode(self, genome: np.ndarray) -> np.ndarray:
-        """Return a (5, 5) int array of material IDs. No validity handling here."""
+        """Return a grid_shape (rows, cols) int array of material IDs (5x5 unless the
+        encoder was built for an odd N x N grid). No validity handling here."""
         ...
 
     @abstractmethod
@@ -99,7 +100,7 @@ class Encoder(ABC):
     def develop_trajectory(self, genome) -> Any:
         """For a DEVELOPMENTAL encoder (one whose decode() runs an iterated
         process rather than a single static transformation): return the
-        list of intermediate (5, 5) int bodies at each developmental step,
+        list of intermediate grid_shape int bodies at each developmental step,
         t=0..T, ending with decode()'s own final result. Defaults to None --
         a non-developmental encoder (e.g. direct, whose decode() is a pure
         reshape with no notion of "steps") has nothing meaningful to return

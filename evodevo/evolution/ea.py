@@ -9,6 +9,7 @@ import numpy as np
 
 from evodevo.encoders.base import Encoder
 from evodevo.evaluation.cache import FitnessCache
+from evodevo.morphology.validate import validation_kwargs
 from evodevo.evolution.eval_bookkeeping import (
     BUDGET_COUNTER_SEMANTICS, CACHE_CHARGING_POLICY, EvaluationTracker,
     Individual, RunResult, assert_resolved_policy_unchanged, resolve_cache,
@@ -257,7 +258,7 @@ def run_ea(encoder: Encoder, evaluator: Callable, config, logger: Optional[RunLo
                     ppo_seed_aggregation=getattr(config, "ppo_seed_aggregation", "max"),
                     output_dir=logger.output_dir if logger is not None else None,
                     arm=getattr(config, "encoder", ""), generation=c.generation,
-                    genome_id=c.genome_id, eval_index=c.eval_index)
+                    genome_id=c.genome_id, eval_index=c.eval_index, **validation_kwargs(config))
             # A cache hit can share the exact stored EvalResult with an
             # earlier slot; copy before attaching dispatch metadata so each
             # slot keeps its own eval_index without mutating cache contents.

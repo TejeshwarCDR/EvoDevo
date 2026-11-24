@@ -552,8 +552,9 @@ def develop_rules(
     cell's RANK; GROW_DIRECTIONAL needs no gate at all (see
     `_growth_target`'s own NOTE -- it is unconditionally rank-non-
     decreasing by construction). This TERMINATION-GUARANTEES development
-    (Proposition R4: Phi(s) = sum of RANK over all 25 cells is
-    non-decreasing every step and bounded above by 25*4=100, so no genome
+    (Proposition R4: Phi(s) = sum of RANK over all rows*cols cells is
+    non-decreasing every step and bounded above by rows*cols*4 (25*4=100 at
+    5x5, N^2*4 on an N x N grid), so no genome
     can cycle with period > 1 under this setting) at a measured
     expressivity cost -- see results/rule_based/MONOTONE_ABLATION.md.
 
