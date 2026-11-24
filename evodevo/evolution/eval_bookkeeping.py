@@ -199,7 +199,12 @@ class EvaluationTracker:
             "reason": result.reason,
             "reason_category": reason_category,
             "body_hash": result.body_hash,
-            "wall_clock_s": result.wall_clock_s,
+            # A cache hit returns the stored fitness and per-seed fitness
+            # exactly but ran no training, so its own wall time is 0 (the
+            # stored result's time belongs to the slot that trained it).
+            # Only reachable with cache_enabled, which every legacy config
+            # leaves False.
+            "wall_clock_s": 0.0 if cache_hit else result.wall_clock_s,
             "cache_hit": cache_hit,
             "per_seed_fitness": result.per_seed_fitness,
             "per_seed_completed": result.per_seed_completed,

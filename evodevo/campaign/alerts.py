@@ -342,6 +342,14 @@ class AlertManager:
         Path(marker_path).write_text(details["marker_text"], encoding="utf-8")
         return event
 
+    def drained(self, details):
+        """Amendment 3: the dispatch cutoff passed and in-flight work finished."""
+        return self.evaluate("drained", True, details, informational=True)
+
+    def block_skipped(self, block, details):
+        """Amendment 3: a run block was not started (block-start rule)."""
+        return self.evaluate(f"block_skipped:{block}", True, details, informational=True)
+
     def milestone_failure(self, task, missing, error=None):
         return self.evaluate(f"milestone_failure:{task}", True,
                              {"task": task, "missing_artifacts": missing, "error": error})

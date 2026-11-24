@@ -44,6 +44,7 @@ from .journal import ResultJournal
 from .milestone import run_subprocess
 from .mirror import sync
 from . import amend2
+from . import amend3
 from .plan import CampaignPlan, DecisionRecordError, PhasePlan
 from .production import PROFILE as PRODUCTION_CPU_PROFILE, WORKER_CPUS as PRODUCTION_WORKER_CPUS
 from .production import contract as production_contract
@@ -120,7 +121,7 @@ class CampaignScheduler:
     def __init__(self, plan, campaign_id: str, output_root="results/campaign", workers=DEFAULT_WORKERS,
                  mode="real", grace_s=120, mirror_dir=None, no_mirror=False,
                  allow_same_disk_mirror=False, prefetch=4, local_config=None,
-                 cpu_profile="standard"):
+                 cpu_profile="standard", clock=None, override_cutoff=False):
         self.plan, self.campaign_id, self.mode, self.grace_s = plan, campaign_id, mode, grace_s
         self.allow_same_disk_mirror = allow_same_disk_mirror
         self.root = os.path.join(output_root, campaign_id)
@@ -136,6 +137,19 @@ class CampaignScheduler:
         self.affinity_plan, self.scheduler_cpus = cpu_placement(topology, workers, cpu_profile)
         self.scheduler_affinity = pin_current_process(self.scheduler_cpus) if self.scheduler_cpus else None
         self.stop_requested = False
+        # Amendment 3 dispatch cutoff. None for every plan without an
+        # amendment3 block, and then no check below can change anything.
+        self.clock = clock or time.time
+        self.override_cutoff = bool(override_cutoff)
+        self.cutoff = None if self.override_cutoff else amend3.cutoff_epoch(plan.amendment3)
+        self.drained = False
+
+    def _cutoff_reached(self) -> bool:
+        """True once stop_dispatch_at has passed (sticky): nothing new is
+        dispatched and no new generation is proposed from then on."""
+        if not self.drained and self.cutoff is not None and self.clock() >= self.cutoff:
+            self.drained = True
+        return self.drained
 
     def _request_stop(self, _signum, _frame):
         self.stop_requested = True
@@ -344,13 +358,15 @@ class CampaignScheduler:
                 outputs[rp.run_key] = run.result()
                 _logger.close()
                 core.mark_run_complete(rp.run_key)
-            else:
+                if self.plan.amendment3 is not None:
+                    amend3.write_run_final(directory, rp, run, "complete")
+            elif not self._cutoff_reached():
                 prepare(by_run[rp.run_key])
 
         def refill():
             nonlocal prefetched_submissions, max_inflight
             wall_started, measured_started = time.time(), time.perf_counter()
-            if pool is not None and not self.stop_requested:
+            if pool is not None and not self.stop_requested and not self._cutoff_reached():
                 while (dispatch_item := core.next_task()) is not None:
                     task, _hash = dispatch_item.payload
                     pool.submit_ppo_task(task, timeout_s=phase.timeout_s)
@@ -369,7 +385,9 @@ class CampaignScheduler:
                 outputs[ctx[0].run_key] = ctx[3].result()
                 ctx[4].close()
                 core.mark_run_complete(ctx[0].run_key)
-            else:
+                if self.plan.amendment3 is not None:
+                    amend3.write_run_final(ctx[5], ctx[0], ctx[3], "complete")
+            elif not self._cutoff_reached():
                 prepare(ctx)
             refill()
 
@@ -384,6 +402,11 @@ class CampaignScheduler:
                     break
             refill()
             if core.phase_complete:
+                break
+            # Drained (Amendment 3 cutoff): in-flight trainings have finished
+            # and every generation they completed has been told and
+            # checkpointed; nothing new will be dispatched.
+            if self.drained and core.inflight_count == 0 and not barriers:
                 break
             if self.stop_requested and core.inflight_count == 0:
                 break
@@ -442,7 +465,7 @@ class CampaignScheduler:
         phase_metrics = {
             "task": phase.task,
             **({"phase_id": phase.phase_id} if phase.phase_id else {}),
-            "status": "complete" if core.phase_complete else "stopped",
+            "status": "complete" if core.phase_complete else ("drained" if self.drained else "stopped"),
             "started_at": phase_started_at, "ended_at": phase_finished_at,
             "makespan_s": makespan, "worker_count": worker_count,
             "worker_busy_s": whole_busy,
@@ -494,7 +517,8 @@ class CampaignScheduler:
             self.root, self.campaign_id, json.loads(json.dumps(plan)), json.loads(json.dumps(stage_dict)), pool,
             workers=self.affinity_plan.n_workers, prefetch=self.prefetch,
             stop_requested=lambda: self.stop_requested, grace_s=self.grace_s,
-            core_kinds=self._core_kinds(), eval_episodes=self._eval_episodes(), on_progress=progress)
+            core_kinds=self._core_kinds(), eval_episodes=self._eval_episodes(), on_progress=progress,
+            dispatch_allowed=lambda: not self._cutoff_reached())
         metrics = {"task": stage.task, "stage_id": stage.stage_id, **metrics}
         self._record_phase_metrics(stage.stage_id, metrics)
         return metrics["status"] == "complete"
@@ -521,7 +545,7 @@ class CampaignScheduler:
             for unit in self.plan.units():  # D7 barrier: no phase interleaving.
                 if not self._execute_unit(unit, pool, phase_status, outputs):
                     break
-            if not self.stop_requested:
+            if not self.stop_requested and not self.drained:
                 self._manifest(status="complete", ended_at=time.time())
                 snapshot, status = self._notification_status()
                 manifest = self._read_manifest()
@@ -558,6 +582,15 @@ class CampaignScheduler:
         key = unit.key if is_phase else unit.stage_id
         if phase_status.get(key, {}).get("status") == "complete":
             return True
+        if self.plan.amendment3 is not None:
+            if self._cutoff_reached():
+                return self._drain(key, phase_status, started=key in phase_status)
+            skip = self._block_skip(unit, key, is_phase, phase_status)
+            if skip is not None:
+                phase_status[key] = {"status": "skipped", **skip}
+                self._manifest(phase_status=phase_status)
+                self.alerts.block_skipped(key, skip)
+                return True
         phase_start = phase_status.get(key, {}).get("started_at", time.time())
         phase_status[key] = {"status": "running", "started_at": phase_start}
         self._manifest(phase=key, phase_status=phase_status)
@@ -572,6 +605,9 @@ class CampaignScheduler:
                         logger.close()
         else:
             complete = self._run_stage(unit, pool, phase_start)
+        if not complete and self.drained:
+            return self._drain(key, phase_status, started=True,
+                               active=active if is_phase else ())
         if not complete:
             self._manifest(status="stopped", stopped_at=time.time())
             return False
@@ -594,6 +630,41 @@ class CampaignScheduler:
             if result["ok"]:
                 self._manifest(last_mirror_success=result["timestamp"])
         return True
+
+    def _block_skip(self, unit, key, is_phase, phase_status):
+        """Amendment 3 block-start rule. A block that was skipped stays
+        skipped (unless the cutoff is overridden); a stage whose source block
+        was skipped is skipped with it. None means: start the unit."""
+        previous = phase_status.get(key, {})
+        if previous.get("status") == "skipped" and not self.override_cutoff:
+            return {k: v for k, v in previous.items() if k != "status"}
+        if previous.get("status") in {"running", "drained"}:
+            return None  # already started: the cutoff alone governs it
+        if self.override_cutoff:
+            return None
+        if is_phase:
+            return amend3.block_skip_reason(self.plan.amendment3, key, self.clock())
+        skipped = sorted(source.get("phase") for source in unit.sources
+                         if phase_status.get(source.get("phase"), {}).get("status") == "skipped")
+        if skipped:
+            return {"block": key, "rule": "source_block_skipped", "skipped_sources": skipped}
+        return None
+
+    def _drain(self, key, phase_status, *, started, active=()):
+        """Status DRAINED and event ``drained``; incomplete runs get a final
+        record with complete=false."""
+        if started:
+            phase_status[key] = {**phase_status.get(key, {}), "status": "drained"}
+        for rp, _encoder, _config, run, logger, directory in active:
+            if not run.done:
+                logger.close()
+                amend3.write_run_final(directory, rp, run, "drained")
+        now = time.time()
+        details = {"unit": key, "stop_dispatch_at": self.plan.amendment3.get("stop_dispatch_at"),
+                   "drained_at": now}
+        self._manifest(status=amend3.DRAINED, drained_at=now, phase=key, phase_status=phase_status)
+        self.alerts.drained(details)
+        return False
 
     def _read_manifest(self):
         with open(os.path.join(self.root, "manifest.json"), encoding="utf-8") as handle:
@@ -664,6 +735,18 @@ def resume_command(args, campaign_id):
     return shlex.join(command)
 
 
+def drained_resume_refusal(manifest: dict, plan, override_cutoff: bool, now: float):
+    """Amendment 3: a DRAINED campaign is not resumed past its dispatch cutoff
+    unless --override-cutoff is given. None means the resume may proceed."""
+    if manifest.get("status") != amend3.DRAINED or override_cutoff:
+        return None
+    cutoff = amend3.cutoff_epoch(plan.amendment3)
+    if cutoff is None or now < cutoff:
+        return None
+    return (f"refusing to resume a DRAINED campaign past its dispatch cutoff "
+            f"({plan.amendment3['stop_dispatch_at']}); pass --override-cutoff to dispatch anyway")
+
+
 def _plan_from_config(parser, path):
     """The plan a config builds, or a clean launcher refusal naming why not
     (a superseded or inconsistent decision record, a missing estimate...)."""
@@ -708,6 +791,9 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
                         help="Amendment 2 rehearsals only: skip the check that Walker-v0/UpStepper-v0 runs use "
                              "the original campaign's configs. Accepted only for a TEST-labelled config; "
                              "a PRODUCTION config refuses it")
+    parser.add_argument("--override-cutoff", action="store_true",
+                        help="Amendment 3: resume a DRAINED campaign and dispatch past its "
+                             "stop_dispatch_at (recorded in the manifest)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the plan, calendar estimate, disk projection and every launch "
                              "check; write nothing, start nothing")
@@ -774,6 +860,9 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
             parser.error("campaign CPU-profile mismatch on resume")
         if args.cpu_profile == PRODUCTION_CPU_PROFILE and manifest.get("production_contract") != production_contract():
             parser.error("campaign production thermal configuration mismatch on resume")
+        refusal = drained_resume_refusal(manifest, plan, args.override_cutoff, time.time())
+        if refusal:
+            parser.error(refusal)
     else:
         if os.path.isfile(manifest_path):
             parser.error(f"campaign {campaign_id} already exists; use --resume {campaign_id}")
@@ -802,7 +891,12 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
     scheduler = CampaignScheduler(plan, campaign_id, args.output_root, args.workers,
         args.mode, args.grace_s, args.mirror_dir, args.no_mirror,
         allow_same_disk_mirror=args.allow_same_disk_mirror, prefetch=args.prefetch,
-        local_config=args.local_config, cpu_profile=args.cpu_profile)
+        local_config=args.local_config, cpu_profile=args.cpu_profile,
+        override_cutoff=args.override_cutoff)
+    if args.override_cutoff:
+        overrides = list(scheduler._read_manifest().get("cutoff_overrides", [])) if args.resume else []
+        overrides.append({"at": time.time(), "stop_dispatch_at": (plan.amendment3 or {}).get("stop_dispatch_at")})
+        scheduler._manifest(cutoff_overrides=overrides)
     from evodevo.experiments.benchmark import BenchmarkConfig
     from .plan import resolve_estimate_path
     # The dashboard and monitor read their priors from the estimate this

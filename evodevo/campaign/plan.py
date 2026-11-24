@@ -197,6 +197,9 @@ class CampaignPlan:
     # the hashed dict, so the original campaign's plan hash cannot change).
     stages: tuple[StagePlan, ...] = ()
     amendment2: dict | None = None
+    # Amendment 3 only (None for every earlier plan and then omitted from the
+    # hashed dict): declared settings, derived per-block p95 hours, spec hash.
+    amendment3: dict | None = None
 
     @classmethod
     def from_dict(cls, payload):
@@ -206,7 +209,7 @@ class CampaignPlan:
                    payload.get("guard_outcome", LEGACY_GUARD_OUTCOME),
                    payload.get("validation_profile"),
                    tuple(StagePlan(**{**s, "sources": tuple(s["sources"])}) for s in payload.get("stages", ())),
-                   payload.get("amendment2"))
+                   payload.get("amendment2"), payload.get("amendment3"))
 
     @classmethod
     def from_benchmark(cls, benchmark: BenchmarkConfig, estimate_path=None, allow_test_record: bool = False,
@@ -218,7 +221,9 @@ class CampaignPlan:
         estimate_path = Path(estimate_path) if estimate_path is not None else resolve_estimate_path(benchmark)
         estimate = json.loads(estimate_path.read_text())
         if getattr(benchmark, "amendment2", None):
-            return cls._from_amendment2(benchmark, resolved, estimate, estimate_path, allow_test_record)
+            return cls._with_amendment3(
+                cls._from_amendment2(benchmark, resolved, estimate, estimate_path, allow_test_record),
+                benchmark, estimate, estimate_path)
         if _estimate_module.is_v2(estimate):
             for task in benchmark.tasks:
                 if task not in estimate.get("result", {}).get("phase_h", {}):
@@ -259,8 +264,32 @@ class CampaignPlan:
                 "duration_distribution": t_ppo,
                 "distribution_source": str(estimate_path),
             }
-        return cls(tuple(phases), guard_outcome=benchmark.guard_outcome or LEGACY_GUARD_OUTCOME,
-                   validation_profile=validation)
+        return cls._with_amendment3(
+            cls(tuple(phases), guard_outcome=benchmark.guard_outcome or LEGACY_GUARD_OUTCOME,
+                validation_profile=validation),
+            benchmark, estimate, estimate_path)
+
+    @classmethod
+    def _with_amendment3(cls, plan, benchmark, estimate, estimate_path):
+        """Attach a benchmark's ``amendment3`` block. Without one the plan is
+        returned unchanged, so every earlier plan (and its hash) is untouched."""
+        spec = getattr(benchmark, "amendment3", None)
+        if spec is None:
+            return plan
+        from . import amend3
+        normalized = amend3.normalize_spec(spec)
+        phases = tuple(dataclasses.replace(phase, runs=tuple(
+            dataclasses.replace(run, config={**run.config, "cache_enabled": normalized["cache_enabled"]})
+            for run in phase.runs)) for phase in plan.phases)
+        block_p95_h = {}
+        if normalized["block_start_rule"] is not None:
+            for phase in phases:
+                band = _estimate_module.phase_band(estimate, phase.key)
+                if "p95" not in band:
+                    raise ValueError(f"{estimate_path} has no p95 phase band for {phase.key!r}; "
+                                     "block_start_rule p95_finish_before_stop cannot be applied")
+                block_p95_h[phase.key] = band["p95"]
+        return dataclasses.replace(plan, phases=phases, amendment3=amend3.plan_block(normalized, block_p95_h))
 
     @classmethod
     def _from_amendment2(cls, benchmark, resolved, estimate, estimate_path, allow_test_record):
@@ -335,6 +364,8 @@ class CampaignPlan:
             payload.pop("stages", None)
         if payload.get("amendment2") is None:
             payload.pop("amendment2", None)
+        if payload.get("amendment3") is None:
+            payload.pop("amendment3", None)
         return payload
 
     def units(self) -> list:

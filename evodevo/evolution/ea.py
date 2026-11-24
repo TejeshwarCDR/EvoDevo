@@ -17,8 +17,20 @@ from evodevo.evolution.eval_bookkeeping import (
 from evodevo.evolution.logging import RunLogger
 from evodevo.morphology.metrics import body_hash as compute_body_hash
 
-__all__ = ["Candidate", "EvolutionRun", "run_ea", "RunResult", "Individual",
+__all__ = ["Candidate", "EvolutionRun", "run_ea", "RunResult", "Individual", "selection_key",
            "resolved_policy_for", "CACHE_CHARGING_POLICY", "BUDGET_COUNTER_SEMANTICS"]
+
+
+def selection_key(ind) -> tuple:
+    """Truncation-selection rank (Amendment 3 section 4): every valid genome
+    ranks above every invalid one, then by fitness. Python's sort is stable
+    (also with reverse=True), so equal keys keep list order exactly as the
+    old ``ind.fitness`` key did: incumbents before offspring, offspring in
+    eval_index order. An invalid genome's stored fitness stays the sentinel.
+    On every per-evaluation log of the original campaign and a2-production
+    no valid fitness is <= the -10 sentinel, so survivors are identical to
+    the old key's (docs/campaign_prep/a3/reports/I2.md)."""
+    return (bool(ind.valid), ind.fitness)
 
 
 @dataclass
@@ -70,7 +82,7 @@ class EvolutionRun:
             survivors = []
         else:
             self.generation += 1
-            survivors = sorted(self.population, key=lambda ind: ind.fitness, reverse=True)[:self.mu]
+            survivors = sorted(self.population, key=selection_key, reverse=True)[:self.mu]
         proposed = []
         # This mirrors an interleaved cache exactly without evaluating yet:
         # a repeated body later in this batch is the hit that it would have
@@ -142,7 +154,7 @@ class EvolutionRun:
         if self._initial_population:
             self.population, self._initial_population = evaluated, False
         else:
-            survivors = sorted(self.population, key=lambda ind: ind.fitness, reverse=True)[:self.mu]
+            survivors = sorted(self.population, key=selection_key, reverse=True)[:self.mu]
             self.population = survivors + evaluated
         self.tracker.record_generation_summary(self.generation)
         self._pending = []

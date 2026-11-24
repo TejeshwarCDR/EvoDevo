@@ -198,3 +198,71 @@ def comparison_table(df: pd.DataFrame, reference_encoder: str = "direct") -> pd.
         )
 
     return pd.DataFrame(rows).sort_values("encoder").reset_index(drop=True)
+
+
+# --- run completeness (Amendment 3 section 4: complete runs only) ------------
+
+RUN_FINAL = "run_final.json"  # written per run by the Amendment 3 scheduler
+
+
+def _campaign_eval_budgets(campaign_root: str) -> dict:
+    """{run_dir: eval_budget} from a campaign manifest's plan."""
+    with open(os.path.join(campaign_root, "manifest.json"), "r") as f:
+        manifest = json.load(f)
+    budgets = {}
+    for phase in manifest.get("plan", {}).get("phases", []):
+        for run in phase.get("runs", []):
+            run_dir = os.path.join(campaign_root, "runs", run["arm"], run["task"], f"seed_{run['seed']}")
+            budgets[run_dir] = int(run["config"]["eval_budget"])
+    return budgets
+
+
+def run_completeness(run_dir: str, eval_budget=None) -> dict:
+    """Whether a run used its full evaluation budget.
+
+    An Amendment 3 run carries the answer in its final record
+    (``run_final.json``, ``complete``). For any other run it is computed from
+    the log: the number of distinct evaluation indices in ``run_log.jsonl``
+    against ``eval_budget`` (given, or read from ``run_meta.json``)."""
+    final_path = os.path.join(run_dir, RUN_FINAL)
+    if os.path.isfile(final_path):
+        with open(final_path, "r") as f:
+            final = json.load(f)
+        return {"run_dir": run_dir, "complete": bool(final["complete"]),
+                "evaluations_used": int(final["evaluations_used"]),
+                "eval_budget": int(final["eval_budget"]), "source": RUN_FINAL}
+    if eval_budget is None:
+        meta_path = os.path.join(run_dir, "run_meta.json")
+        if os.path.isfile(meta_path):
+            with open(meta_path, "r") as f:
+                eval_budget = json.load(f)["config"].get("eval_budget")
+    indices = set()
+    log_path = os.path.join(run_dir, "run_log.jsonl")
+    if os.path.isfile(log_path):
+        with open(log_path, "r") as f:
+            for line in f:
+                if line.strip():
+                    indices.add(json.loads(line)["eval_index"])
+    used = len(indices)
+    return {"run_dir": run_dir, "complete": eval_budget is not None and used >= int(eval_budget),
+            "evaluations_used": used, "eval_budget": None if eval_budget is None else int(eval_budget),
+            "source": "run_log"}
+
+
+def complete_runs(source) -> list:
+    """The run directories that used their full evaluation budget.
+
+    ``source`` is a campaign directory (one holding ``manifest.json``; its
+    plan gives each run's budget), a root directory to search with
+    discover_runs(), or an iterable of run directories. A run with no
+    determinable budget is never counted as complete."""
+    if isinstance(source, (str, os.PathLike)):
+        source = str(source)
+        if os.path.isfile(os.path.join(source, "manifest.json")):
+            budgets = _campaign_eval_budgets(source)
+            return sorted(d for d, budget in budgets.items()
+                          if os.path.isdir(d) and run_completeness(d, budget)["complete"])
+        run_dirs = discover_runs(source)
+    else:
+        run_dirs = list(source)
+    return [d for d in run_dirs if run_completeness(d)["complete"]]

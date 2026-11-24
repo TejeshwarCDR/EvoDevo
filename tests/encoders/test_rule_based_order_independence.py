@@ -198,14 +198,20 @@ def test_copy_neighbor_reads_pre_iteration_state_not_live_state():
     )
 
 
-def test_order_independence_permutation_audit():
+def test_order_independence_permutation_audit(tmp_path):
     """THE PERMUTATION TEST (Part 1's main deliverable). For N genomes,
     compares develop_rules' row-major result against a single fixed
     permuted cell order, at T=100. Reports (does not merely assert) the
     fraction of genomes whose decoded body differs, and separately counts
     growth conflicts per genome/iteration. Writes results/rule_based/
     ORDER_INDEPENDENCE_AUDIT.md as a side effect so this evidence is
-    inspectable without re-running the (slow, N=2000xT=100) audit."""
+    inspectable without re-running the (slow, N=2000xT=100) audit.
+
+    The report is written to pytest's tmp_path, never to the tracked
+    results/rule_based/ORDER_INDEPENDENCE_AUDIT.md: a full test run must not
+    rewrite a committed file (its "Cost" line is a wall-clock timing). The
+    committed report keeps its content; what this test computes and checks
+    is unchanged."""
     import os
     import time
 
@@ -341,8 +347,7 @@ def test_order_independence_permutation_audit():
     lines.append("")
 
     report = "\n".join(lines) + "\n"
-    out_path = "results/rule_based/ORDER_INDEPENDENCE_AUDIT.md"
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    out_path = os.path.join(str(tmp_path), "ORDER_INDEPENDENCE_AUDIT.md")
     with open(out_path, "w") as f:
         f.write(report)
 

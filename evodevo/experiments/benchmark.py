@@ -376,6 +376,10 @@ class BenchmarkConfig:
     # block is generated from the decision record (python -m evodevo.extension
     # amend2 derive); None reproduces every earlier campaign exactly.
     amendment2: Optional[dict] = None
+    # Amendment 3 (docs/campaign_prep/a3/AMENDMENT_3.md): declared campaign
+    # settings (cache, dispatch cutoff, block-start rule), validated by
+    # evodevo.campaign.amend3. None reproduces every earlier campaign exactly.
+    amendment3: Optional[dict] = None
 
     @classmethod
     def from_yaml(cls, path: str) -> "BenchmarkConfig":

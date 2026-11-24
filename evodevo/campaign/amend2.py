@@ -286,13 +286,16 @@ def latest_rows(path) -> dict:
 
 def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers: int, prefetch: int = 4,
               stop_requested=lambda: False, grace_s: float = 120, core_kinds: dict | None = None,
-              eval_episodes: int = 1, on_progress=None, repo_root: Path | None = None) -> dict:
+              eval_episodes: int = 1, on_progress=None, repo_root: Path | None = None,
+              dispatch_allowed=lambda: True) -> dict:
     """Run (or resume) one re-training stage; returns its metrics.
 
     Idempotent: a training whose row is already settled in the output file is
     never run again. ``pool`` is an EvaluationPool (or anything with its
     submit_ppo_task/next_ppo_result); ``None`` runs the surrogate evaluator
-    inline (tests and --mode surrogate)."""
+    inline (tests and --mode surrogate). ``dispatch_allowed`` is the
+    Amendment 3 dispatch cutoff: once it returns False no further training is
+    started, in-flight ones finish, and the stage reports "stopped"."""
     root = Path(root)
     core_kinds = core_kinds or {}
     output = root / OUTPUT_FILES[stage["kind"]]
@@ -336,7 +339,7 @@ def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers:
     if pool is None:
         from evodevo.evaluation.ppo_runner import PPOTaskResult, evaluate_body_surrogate
         import numpy as np
-        while pending and not stop_requested():
+        while pending and not stop_requested() and dispatch_allowed():
             champion, k, seed, task = pending.popleft()
             if task is None:
                 record_invalid_champion(champion, k, seed)
@@ -349,7 +352,7 @@ def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers:
         stopped = bool(pending)
     else:
         while pending or inflight:
-            while pending and len(inflight) < window and not stop_requested():
+            while pending and len(inflight) < window and not stop_requested() and dispatch_allowed():
                 item = pending.popleft()
                 if item[3] is None:
                     record_invalid_champion(item[0], item[1], item[2])
