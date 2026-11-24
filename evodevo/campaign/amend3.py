@@ -55,7 +55,7 @@ def normalize_spec(spec: dict) -> dict:
     """The declared settings, validated, with exactly the keys in ``FIELDS``."""
     if not isinstance(spec, dict):
         raise Amendment3Error(f"amendment3 must be a mapping, got {type(spec).__name__}")
-    unknown = sorted(set(spec) - set(FIELDS))
+    unknown = sorted(set(spec) - set(FIELDS) - {"design"})
     if unknown:
         raise Amendment3Error(f"amendment3 has unknown key(s) {unknown}; known: {list(FIELDS)}")
     missing = [key for key in FIELDS if key not in spec]
@@ -72,7 +72,12 @@ def normalize_spec(spec: dict) -> dict:
             raise Amendment3Error(f"unknown block_start_rule {rule!r}; known: {sorted(BLOCK_START_RULES)}")
         if stop is None:
             raise Amendment3Error("block_start_rule needs stop_dispatch_at")
-    return {key: spec[key] for key in FIELDS}
+    normalized = {key: spec[key] for key in FIELDS}
+    if "design" in spec:
+        if not isinstance(spec["design"], dict):
+            raise Amendment3Error("amendment3.design must be a mapping")
+        normalized["design"] = spec["design"]
+    return normalized
 
 
 def spec_hash(spec: dict) -> str:
@@ -138,3 +143,52 @@ def write_run_final(directory: str, run_plan, run, status: str, now: float | Non
         os.fsync(handle.fileno())
     os.replace(temporary, path)
     return record
+
+
+def build_plan(benchmark):
+    """I6b's explicitly opted-in design; earlier plans never enter here."""
+    from .plan import CampaignPlan, PhasePlan, RunPlan, StagePlan
+    from evodevo.experiments.fairness import assert_comparable
+    from evodevo.core.config import ExperimentConfig
+    spec = normalize_spec(benchmark.amendment3)
+    design = spec["design"]
+    phases = []
+    keys = set()
+    for phase in design["phases"]:
+        runs = tuple(RunPlan(**r) for r in phase["runs"])
+        sample = None
+        for run in runs:
+            raw = {k: v for k, v in run.config.items() if k != "campaign_encoder_kwargs"}
+            cfg = ExperimentConfig(**raw)
+            if cfg.grid_size is None or cfg.task != run.task or cfg.seed != run.seed:
+                raise Amendment3Error("A3 runs require consistent grid, task and seed")
+            if run.run_key in keys:
+                raise Amendment3Error(f"duplicate run key: {run.run_key}")
+            keys.add(run.run_key)
+            if sample is not None:
+                assert_comparable(sample, cfg)
+            sample = cfg
+        if sample is None:
+            raise Amendment3Error("empty phase")
+        phases.append(PhasePlan(phase["task"], runs, sample.ppo_timesteps, sample.ppo_seeds,
+                                sample.ppo_seed_aggregation, phase["timeout_s"], phase["id"]))
+    stages = tuple(StagePlan(s["id"], "reeval", s["task"], s["n"], s["seed_base"], s["budget"],
+                             tuple(s["sources"]), s["timeout_s"]) for s in design["stages"])
+    known = [p.key for p in phases] + [s.stage_id for s in stages]
+    if len(set(known)) != len(known) or sorted(design["sequence"]) != sorted(known):
+        raise Amendment3Error("A3 sequence must list every phase and stage once")
+    return CampaignPlan(tuple(phases), guard_outcome="Amendment 3 registered machine plan", stages=stages,
+                        amendment3=plan_block(spec, design["block_p95_h"]))
+
+
+def conditional_stage_skip(block, key, phase_status, now):
+    """Mac's timing-only condition, with strict completion-before semantics."""
+    design = (block or {}).get("design", {})
+    condition = design.get("stage_conditions", {}).get(key)
+    if condition:
+        cutoff = parse_instant(condition["all_runs_finished_before"]).timestamp()
+        sources = condition["phases"]
+        if any(phase_status.get(p, {}).get("status") != "complete" or
+               phase_status.get(p, {}).get("ended_at", float("inf")) >= cutoff for p in sources):
+            return {"block": key, "rule": "all_runs_finished_before", "deadline": condition["all_runs_finished_before"]}
+    return block_skip_reason(block, key, now)

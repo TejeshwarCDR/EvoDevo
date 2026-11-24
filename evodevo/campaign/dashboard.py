@@ -211,7 +211,8 @@ def collect(root: str, now: float | None = None, telemetry: dict | None = None) 
         for run in phase.get("runs", []):
             budget = int(run["config"]["eval_budget"])
             total_evals += budget
-            path = os.path.join(root, "runs", run["arm"], phase["task"], f"seed_{run['seed']}", "run_log.jsonl")
+            from .plan import RunPlan
+            path = os.path.join(root, "runs", RunPlan(**run).run_key, "run_log.jsonl")
             rows = _rows(path)
             completed_evals += len(rows)
             if unit_keys.phase_key(phase) == key:

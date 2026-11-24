@@ -81,6 +81,10 @@ def verify_decision_record(benchmark, allow_test_record: bool = False,
         raise DecisionRecordError(f"decision record {path} does not exist; run the extension "
                                   "preflight and decision derivation first")
     record = json.loads(path.read_text())
+    if record.get("format") == "evodevo-a3-machine-decisions-v1":
+        from evodevo.extension.a3_derive import verify_record
+        verify_record(benchmark, record, path, allow_test_record)
+        return record
     if record.get("format") == "evodevo-a2-decisions-v1":
         return verify_a2_record(benchmark, record, path, allow_test_record)
     if record.get("status") != "FINAL":
@@ -154,6 +158,8 @@ class RunPlan:
 
     @property
     def run_key(self):
+        if self.config.get("grid_size") is not None:
+            return f"{self.arm}/{self.task}/grid_{self.config['grid_size']}/seed_{self.seed}"
         return f"{self.arm}/{self.task}/seed_{self.seed}"
 
 
@@ -218,6 +224,11 @@ class CampaignPlan:
         if benchmark.profile not in {CAMPAIGN, CAMPAIGN_VALIDATION}:
             raise ValueError("CampaignPlan requires the campaign profile")
         verify_decision_record(benchmark, allow_test_record=allow_test_record, allow_superseded=allow_superseded)
+        if (benchmark.amendment3 or {}).get("design") is not None:
+            if not benchmark.decisions_path:
+                raise DecisionRecordError("generated Amendment 3 plans must name their locked decision record")
+            from .amend3 import build_plan
+            return build_plan(benchmark)
         if any(arm.arm_id in SAMPLER_ARMS or arm.sampler is not None for arm in benchmark.resolved_arms()):
             # Amendment 3 (direct_v): a plan with a sampler arm is built only if
             # the arm passes the fairness checks (its registered sampler block
@@ -376,6 +387,11 @@ class CampaignPlan:
 
     def units(self) -> list:
         """Phases and stages in execution order (legacy: the phases)."""
+        sequence = ((self.amendment3 or {}).get("design") or {}).get("sequence")
+        if sequence:
+            by_key = {p.key: p for p in self.phases}
+            by_key.update({s.stage_id: s for s in self.stages})
+            return [by_key[key] for key in sequence]
         if not self.amendment2:
             return list(self.phases)
         by_key = {p.key: p for p in self.phases}

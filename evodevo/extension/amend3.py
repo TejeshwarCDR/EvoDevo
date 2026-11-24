@@ -20,7 +20,54 @@ def main(argv=None):
     replay.add_argument("--subset", choices=("walker", "all"), default="all")
     replay.add_argument("--out", type=Path, required=True)
     replay.add_argument("--fixture", type=Path, default=None)
+    bench = commands.add_parser("bench", help="fixed-proxy 200k timing benchmark")
+    bench.add_argument("--tasks", required=True)
+    bench.add_argument("--grid", default="5")
+    bench.add_argument("--workers", type=int, required=True)
+    bench.add_argument("--trainings", type=int, required=True)
+    bench.add_argument("--out", type=Path, required=True)
+    bench.add_argument("--machine", choices=("lab", "msi", "mac", "i7"))
+    bench.add_argument("--screen", type=Path, default=Path("docs/campaign_prep/a3/A3_SCREEN_DECISIONS.json"))
+    screen = commands.add_parser("screen", help="E3 proxy curves, repeats and random-body gates")
+    screen.add_argument("--tasks", required=True)
+    screen.add_argument("--fallbacks", default="")
+    screen.add_argument("--workers", type=int, required=True)
+    screen.add_argument("--out", type=Path, required=True)
+    screen.add_argument("--decisions", type=Path, default=Path("docs/campaign_prep/a3/A3_SCREEN_DECISIONS.json"))
+    for command in ("derive", "check"):
+        derive = commands.add_parser(command)
+        derive.add_argument("--machine", choices=("lab", "msi", "mac", "i7"), required=True)
+        if command == "derive":
+            derive.add_argument("--screen", type=Path)
+            derive.add_argument("--grid", type=Path, default=Path("docs/campaign_prep/a3/A3_GRID_DECISIONS.json"))
+            derive.add_argument("--bench", type=Path, nargs="+", action="extend", default=[])
+            derive.add_argument("--lab-estimate", type=Path, default=Path("docs/campaign_prep/ext/final_estimate_a2.json"))
     args = parser.parse_args(argv)
+    if args.command in {"bench", "screen", "derive", "check"}:
+        try:
+            if args.command == "bench":
+                from .a3_measure import bench
+                bench(args.tasks.split(","), [int(n) for n in args.grid.split(",")], args.workers,
+                      args.trainings, args.out, args.screen, args.machine)
+            elif args.command == "screen":
+                from .a3_measure import screen
+                fallbacks = dict(pair.split(":") for pair in args.fallbacks.split(",") if pair)
+                screen(args.tasks.split(","), fallbacks, args.workers, args.out, args.decisions)
+            elif args.command == "derive":
+                from .a3_derive import write
+                record = write(args.machine, screen=args.screen, grid=args.grid, bench=args.bench,
+                               lab_estimate=args.lab_estimate)
+                print(f"a3-{args.machine}: lock={record['lock_hash']} plan={record['plan_hash']}")
+            else:
+                from .a3_derive import check
+                problems = check(args.machine)
+                if problems:
+                    print("\n".join(problems))
+                    return 1
+                print(f"a3-{args.machine}: byte-for-byte check PASS")
+        except (OSError, ValueError, KeyError, InterruptedError) as exc:
+            parser.error(str(exc))
+        return 0
     if args.command == "grid-study":
         from evodevo.extension.grid_study import run_study
         try:

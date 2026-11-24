@@ -134,10 +134,13 @@ def render(args, plan, campaign_id) -> str:
                        f" champions x {stage.n}, {stage.budget:,} PPO steps, PPO seeds ppo_seed({stage.seed_base}, k), "
                        f"timeout {stage.timeout_s:.0f} s")
         out.append(f"  re-evaluation trainings: {trainings['reeval']}; robustness trainings: {trainings['robustness']}")
-        out.append("  sequence: " + " -> ".join(plan.amendment2["sequence"]))
-        out.append(f"  label: {plan.amendment2['label']}; original campaign (read-only): "
-                   f"{plan.amendment2['original_campaign']['path']} (config hash "
-                   f"{plan.amendment2['original_campaign']['config_hash'][:12]}...)")
+        if plan.amendment2:
+            out.append("  sequence: " + " -> ".join(plan.amendment2["sequence"]))
+            out.append(f"  label: {plan.amendment2['label']}; original campaign (read-only): "
+                       f"{plan.amendment2['original_campaign']['path']} (config hash "
+                       f"{plan.amendment2['original_campaign']['config_hash'][:12]}...)")
+        else:
+            out.append("  sequence: " + " -> ".join(plan.amendment3["design"]["sequence"]))
     out.append("")
 
     from evodevo.experiments.benchmark import BenchmarkConfig
@@ -221,6 +224,8 @@ def _design_matches_a2(plan, estimate) -> tuple[bool, str]:
 def _design_matches_v2(plan, estimate) -> tuple[bool, str]:
     """A v2 estimate states the exact design it modelled; refuse to show a
     calendar for any other plan."""
+    if (plan.amendment3 or {}).get("design"):
+        return plan.config_hash == estimate.get("plan_hash"), "Amendment 3 plan hash comparison"
     if plan.amendment2:
         return _design_matches_a2(plan, estimate)
     design = estimate.get("design", {})

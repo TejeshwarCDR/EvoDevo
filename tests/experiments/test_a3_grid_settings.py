@@ -140,11 +140,12 @@ def test_without_an_entry_the_config_is_not_built(tmp_path):
         _resolved_arm_kwargs(_bench(9, path), _bench(9, path).resolved_arms()[0])
 
 
-def test_the_committed_smoke_record_cannot_launch_seven():
-    # M1 replaces the smoke record with a fully calibrated study later.
+def test_the_committed_m1_record_builds_seven():
     assert resolve_decisions_path().exists()
-    with pytest.raises(GridDecisionsError, match="not deployable"):
-        resolve_configs(_bench(7))
+    record = json.loads(resolve_decisions_path().read_text())
+    assert record["provenance"]["design"]["full"]
+    assert record["grids"]["7"]["provenance"]["status"] == "PASS"
+    assert resolve_configs(_bench(7))
 
 
 @pytest.mark.parametrize("n", [4, 6, 10])

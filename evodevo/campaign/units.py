@@ -29,7 +29,8 @@ def plan_units(plan: dict) -> list:
     """[{"key", "kind", "task", "phase"|"stage"}] in execution order."""
     phases = {phase_key(p): p for p in plan.get("phases", [])}
     stages = {s["stage_id"]: s for s in plan.get("stages", [])}
-    sequence = (plan.get("amendment2") or {}).get("sequence")
+    sequence = (((plan.get("amendment3") or {}).get("design") or {}).get("sequence")
+                or (plan.get("amendment2") or {}).get("sequence"))
     if not sequence:
         return [{"key": key, "kind": PHASE, "task": p["task"], "phase": p} for key, p in phases.items()]
     units = []

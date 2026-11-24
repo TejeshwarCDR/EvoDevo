@@ -14,6 +14,7 @@ Commands:
   amend2 derive|check                  Amendment 2: derive / verify the production decision
                                        record (A2_DECISIONS.*, final_estimate_a2.json, campaign_a2.yaml)
   amend3 grid-study|replay-check       Amendment 3: physics-free encoding study / frozen PPO replay
+  amend3 bench|screen|derive|check     Amendment 3: timing, E3 gates and locked machine plans
 """
 from evodevo.parallel.threading_control import configure_threading
 

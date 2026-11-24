@@ -1,0 +1,319 @@
+"""Amendment 3 benchmarks and E3 screening on the existing PPO pool."""
+from __future__ import annotations
+
+from collections import defaultdict
+import dataclasses
+import json
+import math
+from pathlib import Path
+import platform
+import signal
+import statistics
+
+import numpy as np
+
+from . import preflight, rules, spec
+from .a3_io import ROOT, sha256, write_json
+from .replay_check import machine_info
+
+DOCS = ROOT / "docs/campaign_prep/a3"
+SCREEN = DOCS / "A3_SCREEN_DECISIONS.json"
+REFERENCE = ROOT / "results/campaign/20260930T044002Z"
+BENCH_STEPS = 200_000
+
+
+def b18(multiplier):
+    if not math.isfinite(multiplier) or multiplier <= 0:
+        raise ValueError("B18 requires a finite positive 7x7/5x5 multiplier")
+    return {"multiplier": multiplier, "eval_budget": 300 if multiplier <= 1.8 else 200,
+            "seeds": list(range(3 if multiplier > 2.8 else 5)),
+            "rule": "B18: <=1.8:300/s0-4; <=2.8:200/s0-4; >2.8:200/s0-2"}
+
+
+def _complete(row):
+    return bool(row.get("completed")) and row.get("fitness") is not None and math.isfinite(row["fitness"])
+
+
+def run_items(pool, items, path):
+    """Durable, resumable task rows; failures are retained and never hidden."""
+    previous = {r["key"]: r for r in preflight._rows(path)}
+    done = {key for key, row in previous.items() if _complete(row)}
+    todo = [(key, meta, task) for key, meta, task in items if key not in done]
+    metadata = {key: meta for key, meta, _ in todo}
+    for key, _meta, task in todo:
+        task.run_key = key
+        pool.submit_ppo_task(task, timeout_s=spec.CURVE_TIMEOUT_S)
+    for _ in todo:
+        completed = pool.next_ppo_result(should_stop=lambda: preflight.STOP["requested"], grace_s=30)
+        if completed is None:
+            raise InterruptedError("screen/bench interrupted; same command resumes recorded tasks")
+        task, result = completed
+        row = {"key": task.run_key, **metadata[task.run_key], "seed": task.seed, "timesteps": task.timesteps,
+               "fitness": result.fitness, "completed": result.completed, "reason": result.reason,
+               "curve": result.curve, "wall_clock_s": result.wall_clock_s,
+               "worker_slot": result.worker_slot, "worker_pid": result.worker_pid, "cpu_ids": result.cpu_ids}
+        preflight._append(path, row)
+        print(f"{task.run_key}: {'complete' if _complete(row) else 'FAILED'}", flush=True)
+    expected = {key for key, _, _ in items}
+    latest = {r["key"]: r for r in preflight._rows(path)}
+    return [latest[key] for key in sorted(expected)]
+
+
+def _open_pool(workers):
+    if workers < 1:
+        raise ValueError("workers must be positive")
+    # Same worker initializer, single-thread limits, PPO task evaluator and
+    # resume machinery as the extension preflight; portable standard slots.
+    return preflight.make_pool(workers, "standard")
+
+
+def _close_pool(pool):
+    if preflight.STOP["requested"]:
+        preflight._terminate_pool(pool)
+    else:
+        pool.shutdown(wait=True)
+
+
+def _guard_resume(out, design):
+    path = out / "measurement_design.json"
+    if path.exists() and json.loads(path.read_text()) != design:
+        raise ValueError(f"{out}: measurement inputs changed; use a new output directory")
+    write_json(path, design)
+
+
+def _measurement_identity():
+    return {"hostname": platform.node(), "machine": machine_info(),
+            "source_sha256": {str(p): sha256(p) for p in (Path(__file__), Path(preflight.__file__), Path(rules.__file__))}}
+
+
+def _with_signals(work):
+    old = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    preflight.STOP["requested"] = False
+    for s in old:
+        signal.signal(s, preflight._request_stop)
+    try:
+        return work()
+    finally:
+        for s, handler in old.items():
+            signal.signal(s, handler)
+
+
+def fixed_proxies(out, reference=REFERENCE):
+    out.mkdir(parents=True, exist_ok=True)
+    return preflight.build_bodies(out, Path(reference))
+
+
+def _budget(task, screen):
+    known = {"Walker-v0": 1_000_000, "UpStepper-v0": 1_200_000}
+    if task in known:
+        return known[task]
+    record = json.loads(Path(screen).read_text())
+    if record.get("label") != "PRODUCTION" or record.get("status") != "FINAL":
+        raise ValueError("bench needs completed production screen decisions for new tasks")
+    return int(record["tasks"][task]["ppo_timesteps"])
+
+
+def summarize_bench(rows, budgets, machine, workers, physical_cores):
+    groups = defaultdict(list)
+    for row in rows:
+        if not _complete(row) or row["wall_clock_s"] <= 0:
+            raise ValueError("bench contains failed or untimed trainings; no cost decision can be made")
+        groups[(row["task"], row["grid"])].append(row)
+    baseline = statistics.fmean(r["wall_clock_s"] for r in groups[("Walker-v0", 5)])
+    cells = {}
+    for (task, grid), data in sorted(groups.items()):
+        seconds = [r["wall_clock_s"] for r in data]
+        mean = statistics.fmean(seconds)
+        scale = budgets[task] / BENCH_STEPS
+        by_worker = defaultdict(list)
+        for row in data:
+            by_worker[str(row["worker_slot"])].append(row["wall_clock_s"])
+        cells[f"{task}|{grid}"] = {
+            "task": task, "grid": grid, "trainings": len(data), "measured_timesteps": BENCH_STEPS,
+            "protocol_timesteps": budgets[task], "measured_seconds_mean": mean,
+            "protocol_seconds_mean": mean * scale, "protocol_seconds_sd": statistics.stdev(seconds) * scale if len(seconds) > 1 else 0.0,
+            "raw_step_cost_ratio_to_walker5": mean / baseline,
+            "protocol_cost_ratio_to_walker5": mean / baseline * budgets[task] / 1_000_000,
+            "seconds_per_training_per_worker": {k: {"samples": v, "mean": statistics.fmean(v)} for k, v in by_worker.items()}}
+    scaling = {task: b18(cells[f"{task}|7"]["measured_seconds_mean"] / cells[f"{task}|5"]["measured_seconds_mean"])
+               for task in budgets if f"{task}|7" in cells}
+    return {"format": "evodevo-a3-bench-v1", "label": "PRODUCTION", "machine": machine,
+            "workers": workers, "physical_cores": physical_cores, "cells": cells, "B18": scaling,
+            "method": "Fixed proxy bodies; mean elapsed PPO+evaluation seconds at 200k multiplied by task_budget/200k. "
+                      "No nonlinear learning/throughput correction. Task ratios use equal 200k budgets; protocol ratios also scale budgets.",
+            "raw": rows}
+
+
+def bench(tasks, grids, workers, trainings, out, screen=SCREEN, machine=None):
+    out = Path(out)
+    if trainings < 1 or not grids or any(n not in (5, 7) for n in grids):
+        raise ValueError("bench requires positive trainings and grids 5 and/or 7")
+    tasks = list(dict.fromkeys(["Walker-v0", *tasks]))
+    grids = sorted(set([5, *grids]))
+    budgets = {t: _budget(t, screen) for t in tasks}
+    work = out.parent / (out.stem + "_raw")
+    work.mkdir(parents=True, exist_ok=True)
+    bodies = fixed_proxies(work)
+    design = {"tasks": tasks, "grids": grids, "workers": workers, "trainings": trainings,
+              "budgets": budgets, "identity": _measurement_identity(), "bodies_sha256": sha256(work / "bodies.json")}
+    _guard_resume(work, design)
+    from evodevo.morphology.validate import validate_body
+    items = []
+    labels = list(bodies["bodies"])
+    for task in tasks:
+        for grid in grids:
+            for i in range(trainings):
+                label = labels[i % len(labels)]
+                body = np.asarray(bodies["bodies"][label]["body"], dtype=int)
+                if grid == 7:
+                    # Paired physical scaling, not empty padding: repeat
+                    # source rows/columns by nearest-neighbour resampling.
+                    idx = np.arange(7) * 5 // 7
+                    body = body[np.ix_(idx, idx)]
+                if not validate_body(body, grid_shape=(grid, grid)).valid:
+                    raise ValueError("invalid fixed proxy")
+                key = f"bench|{task}|g{grid}|{i}"
+                items.append((key, {"task": task, "grid": grid, "proxy": label, "body": body.tolist()},
+                              preflight._ppo_task(key, task, body, 20261126 + i, BENCH_STEPS)))
+    def execute():
+        pool, topology, _ = _open_pool(workers)
+        try:
+            rows = run_items(pool, items, work / "trainings.jsonl")
+        finally:
+            _close_pool(pool)
+        info = machine_info()
+        info["name"] = machine or ("mac" if platform.system() == "Darwin" else platform.node())
+        result = summarize_bench(rows, budgets, info, workers, topology.physical_count)
+        result["proxy_method"] = "Extension's six original Walker evolved/random proxies; 7x7 uses nearest-neighbour 5-to-7 physical scaling. Repeats cycle these fixed proxies."
+        sources = [work / "bodies.json", work / "measurement_design.json", work / "trainings.jsonl"]
+        if any(t not in {"Walker-v0", "UpStepper-v0"} for t in tasks):
+            sources.append(Path(screen))
+        result["provenance"] = input_provenance(sources + measurement_sources(bodies))
+        write_json(out, result)
+        return result
+    return _with_signals(execute)
+
+
+def input_provenance(paths):
+    import subprocess
+    return {"commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+            "inputs": {str(Path(p).resolve()): sha256(p) for p in sorted(map(Path, paths))}}
+
+
+def measurement_sources(bodies):
+    paths = [Path(b["source"]) for b in bodies["bodies"].values() if "source" in b]
+    paths += [ROOT / p for p in ("evodevo/extension/a3_measure.py", "evodevo/extension/preflight.py",
+                                 "evodevo/extension/rules.py", "evodevo/extension/spec.py",
+                                 "evodevo/experiments/configs/benchmark.yaml",
+                                 "results/mutation/mutation_calibration_raw.json")]
+    return paths
+
+
+def random_screen_bodies():
+    from .grid_study import make_encoder
+    from evodevo.morphology.metrics import body_hash
+    from evodevo.morphology.validate import validate_body
+    bodies = {}
+    for index, arm in enumerate(("rule_based", "nca", "direct_v")):
+        encoder = make_encoder(arm, 5)
+        found = 0
+        for attempt in range(100_000):
+            entropy = [20261125, index, attempt]
+            genome = encoder.random_genome(np.random.default_rng(entropy))
+            body = encoder.decode(genome)
+            if validate_body(body).valid:
+                label = f"{arm}:ceiling:{found}"
+                bodies[label] = {"arm": arm, "body": body.tolist(), "genome": encoder.serialize_genome(genome),
+                                 "rng_seed": entropy, "body_hash": body_hash(body)}
+                found += 1
+                if found == 4:
+                    break
+        if found != 4:
+            raise ValueError(f"could not sample four valid {arm} ceiling bodies")
+    return bodies
+
+
+def screen_decision(task, curves, noise, random_rows):
+    valid_curves = {r["body"]: r["curve"] for r in curves if _complete(r) and r.get("curve")}
+    budget = dataclasses.asdict(rules.decide_budget(task, valid_curves))
+    repeats = defaultdict(list)
+    for row in noise:
+        if _complete(row):
+            repeats[row["body"]].append(row["fitness"])
+    seeds = dataclasses.asdict(rules.decide_seeds(task, repeats))
+    chosen = budget["ppo_timesteps"]
+    proxy_values = [rules.fitness_at(c, chosen) for c in valid_curves.values() if len(c) >= 20]
+    random_values = [r["fitness"] for r in random_rows if _complete(r)]
+    best_proxy = max(proxy_values) if proxy_values else None
+    best_random = max(random_values) if random_values else None
+    floor = budget["branch"] == "non_learning"
+    ceiling = best_proxy is not None and best_random is not None and best_random >= 0.9 * best_proxy
+    # An interrupted/failed measurement is not evidence of a biological gate.
+    complete = (len(valid_curves) == 6 and all(len(c) >= 20 for c in valid_curves.values())
+                and len(noise) == 24 and all(_complete(r) for r in noise)
+                and len(random_rows) == 12 and len(random_values) == 12)
+    returns = [v for c in valid_curves.values() for _, v in c] + random_values
+    returns += [r["fitness"] for r in noise if _complete(r)]
+    return {"task": task, "ppo_timesteps": chosen, "ppo_seeds": seeds["ppo_seeds"],
+            "D6": budget, "D16": seeds, "FLOOR": floor, "CEILING": ceiling,
+            "best_proxy_at_chosen_budget": best_proxy, "best_random_at_500k": best_random,
+            "minimum_valid_episode_return": min(returns) if returns else None,
+            "measurements_complete": complete, "passed": complete and not floor and not ceiling,
+            "ceiling_method": "12 random bodies at 500k compared with best proxy checkpoint at chosen D6 budget"}
+
+
+def screen(tasks, fallbacks, workers, out, decisions=SCREEN):
+    out, decisions = Path(out), Path(decisions)
+    if len(set(tasks)) != len(tasks) or not tasks:
+        raise ValueError("screen tasks must be distinct")
+    out.mkdir(parents=True, exist_ok=True)
+    bodies = fixed_proxies(out)
+    random_path = out / "random_bodies.json"
+    if not random_path.exists():
+        write_json(random_path, random_screen_bodies())
+    random_bodies = json.loads(random_path.read_text())
+    _guard_resume(out, {"tasks": tasks, "fallbacks": fallbacks, "workers": workers,
+                        "identity": _measurement_identity(), "bodies_sha256": sha256(out / "bodies.json"),
+                        "random_bodies_sha256": sha256(random_path)})
+    def execute():
+        pool, _, _ = _open_pool(workers)
+        measured, selected = {}, {}
+        try:
+            for primary in tasks:
+                for task in [primary, *([fallbacks[primary]] if primary in fallbacks else [])]:
+                    curves = [(f"curve|{task}|{label}", {"task": task, "body": label},
+                               preflight._ppo_task("", task, b["body"], spec.CURVE_SEED, 2_000_000, 100_000))
+                              for label, b in bodies["bodies"].items()]
+                    curve_rows = run_items(pool, curves, out / "curves.jsonl")
+                    budget = rules.decide_budget(task, {r["body"]: r["curve"] for r in curve_rows if _complete(r)})
+                    from evodevo.evaluation.ppo_runner import ppo_seed
+                    noise = [(f"noise|{task}|{label}|{rep}", {"task": task, "body": label, "rep": rep},
+                              preflight._ppo_task("", task, b["body"], ppo_seed(spec.NOISE_SEED_BASE, rep), budget.ppo_timesteps))
+                             for rep in range(4) for label, b in bodies["bodies"].items()]
+                    random = [(f"random|{task}|{label}", {"task": task, "body": label, "arm": b["arm"]},
+                               preflight._ppo_task("", task, b["body"], 20261127, 500_000))
+                              for label, b in random_bodies.items()]
+                    noise_rows = run_items(pool, noise, out / "noise.jsonl")
+                    random_rows = run_items(pool, random, out / "random.jsonl")
+                    decision = screen_decision(task, curve_rows, noise_rows, random_rows)
+                    measured[task] = decision
+                    if not decision["measurements_complete"]:
+                        raise ValueError(f"{task}: incomplete/failed screening measurements; no fallback gate inferred")
+                    if decision["passed"]:
+                        selected[primary] = task
+                        break
+        finally:
+            _close_pool(pool)
+        record = {"format": "evodevo-a3-screen-decisions-v1", "status": "FINAL", "label": "PRODUCTION",
+                  "selected": selected, "tasks": measured, "machine": machine_info(),
+                  "rules": ["D6 registered knee/85%-ordering fallback, cap 1.5M", "D16 unbiased max-of-2, four repeats",
+                            "FLOOR non_learning", "CEILING random500k >= 0.9*best_proxy_at_chosen_budget",
+                            "Fallback only after primary fails a gate"],
+                  "provenance": input_provenance([out / name for name in ("bodies.json", "random_bodies.json",
+                                                                          "curves.jsonl", "noise.jsonl", "random.jsonl",
+                                                                          "measurement_design.json")] + measurement_sources(bodies))}
+        write_json(decisions, record)
+        decisions.with_suffix(".md").write_text("# Amendment 3 screen decisions\n\nGENERATED; do not edit.\n\n" +
+                                               "```json\n" + json.dumps(record, indent=2, sort_keys=True) + "\n```\n")
+        return record
+    return _with_signals(execute)

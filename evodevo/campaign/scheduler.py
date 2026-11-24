@@ -233,7 +233,7 @@ class CampaignScheduler:
 
     def _make_run(self, run_plan):
         encoder, config = encoder_and_config_for(run_plan)
-        directory = os.path.join(self.root, "runs", run_plan.arm, run_plan.task, f"seed_{run_plan.seed}")
+        directory = os.path.join(self.root, "runs", run_plan.run_key)
         state = latest_checkpoint(os.path.join(directory, "checkpoint"))
         if os.path.isdir(directory):
             # A SIGKILL can land after tell() flushed its JSONL rows but
@@ -750,11 +750,16 @@ class CampaignScheduler:
         if self.override_cutoff:
             return None
         if is_phase:
+            dependencies = ((self.plan.amendment3 or {}).get("design") or {}).get("phase_dependencies", {}).get(key, [])
+            if any(phase_status.get(p, {}).get("status") != "complete" for p in dependencies):
+                return {"block": key, "rule": "required_block_not_complete", "sources": dependencies}
             return amend3.block_skip_reason(self.plan.amendment3, key, self.clock())
         skipped = sorted(source.get("phase") for source in unit.sources
                          if phase_status.get(source.get("phase"), {}).get("status") == "skipped")
         if skipped:
             return {"block": key, "rule": "source_block_skipped", "skipped_sources": skipped}
+        if (self.plan.amendment3 or {}).get("design"):
+            return amend3.conditional_stage_skip(self.plan.amendment3, key, phase_status, self.clock())
         return None
 
     def _drain(self, key, phase_status, *, started, active=()):

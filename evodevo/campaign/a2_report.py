@@ -42,6 +42,17 @@ def _spec_phase(plan: dict, key: str) -> dict:
 def phase_sources(root, plan: dict, key: str) -> dict:
     """Run directories merged into the package of phase ``key``."""
     root = Path(root)
+    if (plan.get("amendment3") or {}).get("design"):
+        from .plan import RunPlan
+        phase = next(p for p in plan["phases"] if unit_keys.phase_key(p) == key)
+        runs = []
+        for run in phase["runs"]:
+            directory = root / "runs" / RunPlan(**run).run_key
+            if (directory / "run_log.jsonl").is_file():
+                runs.append((directory, {"label": key, "origin": "campaign", "phase": key, "arm": run["arm"]}))
+        return {"runs": runs, "contrast_runs": [], "planned": sum(r["config"]["eval_budget"] for r in phase["runs"]),
+                "label": "FINAL", "seed_summary": f"seed block {sorted({r['seed'] for r in phase['runs']})}",
+                "origin_labels": [key]}
     spec = plan["amendment2"]
     item = _spec_phase(plan, key)
     package = item["package"]
@@ -222,6 +233,8 @@ def _stage_rows(root: Path, kind: str, stage_id: str | None = None, task: str | 
 
 
 def _is_interim(plan: dict, stage: dict) -> bool:
+    if (plan.get("amendment3") or {}).get("design"):
+        return False
     by_id = {p["id"]: p for p in plan["amendment2"]["phases"]}
     sources = [s["phase"] for s in stage["sources"] if "phase" in s]
     return bool(sources) and len(sources) == len(stage["sources"]) and all(

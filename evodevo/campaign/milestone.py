@@ -283,8 +283,9 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
     root = Path(campaign_root).resolve()
     manifest = json.loads((root / "manifest.json").read_text()) if (root / "manifest.json").exists() else {}
     plan = manifest.get("plan", {})
-    unit = unit_keys.unit_by_key(plan, task) if plan.get("amendment2") else None
-    if plan.get("amendment2") and (unit is None or unit["kind"] != unit_keys.PHASE):
+    has_units = bool(plan.get("amendment2") or (plan.get("amendment3") or {}).get("design"))
+    unit = unit_keys.unit_by_key(plan, task) if has_units else None
+    if has_units and (unit is None or unit["kind"] != unit_keys.PHASE):
         from . import a2_report
         return a2_report.build(root, task, manifest, snapshot=snapshot, timestamp=timestamp)
     key = task
@@ -315,7 +316,7 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
         if not records:
             continue
         frame = pd.DataFrame(records)
-        frame["encoder"] = directory.parents[1].name
+        frame["encoder"] = provenance_of.get(directory, {}).get("arm", directory.parents[1].name)
         frame["task"] = task
         frame["seed"] = int(directory.name.removeprefix("seed_"))
         if sources:
@@ -596,8 +597,9 @@ def run_subprocess(campaign_root, task, alert_manager=None, *, snapshot=False):
     except (OSError, ValueError):
         manifest = {}
     plan = manifest.get("plan", {})
-    unit = unit_keys.unit_by_key(plan, task) if plan.get("amendment2") else None
-    stage_package = bool(plan.get("amendment2")) and (unit is None or unit["kind"] != unit_keys.PHASE)
+    has_units = bool(plan.get("amendment2") or (plan.get("amendment3") or {}).get("design"))
+    unit = unit_keys.unit_by_key(plan, task) if has_units else None
+    stage_package = has_units and (unit is None or unit["kind"] != unit_keys.PHASE)
     output = Path(campaign_root) / "milestones" / unit_keys.slug(task)
     if snapshot and completed.returncode == 0:
         try:
@@ -628,7 +630,7 @@ def run_subprocess(campaign_root, task, alert_manager=None, *, snapshot=False):
     else:
         if unit is not None:
             from . import a2_report
-            arms = {directory.parents[1].name
+            arms = {_p.get("arm", directory.parents[1].name)
                     for directory, _p in a2_report.phase_sources(Path(campaign_root), plan, task)["runs"]}
         else:
             arms = {directory.parents[1].name for directory in _run_dirs(Path(campaign_root), task)}

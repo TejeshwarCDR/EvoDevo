@@ -87,9 +87,12 @@ class Champion:
     phase_id: str
     valid: bool = True
     invalid_reason: str | None = None
+    grid_size: int | None = None
 
     @property
     def run_key(self) -> str:
+        if self.grid_size is not None:
+            return f"{self.arm}/{self.task}/grid_{self.grid_size}/seed_{self.seed}"
         return f"{self.arm}/{self.task}/seed_{self.seed}"
 
 
@@ -113,19 +116,20 @@ def read_jsonl(path) -> list:
 
 
 def _champion_from_run(run_dir: Path, task: str, arm: str, seed: int, expected_evals: int,
-                       campaign: str, commit: str, kind: str, phase_id: str) -> Champion:
+                       campaign: str, commit: str, kind: str, phase_id: str, grid_size=None, valid_first=False) -> Champion:
     rows = read_jsonl(run_dir / "run_log.jsonl")
     label = f"{arm}/{task}/seed_{seed} in {run_dir}"
     if len(rows) != expected_evals:
         raise ChampionError(f"{label}: {len(rows)} logged evaluations, expected {expected_evals}; "
                             "a champion is only read from a completed run")
-    best = select_champion(rows)
+    best = (max(rows, key=lambda r: (bool(r['valid']), r['fitness'], -r['eval_index']))
+            if valid_first else select_champion(rows))
     if best.get("body") is None:
         raise ChampionError(f"{label}: best recorded evaluation {best['eval_index']} has no recorded body")
     valid = bool(best.get("valid"))
     return Champion(task, arm, seed, int(best["eval_index"]), float(best["fitness"]),
                     tuple(tuple(int(v) for v in row) for row in best["body"]), best["body_hash"],
-                    campaign, commit, kind, phase_id, valid, None if valid else best.get("reason"))
+                    campaign, commit, kind, phase_id, valid, None if valid else best.get("reason"), grid_size)
 
 
 def resolve_repo_path(path) -> Path:
@@ -146,7 +150,7 @@ def champions_for_stage(stage: dict, plan: dict, root, repo_root: Path | None = 
     """Champions of ``stage`` in a deterministic order: source order, then the
     plan's arm order, then seed. ``plan`` is the plan's dict form."""
     root = Path(root)
-    spec = plan["amendment2"]
+    spec = plan.get("amendment2") or {}
     phases = {unit_keys.phase_key(p): p for p in plan["phases"]}
     manifest_path = root / "manifest.json"
     own = json.loads(manifest_path.read_text()) if manifest_path.is_file() else {}
@@ -160,9 +164,13 @@ def champions_for_stage(stage: dict, plan: dict, root, repo_root: Path | None = 
             budgets = {(r["arm"], r["seed"]): int(r["config"]["eval_budget"]) for r in phase["runs"]}
             for arm in arms:
                 for seed in sorted({r["seed"] for r in phase["runs"] if r["arm"] == arm}):
-                    run_dir = root / "runs" / arm / phase["task"] / f"seed_{seed}"
+                    run_spec = next(r for r in phase["runs"] if r["arm"] == arm and r["seed"] == seed)
+                    grid = run_spec["config"].get("grid_size")
+                    from .plan import RunPlan
+                    run_dir = root / "runs" / RunPlan(**run_spec).run_key
                     out.append(_champion_from_run(run_dir, phase["task"], arm, seed, budgets[(arm, seed)],
-                                                  campaign_id, own_commit, "campaign", source["phase"]))
+                                                  campaign_id, own_commit, "campaign", source["phase"], grid,
+                                                  valid_first=bool(plan.get("amendment3"))))
         else:
             original = spec["original_campaign"]
             base = resolve_repo_path(original["path"]) if repo_root is None else repo_root / original["path"]

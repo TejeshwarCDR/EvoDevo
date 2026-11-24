@@ -47,7 +47,7 @@ def load(path) -> dict:
 
 
 def is_v2(estimate: dict) -> bool:
-    return isinstance(estimate, dict) and estimate.get("format") == V2_FORMAT
+    return isinstance(estimate, dict) and estimate.get("format") in {V2_FORMAT, "evodevo-a3-machine-decisions-v1"}
 
 
 def _legacy_result(estimate: dict) -> dict:
@@ -106,6 +106,9 @@ def unit_p95_ecore_s(estimate: dict, key: str) -> float:
     """Slowest-E-core p95 PPO-task duration for a status key. An Amendment 2
     estimate states it per phase/stage in ``a2.p95_ecore_s`` (budget-scaled);
     any other estimate is read per task as before."""
+    if estimate.get("format") == "evodevo-a3-machine-decisions-v1":
+        block = estimate["blocks"][key]
+        return (block["seconds_per_training"] + 1.645 * block["seconds_per_training_sd"]) * E_CORE_FACTOR
     stated = (estimate.get("a2") or {}).get("p95_ecore_s", {}) if isinstance(estimate, dict) else {}
     if key in stated:
         return float(stated[key])

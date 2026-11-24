@@ -114,7 +114,7 @@ def test_scheduler_surrogate_run_at_7x7(tmp_path, monkeypatch, arm):
     plan = CampaignPlan((PhasePlan(TASK, (run,), 100, 1, "max", 600.0),), "test")
     CampaignScheduler(plan, "grid7", output_root=tmp_path, workers=1, mode="surrogate", no_mirror=True,
                       cpu_profile="standard", local_config=str(tmp_path / "none.yaml")).run()
-    log = tmp_path / "grid7" / "runs" / arm / TASK / "seed_0" / "run_log.jsonl"
+    log = tmp_path / "grid7" / "runs" / arm / TASK / "grid_7" / "seed_0" / "run_log.jsonl"
     records = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(records) == 30
     for r in records:
@@ -177,7 +177,7 @@ def test_real_ppo_scheduler_run_trains_7x7_bodies(tmp_path, monkeypatch):
                       cpu_profile="standard", local_config=str(tmp_path / "none.yaml")).run()
     root = tmp_path / "grid7real"
     records = [json.loads(line) for line in
-               (root / "runs" / "direct_v" / TASK / "seed_0" / "run_log.jsonl").read_text().splitlines()]
+               (root / "runs" / "direct_v" / TASK / "grid_7" / "seed_0" / "run_log.jsonl").read_text().splitlines()]
     assert len(records) == 15
     assert all(np.array(r["body"]).shape == (7, 7) and r["valid"] for r in records), \
         [r["reason"] for r in records]
