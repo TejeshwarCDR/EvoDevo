@@ -293,5 +293,352 @@
     "P1-P4",
     "shared pipeline semantics other than the ranking rule (a no-op on existing data)",
     "the 5x5 mutation calibration"
-  ]
+  ],
+  "3.1": {
+    "amendment": "Amendment 3.1",
+    "kind": "pre-registration update to Amendment 3",
+    "text": "docs/campaign_prep/a3/AMENDMENT_3_1.md",
+    "date": "2026-11-25",
+    "status": "ACCEPTED",
+    "decided_by": "Tejeshwar",
+    "committed_before": [
+      "any run of experiments E2, E3, E4, E5",
+      "the analysis of E1 seeds 5-9"
+    ],
+    "relation_to_3_0": "The top-level keys of this file are the Amendment 3.0 record and are unchanged. 3.1 changes only the rules listed in 'changes'; where it changes one, 3.1 applies and the 3.0 entry stays for the record. Everything else in 3.0 applies as written.",
+    "disclosure": "The 3.0 disclosure stands. The only outcome values used are Walker-v0 seeds 0-4 values from the original campaign, known when 3.0 was written. No production direct_v run exists; I7's REHEARSAL runs (2000 PPO steps) are not endpoint data.",
+    "changes": [
+      {
+        "id": 1,
+        "kind": "SCIENTIFIC",
+        "title": "E2 Walker-v0 direct_v reduced to seeds 0-4",
+        "supersedes": [
+          "experiments.E2.runs[1].seeds"
+        ],
+        "rule": {
+          "task": "Walker-v0",
+          "arm": "direct_v",
+          "seeds": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "evaluations": 200,
+          "ppo_timesteps": 1000000,
+          "K": 1,
+          "champion_reevaluation": null
+        },
+        "comparators": "unchanged: E1 nca, rule_based, direct Walker-v0 seeds 0-9 (10 runs per arm) read at evaluation 200; 5 vs 10, exact Mann-Whitney with unequal n",
+        "unchanged": [
+          "E2 UpStepper-v0 direct_v seeds 0-9",
+          "endpoints",
+          "families",
+          "tests",
+          "verdict rules"
+        ],
+        "reason": "Walker-v0 final fitness is at a ceiling; its registered endpoint (evaluations to reach 10.0) showed very large differences in seeds 0-4 (direct 56-229 evaluations; developmental arms 2-72), which 5 against 10 runs can detect. Smallest exact two-sided p for 5 vs 10 is 2/3003 (about 0.0007).",
+        "decided_before_any_direct_v_data": true,
+        "seeds_0_4_check": {
+          "source": "results/campaign/20260930T044002Z (this repo's copy)",
+          "definition": "evals_spent of the first valid evaluation with fitness >= 10.0, over the full 300-evaluation run",
+          "nca": [
+            3,
+            4,
+            72,
+            22,
+            3
+          ],
+          "rule_based": [
+            5,
+            14,
+            2,
+            12,
+            9
+          ],
+          "direct": [
+            null,
+            112,
+            56,
+            202,
+            229
+          ],
+          "direct_seed_0": "not reached in 300 evaluations (best 8.947)",
+          "note": "'direct 56-229' covers the four direct seeds that reached 10.0; within 200 evaluations direct seeds 0, 3 and 4 have not reached it"
+        }
+      },
+      {
+        "id": 2,
+        "kind": "SCIENTIFIC",
+        "title": "E3 runs both tasks under one priority order and per-block cutoffs",
+        "supersedes": [
+          "experiments.E3.machine_assignment",
+          "experiments.E3.conditional_reevaluation"
+        ],
+        "tasks": [
+          {
+            "slot": "carrying",
+            "primary": "Carrier-v0",
+            "fallback": "BeamToppler-v0"
+          },
+          {
+            "slot": "pushing",
+            "primary": "Pusher-v0",
+            "fallback": "Pusher-v1"
+          }
+        ],
+        "arms": [
+          "nca",
+          "rule_based",
+          "direct",
+          "direct_v"
+        ],
+        "evaluations": 300,
+        "target_seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "blocks": {
+          "block_1": [
+            0,
+            1,
+            2
+          ],
+          "block_2": [
+            3,
+            4
+          ]
+        },
+        "priority_highest_first": [
+          "E2 UpStepper-v0",
+          "E2 Walker-v0",
+          "Carrier block 1",
+          "Pusher block 1",
+          "Carrier block 2",
+          "Pusher block 2",
+          "E4"
+        ],
+        "priority_task_names": "Carrier/Pusher mean whichever task holds the slot after screening (a fallback takes its primary's place)",
+        "priority_reading": "decides which work goes first when machines are short and which goes without when time runs out",
+        "block_start_rule": "a block starts only if its projected p95 finish is before its cutoff",
+        "block_order": "block 2 of a task starts only after its block 1",
+        "unchanged": [
+          "candidates and fallback rule",
+          "screening",
+          "FLOOR and CEILING gates",
+          "D6 budget",
+          "D16 K",
+          "minimum valid return record"
+        ],
+        "consequence_conditional_reevaluation": "3.0's Mac-only E3 re-evaluation does not run under 3.1: its only machine no longer runs experiments and it is not in the priority list. Its condition depended on time only."
+      },
+      {
+        "id": 3,
+        "kind": "SCIENTIFIC",
+        "title": "E4 seeds 0-2 with an all-or-nothing start gate; new cutoffs",
+        "supersedes": [
+          "experiments.E4.seeds",
+          "experiments.E4.blocks",
+          "experiments.E4.evaluations_rule.bands[*].seeds",
+          "experiments.E3.machine_assignment.block_1_only_if_projected_p95_finish_after",
+          "experiments.E3.conditional_reevaluation.runs_only_if_all_runs_finished_before",
+          "shared_rules.hard_stop (cutoff for E4 only)"
+        ],
+        "E4": {
+          "task": "Walker-v0",
+          "grid": [
+            7,
+            7
+          ],
+          "arms": [
+            "nca",
+            "rule_based",
+            "direct_v",
+            "direct"
+          ],
+          "seeds": [
+            0,
+            1,
+            2
+          ],
+          "blocks": [
+            [
+              0,
+              1,
+              2
+            ]
+          ],
+          "ppo_timesteps": 1000000,
+          "K": 1,
+          "evaluations_rule": {
+            "name": "B18",
+            "bands": [
+              {
+                "multiplier_max_inclusive": 1.8,
+                "evaluations": 300
+              },
+              {
+                "multiplier_min_exclusive": 1.8,
+                "evaluations": 200
+              }
+            ],
+            "seeds_column": "no longer applies; seeds 0-2 in every band"
+          },
+          "start_gate": "runs only if all three seeds are projected (p95) to finish by 2026-12-19T18:00:00+05:30; otherwise no E4 physics runs and scaling is reported from E5 alone",
+          "start_gate_reading": "projection made when E4 would start",
+          "if_not_run": "P7 is reported as not tested",
+          "references_5x5": "unchanged; E2 Walker-v0 direct_v means seeds 0-4"
+        },
+        "cutoffs": {
+          "E4": "2026-12-19T18:00:00+05:30",
+          "everything_else": "2026-12-18T18:00:00+05:30",
+          "meaning": "no new trainings dispatched after the cutoff; in-flight trainings finish",
+          "no_longer_apply": [
+            "2026-12-16T18:00:00+05:30 (E3 block 1 only)",
+            "2026-12-14T18:00:00+05:30 (E3 Mac re-evaluation)"
+          ]
+        },
+        "results_freeze": "2026-12-20",
+        "unfinished_runs": "unchanged: excluded; may resume later for the thesis"
+      },
+      {
+        "id": 4,
+        "kind": "logistics",
+        "title": "Machines",
+        "supersedes": [
+          "machines.x86",
+          "machines.E2",
+          "experiments.E2.machines",
+          "experiments.E4.machine"
+        ],
+        "mac_runs_experiments": false,
+        "executors": {
+          "lab": {
+            "cpu": "Intel i7-14700K",
+            "os": "Linux"
+          },
+          "msi": {
+            "cpu": "Intel i7-12650H",
+            "os": "Windows 11 native"
+          },
+          "acer": {
+            "cpu": "Intel 13th-gen i7",
+            "os": "Windows native"
+          },
+          "lenovo": {
+            "cpu": "AMD Ryzen 7 7840HS",
+            "os": "Windows native"
+          }
+        },
+        "wsl2_used": false,
+        "wsl2_reason": "online-assessment proctoring flags the Hyper-V hypervisor",
+        "i7_machine": "not an executor; E4's 'entirely on the i7' is replaced by the allocation (reading)",
+        "initial_allocation": {
+          "acer": [
+            "E2 UpStepper-v0 direct_v seeds 0-3 and their re-evaluations"
+          ],
+          "msi": [
+            "Pusher screen",
+            "E2 Walker-v0 direct_v seeds 0-4",
+            "E2 UpStepper-v0 direct_v seed 9 and its re-evaluation"
+          ],
+          "lenovo": [
+            "Carrier screen",
+            "Carrier blocks"
+          ],
+          "lab": {
+            "available_from": "about 2026-12-08, after E1",
+            "work": [
+              "E2 UpStepper-v0 direct_v seeds 4-8 and their re-evaluations",
+              "Pusher blocks",
+              "Carrier block 2 if lenovo cannot finish it",
+              "E4"
+            ]
+          }
+        },
+        "allocation_may_change": "by logged moves (change 7)"
+      },
+      {
+        "id": 5,
+        "kind": "logistics",
+        "title": "Pooling",
+        "supersedes": [
+          "experiments.E3.machine_assignment.one_task_one_machine",
+          "machines.E3",
+          "machines.E4",
+          "machines.mac_arm_never_pooled_with_x86_same_task"
+        ],
+        "rule": "runs of one experiment may come from several x86 machines (Intel or AMD, Linux or Windows) and are pooled",
+        "recorded_per_run": [
+          "machine",
+          "OS"
+        ],
+        "per_machine_results_reported": true,
+        "arm_machines": "may only take a whole task (ARM runs never pooled with x86 runs of the same task)",
+        "replay_check": "kept from 3.0: against recorded lab evaluations, IDENTICAL or DIFFERENT; DIFFERENT still pools, is disclosed, per-machine results reported. Reading: applies to every non-lab machine that contributes pooled runs",
+        "library_versions": "AGENT_RULES R10, unchanged; machine-specific builds recorded"
+      },
+      {
+        "id": 6,
+        "kind": "logistics",
+        "title": "Operations that cannot change results",
+        "operations": [
+          "freeze",
+          "drain",
+          "stop and resume",
+          "heat governor",
+          "rest breaks",
+          "day and night worker counts",
+          "battery pauses",
+          "auto-resume"
+        ],
+        "reason": "training is deterministic given (run seed, k); an interrupted training is rerun from its start with identical results; a frozen training continues unchanged",
+        "identity_reading": "identical on the same machine and build; cross-machine identity is what the replay check measures",
+        "timeouts": "CPU time, not wall-clock time"
+      },
+      {
+        "id": 7,
+        "kind": "logistics",
+        "title": "Work units and offloading",
+        "unit": "every run and every re-evaluation, with a fixed ID",
+        "move": "changes only where a unit runs, never what it is (task, arm, seed, grid, budget, K, settings, PPO seeds)",
+        "ledger": "docs/campaign_prep/a3/A3_LEDGER.json",
+        "ledger_entry_includes": [
+          "date",
+          "reason"
+        ],
+        "moved_unit_analysis": "pooled like any other run, under the machine that ran it"
+      },
+      {
+        "id": 8,
+        "kind": "logistics",
+        "title": "Screens",
+        "where": {
+          "Carrier slot": "lenovo (the laptop that runs the task)",
+          "Pusher slot": "msi (a free laptop)"
+        },
+        "decisions": "applied mechanically by the registered rules (fallback, FLOOR, CEILING, D6 budget, D16 K, minimum valid return), then fixed for every machine",
+        "procedure": "unchanged (3.0 E3 screening)"
+      }
+    ],
+    "unchanged": [
+      "everything in E1 (a2-production)",
+      "H1, P1-P4, P3', P5, P6, P7",
+      "direct_v arm",
+      "E2 UpStepper-v0",
+      "E3 tasks, screening, gates, design and blocks",
+      "E4 task, grid, arms, PPO, K, B18 bands, T and mutation source",
+      "E5",
+      "ranking, cache and complete-runs rules",
+      "hard-stop rules other than the cutoff dates",
+      "results freeze date",
+      "statistics and verdict rules",
+      "the 5x5 mutation calibration"
+    ],
+    "implementation_status": "documentation only; at this commit the campaign code still implements 3.0 logistics (see docs/campaign_prep/a3/reports/F1.md)"
+  }
 }
