@@ -160,7 +160,12 @@ elif command -v systemd-inhibit >/dev/null 2>&1 && \
 else
   echo "WARNING: no sleep inhibitor available; the machine may sleep during the campaign." >&2
 fi
-SCHED_CMD=(${WRAP[@]+"${WRAP[@]}"} env "EVODEVO_NOTIFY_CONFIG=$LOCAL_CONFIG" "EVODEVO_SLEEP_INHIBITOR=$INHIBITOR" "${SCHED[@]}")
+# F3: EVODEVO_LAUNCH_PROFILE (and a private tmux socket, if any) lets the scheduler
+# record how to relaunch it (launch_context.json) for ctl resume and auto-resume.
+LAUNCH_ENV=("EVODEVO_LAUNCH_PROFILE=$PROFILE")
+if [[ -n "${EVODEVO_TMUX_SOCKET:-}" ]]; then LAUNCH_ENV+=("EVODEVO_TMUX_SOCKET=$EVODEVO_TMUX_SOCKET"); fi
+SCHED_CMD=(${WRAP[@]+"${WRAP[@]}"} env "EVODEVO_NOTIFY_CONFIG=$LOCAL_CONFIG" "EVODEVO_SLEEP_INHIBITOR=$INHIBITOR"
+           "${LAUNCH_ENV[@]}" "${SCHED[@]}")
 printf -v SCHED_Q '%q ' "${SCHED_CMD[@]}"
 printf -v TRANSCRIPT_Q '%q' "$RUN_DIR/transcript.log"
 WATCH_CMD=("$PY" -m evodevo.campaign.watchdog --campaign-dir "$RUN_DIR" --local-config "$LOCAL_CONFIG")

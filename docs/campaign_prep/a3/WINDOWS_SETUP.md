@@ -191,14 +191,30 @@ scripts\win\evodevo.ps1 ctl <arguments>
 - `watchdog.log`;
 - `launch.json`: pids, command lines, start time.
 
-The campaign directory itself is unchanged: `results\campaign\ID\` holds `manifest.json`, `heartbeat.json`, `progress.json`, `events.jsonl` and `scheduler.pgid`, which on Windows holds the scheduler's pid.
+The campaign directory `results\campaign\ID\` holds `manifest.json`, `heartbeat.json`, `progress.json`, `events.jsonl` and `scheduler.pgid` (on Windows: the scheduler's pid), and since F3 `intent.json`, `control_state.json`, `control.jsonl` and `launch_context.json`.
 
-**Stopping**, until F3's `ctl` exists:
+**Run control** (F3; the same commands on Linux with `python -m evodevo.campaign.ctl ...`):
 
 ```powershell
-# Graceful: in-flight trainings finish within --grace-s, then the scheduler exits (the SIGINT path on Linux).
-.venv\Scripts\python.exe -m evodevo.platform stop --campaign-dir results\campaign\ID --wait-s 600 --kill-after
-# Immediate: kill the whole tree now. Interrupted trainings rerun from their start on resume (AMENDMENT_3_1 change 6).
+scripts\win\evodevo.ps1 ctl status --campaign-id ID
+scripts\win\evodevo.ps1 ctl freeze --campaign-id ID [--for 90m] [--reason "lecture"]   # suspend every worker
+scripts\win\evodevo.ps1 ctl resume --campaign-id ID          # end a freeze, or relaunch a stopped campaign
+scripts\win\evodevo.ps1 ctl light --campaign-id ID [--workers N]   # lower the worker cap now; normal restores it
+scripts\win\evodevo.ps1 ctl drain --campaign-id ID           # no new trainings; running ones finish; exit
+scripts\win\evodevo.ps1 ctl stop --campaign-id ID            # exit within 60 s; in-flight trainings rerun on resume
+scripts\win\evodevo.ps1 ctl stop-oa                          # before an online assessment: prints "SAFE FOR OA: ..."
+scripts\win\evodevo.ps1 ctl resume-after-oa                  # afterwards
+```
+
+`--campaign-id` may be left out when exactly one unfinished campaign exists. Every command prints the
+new state, records who, when and why in `results\campaign\ID\control.jsonl` and sends one ntfy message.
+None of them changes any result (AMENDMENT_3_1 §6). `intent.json` in the campaign directory holds what the
+owner asked for. The "EvoDevo autoresume" task (installed in F7; it runs `ctl autoresume` at logon and every 30 min) relaunches a
+campaign that crashed or whose freeze ran out, and never one the owner stopped or drained.
+
+The F2 platform-level stop remains for emergencies:
+
+```powershell
 .venv\Scripts\python.exe -m evodevo.platform stop --campaign-dir results\campaign\ID --kill
 ```
 

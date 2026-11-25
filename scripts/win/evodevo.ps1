@@ -19,7 +19,7 @@
 
   scripts\win\evodevo.ps1 ctl <arguments>
       Passes the arguments unchanged to the control CLI
-      (python -m evodevo.campaign.ctl, added in F3). Use its long options
+      (python -m evodevo.campaign.ctl). Use its long options
       (--campaign-id X), not a bare "--".
 
   Profile "windows": no CPU pinning, no power caps, one thread per worker
@@ -33,8 +33,10 @@
   launcher). The Python is .venv\Scripts\python.exe in the repository, or
   $env:EVODEVO_CAMPAIGN_PYTHON.
 
-  Stop (until F3's ctl exists):
-      python -m evodevo.platform stop --campaign-dir results\campaign\<ID> [--wait-s 600 --kill-after]
+  Run control (F3): scripts\win\evodevo.ps1 ctl status|freeze|resume|drain|stop|stop-oa|
+      resume-after-oa|light|normal --campaign-id ID   (ctl --help lists the options)
+  Emergency stop without ctl:
+      python -m evodevo.platform stop --campaign-dir results\campaign\<ID> --kill
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(

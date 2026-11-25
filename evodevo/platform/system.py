@@ -168,6 +168,76 @@ def list_processes(*, runner=subprocess.run) -> list[tuple[int, str]] | None:
     return _parse_pid_lines(output)
 
 
+def list_process_table(*, runner=subprocess.run) -> list[dict] | None:
+    """F3: [{pid, ppid, pgid, command}] of every process, or None when they cannot be listed.
+
+    POSIX: ``ps -axo pid=,ppid=,pgid=,args=``. Windows: psutil, else
+    PowerShell's Win32_Process; ``pgid`` is None there (the Job Object holds the tree)."""
+    if not base.is_windows():
+        try:
+            output = runner(["ps", "-axo", "pid=,ppid=,pgid=,args="], capture_output=True, text=True,
+                            timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        rows = []
+        for line in (output or "").splitlines():
+            parts = line.strip().split(None, 3)
+            if len(parts) >= 3 and all(part.isdigit() for part in parts[:3]):
+                rows.append({"pid": int(parts[0]), "ppid": int(parts[1]), "pgid": int(parts[2]),
+                             "command": parts[3] if len(parts) > 3 else ""})
+        return rows
+    try:
+        import psutil  # noqa: PLC0415 -- optional
+    except ImportError:
+        psutil = None
+    if psutil is not None:
+        rows = []
+        for process in psutil.process_iter(["pid", "ppid", "cmdline"]):
+            try:
+                rows.append({"pid": int(process.info["pid"]), "ppid": int(process.info["ppid"] or 0), "pgid": None,
+                             "command": " ".join(process.info["cmdline"] or [])})
+            except (psutil.Error, TypeError):
+                continue
+        return rows
+    command = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+               "Get-CimInstance Win32_Process | ForEach-Object "
+               "{ \"$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)\" }"]
+    try:
+        output = runner(command, capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    rows = []
+    for line in (output or "").splitlines():
+        parts = line.strip().split(None, 2)
+        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+            rows.append({"pid": int(parts[0]), "ppid": int(parts[1]), "pgid": None,
+                         "command": parts[2] if len(parts) > 2 else ""})
+    return rows
+
+
+def boot_time(*, now=None, runner=subprocess.run) -> float | None:
+    """F3: when this machine last booted (epoch seconds), or None when unknown.
+
+    Linux: ``btime`` in /proc/stat. macOS: ``sysctl -n kern.boottime``.
+    Windows: now minus GetTickCount64 (about a second of jitter)."""
+    import time as _time
+    now = _time.time() if now is None else now
+    try:
+        if base.is_windows():
+            return now - winapi.uptime_seconds()
+        if os.path.exists("/proc/stat"):
+            with open("/proc/stat", encoding="ascii", errors="replace") as handle:
+                for line in handle:
+                    if line.startswith("btime "):
+                        return float(line.split()[1])
+            return None
+        output = runner(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True, timeout=10).stdout
+        match = re.search(r"sec\s*=\s*(\d+)", output or "")
+        return float(match.group(1)) if match else None
+    except (OSError, ValueError, subprocess.SubprocessError, base.PlatformError):
+        return None
+
+
 def _parse_pid_lines(output: str) -> list[tuple[int, str]]:
     rows = []
     for line in (output or "").splitlines():

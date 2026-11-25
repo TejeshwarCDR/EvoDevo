@@ -321,8 +321,9 @@ def test_the_powershell_launcher_parses_and_refuses_bad_input(tmp_path):
     assert "-CampaignId is required" in run("launch").stderr
     missing = run("launch", "-CampaignId", "c1", "-Config", "nope.yaml", "-LocalConfig", "x")
     assert missing.returncode == 2 and "-Config nope.yaml does not exist" in missing.stderr
-    ctl = run("ctl", "stop", "--campaign-id", "c1")
-    assert ctl.returncode == 2 and "added in F3" in ctl.stderr
+    ctl = run("ctl", "stop", "--campaign-id", "c1", "--output-root", str(tmp_path))
+    # F3: the control CLI exists now; the launcher passes the arguments through to it unchanged
+    assert ctl.returncode == 2 and "refused: no campaign c1" in ctl.stderr
     status = run("status", "-CampaignId", "no-such-campaign", "-Watch", "0")
     assert status.returncode == 0 and "no manifest yet" in status.stdout
 

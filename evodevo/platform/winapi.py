@@ -83,6 +83,7 @@ def _kernel32():
         "GetSystemPowerStatus": (BOOL, [ctypes.POINTER(_PowerStatus)]),
         "GetLogicalProcessorInformationEx": (BOOL, [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(DWORD)]),
         "SetThreadExecutionState": (DWORD, [DWORD]),
+        "GetTickCount64": (ctypes.c_ulonglong, []),
     }
     for name, (restype, argtypes) in signatures.items():
         function = getattr(k, name)
@@ -221,3 +222,8 @@ def keep_system_awake() -> None:
     k = _kernel32()
     if not k.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED):
         raise _error("SetThreadExecutionState")
+
+
+def uptime_seconds() -> float:
+    """Seconds since boot (GetTickCount64; includes time asleep), for the boot time (F3)."""
+    return _kernel32().GetTickCount64() / 1000.0

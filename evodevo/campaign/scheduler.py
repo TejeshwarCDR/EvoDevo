@@ -49,7 +49,9 @@ from .mirror import sync
 from . import amend2
 from . import amend3
 from . import events as campaign_events
+from . import intent as intent_mod
 from . import localcfg
+from .runcontrol import RunControl
 from .plan import CampaignPlan, DecisionRecordError, PhasePlan
 from .production import PROFILE as PRODUCTION_CPU_PROFILE, WORKER_CPUS as PRODUCTION_WORKER_CPUS
 from .production import contract as production_contract
@@ -178,6 +180,46 @@ class CampaignScheduler:
         self.override_cutoff = bool(override_cutoff)
         self.cutoff = None if self.override_cutoff else amend3.cutoff_epoch(plan.amendment3)
         self.drained = False
+        # F3 run control (freeze, worker cap, drain, stop): Amendment 3 plans
+        # only. None for every other plan, and then nothing below changes.
+        self._signal_stop = False
+        self.control = None
+        if plan.amendment3 is not None:
+            # Wall time, not self.clock: a freeze's ``until`` is a wall-clock instant,
+            # and the injectable dispatch-cutoff clock must not be read by this thread.
+            self.control = RunControl(self.root, workers=self.affinity_plan.n_workers, clock=time.time,
+                                      on_event=self._control_event, should_release=lambda: self._signal_stop,
+                                      on_halt=self._control_halt)
+            if self.events is not None:
+                self.events.set_run_control(lambda: bool(self.control.frozen), self._control_summary)
+
+    def _control_event(self, kind, text, lines=(), notify=False):
+        if self.events is not None:
+            self.events.enqueue(self.events.control, kind, text, lines, notify=notify)
+
+    def _control_halt(self, kind):
+        """The control thread saw ``ctl stop`` (discard in-flight, exit) or ``ctl drain``."""
+        if kind == "stop":
+            self.stop_requested = True
+
+    def _control_summary(self):
+        control = self.control
+        if control is None:
+            return None
+        return {"intent": control.intent, "frozen": bool(control.frozen), "worker_cap": control.cap,
+                "draining": bool(control.drain), "stopping": bool(control.abort),
+                "suspended": len(control.suspended)}
+
+    def _owner_halt(self) -> bool:
+        """F3: a ``ctl drain`` or ``ctl stop`` is under way (False without run control)."""
+        return self.control is not None and self.control.halting
+
+    def _gate(self, inflight) -> bool:
+        """F3: may one more training start now (freeze, worker cap, drain, stop)? True without run control."""
+        return self.control is None or self.control.gate(inflight, should_stop=lambda: self.stop_requested)
+
+    def _abort_kwargs(self) -> dict:
+        return {"should_abort": self.control.should_abort} if self.control is not None else {}
 
     def _cutoff_reached(self) -> bool:
         """True once stop_dispatch_at has passed (sticky): nothing new is
@@ -188,6 +230,7 @@ class CampaignScheduler:
 
     def _request_stop(self, _signum, _frame):
         self.stop_requested = True
+        self._signal_stop = True
 
     def _manifest(self, **extra):
         os.makedirs(self.root, exist_ok=True)
@@ -414,7 +457,8 @@ class CampaignScheduler:
             nonlocal prefetched_submissions, max_inflight
             wall_started, measured_started = time.time(), time.perf_counter()
             if pool is not None and not self.stop_requested and not self._cutoff_reached():
-                allowed = (lambda: not self._cutoff_reached() and not self.stop_requested) if self.plan.amendment3 else None
+                allowed = ((lambda: not self._cutoff_reached() and not self.stop_requested
+                            and self._gate(core.inflight_count)) if self.plan.amendment3 else None)
                 while (dispatch_item := core.next_task(allowed)) is not None:
                     task, _hash = dispatch_item.payload
                     pool.submit_ppo_task(task, timeout_s=phase.timeout_s)
@@ -441,6 +485,10 @@ class CampaignScheduler:
 
         while not core.phase_complete:
             while barriers:
+                # F3: a surrogate campaign has no workers to suspend; it is
+                # frozen here instead (and halts here on a drain or stop).
+                if pool is None and self.control is not None and not self._gate(0):
+                    break
                 finish_generation(barriers.popleft())
                 # Surrogate generations have no pool work, so preparing the
                 # next generation immediately produces another barrier.  Do
@@ -450,6 +498,11 @@ class CampaignScheduler:
                     break
             refill()
             if core.phase_complete:
+                break
+            # F3 owner drain or stop: every running training has finished (or
+            # was discarded) and nothing new is dispatched. Surrogate barriers
+            # left untold are recomputed identically on resume.
+            if self._owner_halt() and core.inflight_count == 0 and (not barriers or pool is None):
                 break
             # Drained (Amendment 3 cutoff): in-flight trainings have finished
             # and every generation they completed has been told and
@@ -463,7 +516,7 @@ class CampaignScheduler:
                     raise RuntimeError("surrogate dispatch stalled before its phase barrier")
                 continue
             completed = pool.next_ppo_result(should_stop=lambda: self.stop_requested,
-                                             grace_s=self.grace_s)
+                                             grace_s=self.grace_s, **self._abort_kwargs())
             if completed is None:
                 break
             task, result = completed
@@ -570,7 +623,9 @@ class CampaignScheduler:
             workers=self.affinity_plan.n_workers, prefetch=self.prefetch,
             stop_requested=lambda: self.stop_requested, grace_s=self.grace_s,
             core_kinds=self._core_kinds(), eval_episodes=self._eval_episodes(), on_progress=progress,
-            dispatch_allowed=lambda: not self._cutoff_reached())
+            dispatch_allowed=lambda: not self._cutoff_reached() and (
+                self.control is None or self._gate(pool.inflight_count if pool is not None else 0)),
+            **self._abort_kwargs())
         metrics = {"task": stage.task, "stage_id": stage.stage_id, **metrics}
         self._record_phase_metrics(stage.stage_id, metrics)
         return metrics["status"] == "complete"
@@ -596,18 +651,54 @@ class CampaignScheduler:
 
     def run(self):
         """Run the campaign; the event stream reports how the scheduler exits."""
+        self._intent_at_start()
         if self.events is None:
-            return self._run()
+            try:
+                outputs = self._run()
+            except BaseException as exc:
+                self._intent_at_exit(exc)
+                raise
+            self._intent_at_exit(None)
+            return outputs
         self.events.start()
         try:
             outputs = self._run()
         except BaseException as exc:
+            self._intent_at_exit(exc)
             self.events.enqueue(self._emit_exit, False, f"{type(exc).__name__}: {exc}")
             self.events.close()
             raise
+        self._intent_at_exit(None)
         self.events.enqueue(self._emit_exit, True, "stop requested" if self.stop_requested else None)
         self.events.close()
         return outputs
+
+    def _intent_at_start(self):
+        """F3: a starting scheduler means RUNNING, except that a freeze still in force is kept."""
+        if self.control is None:
+            return
+        record = intent_mod.read(self.root)
+        if record and record["intent"] == intent_mod.FROZEN and not intent_mod.frozen_expired(record, time.time()):
+            return
+        intent_mod.update(self.root, intent=intent_mod.RUNNING, by=intent_mod.who("scheduler"),
+                          command="scheduler start", reason="resume" if record else "launch",
+                          expect_revision=(record or {}).get("revision", 0))
+
+    def _intent_at_exit(self, exc):
+        """F3: CRASHED on an unexpected exception; STOPPED_BY_OWNER after a stop signal."""
+        if self.control is None:
+            return
+        try:
+            if exc is not None and not isinstance(exc, KeyboardInterrupt):
+                intent_mod.update(self.root, intent=intent_mod.CRASHED, by=intent_mod.who("scheduler"),
+                                  command="scheduler exit", reason=f"{type(exc).__name__}: {exc}"[:500],
+                                  only_from=(None, intent_mod.RUNNING, intent_mod.FROZEN))
+            elif self._signal_stop or isinstance(exc, KeyboardInterrupt):
+                intent_mod.update(self.root, intent=intent_mod.STOPPED_BY_OWNER, by=intent_mod.who("scheduler"),
+                                  command="stop signal", reason="SIGINT/SIGTERM or stop.request (graceful stop)",
+                                  only_from=(None, intent_mod.RUNNING, intent_mod.FROZEN))
+        except Exception:  # noqa: BLE001 -- the intent is operational; never mask the exit itself
+            campaign_events.LOG.exception("could not record the scheduler's exit in intent.json")
 
     def _manifest_status(self):
         try:
@@ -667,20 +758,27 @@ class CampaignScheduler:
         signal.signal(signal.SIGINT, self._request_stop)
         signal.signal(signal.SIGTERM, self._request_stop)
         pool_options = {"worker_priority": "low"} if self.worker_priority == "low" else {}
+        if self.plan.amendment3 is not None:
+            pool_options["timeout_clock"] = "cpu"  # F3: CPU-time training timeouts (AMENDMENT_3_1 §6)
         pool = (EvaluationPool(self.affinity_plan.n_workers, self.affinity_plan, "real", max_retries=2,
                                ignore_sigint=True, shutdown_empty_pool=self.plan.amendment3 is not None,
                                **pool_options) if self.mode in {"real", "validation"} else None)
+        if self.control is not None:
+            self.control.attach_pool(pool)
+            self.control.start()
         try:
             for unit in self.plan.units():  # D7 barrier: no phase interleaving.
                 if not self._execute_unit(unit, pool, phase_status, outputs):
                     break
-            if not self.stop_requested and not self.drained:
+            if not self.stop_requested and not self.drained and not self._owner_halt():
                 self._manifest(status="complete", ended_at=time.time())
                 if self.plan.amendment3 is None:
                     self._report_completion()
                 elif self.events is not None:
                     self.events.enqueue(self._report_completion)
         finally:
+            if self.control is not None:
+                self.control.close()  # resumes every suspended worker before the pool shuts down
             if pool is not None:
                 pool.shutdown(wait=not self.stop_requested)
             signal.signal(signal.SIGINT, old_int)
@@ -722,6 +820,10 @@ class CampaignScheduler:
         key = unit.key if is_phase else unit.stage_id
         if phase_status.get(key, {}).get("status") == "complete":
             return True
+        if self._owner_halt():
+            # F3: a drain or stop that arrived between units starts no further unit.
+            self._manifest(status="stopped", stopped_at=time.time())
+            return False
         if self.plan.amendment3 is not None:
             if self._cutoff_reached():
                 started = phase_status.get(key, {}).get("status") in {"running", "drained"}
@@ -904,6 +1006,43 @@ def resume_command(args, campaign_id):
     if getattr(args, "local_config", None):
         command.extend(["--local-config", args.local_config])
     return shlex.join(command)
+
+
+LAUNCH_ENV_KEYS = ("EVODEVO_NOTIFY_CONFIG", "EVODEVO_SLEEP_INHIBITOR", "EVODEVO_LAUNCH_PROFILE",
+                   "EVODEVO_TMUX_SOCKET", "EVODEVO_CAMPAIGN_PYTHON", "PATH")
+
+
+def write_launch_context(root, campaign_id, argv, args):
+    """F3: what ``ctl`` and the auto-resume task need to relaunch this campaign with resume.
+
+    The scheduler records its own arguments (as a resume), the Python, the
+    repository, and the launcher profile from EVODEVO_LAUNCH_PROFILE (set by
+    run_a3_campaign.sh and the Windows launcher). Operational only."""
+    from . import intent as intent_file
+    argv = [str(item) for item in argv]
+    resume_argv, skip = [], False
+    for index, item in enumerate(argv):
+        if skip:
+            skip = False
+            continue
+        if item in ("--campaign-id", "--resume"):
+            skip = True
+            continue
+        if item.startswith(("--campaign-id=", "--resume=")) or item in ("--check-only", "--dry-run"):
+            continue
+        resume_argv.append(item)
+    resume_argv += ["--resume", campaign_id]
+    profile = os.environ.get("EVODEVO_LAUNCH_PROFILE") or ""
+    record = {"campaign_id": campaign_id, "scheduler_argv": resume_argv, "python": sys.executable,
+              "repo_root": os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")),
+              "cwd": os.getcwd(), "profile": profile, "platform": platform_process.base.kind(),
+              "output_root": args.output_root, "config": args.config, "local_config": args.local_config,
+              "workers": args.workers, "grace_s": args.grace_s, "cpu_profile": args.cpu_profile,
+              "mirror_dir": args.mirror_dir, "rehearsal": bool(args.rehearsal),
+              "env": {key: os.environ[key] for key in LAUNCH_ENV_KEYS if key in os.environ},
+              "recorded_at": time.time(), "scheduler_pid": os.getpid()}
+    platform_files.atomic_write_text(os.path.join(root, intent_file.LAUNCH_CONTEXT_FILE),
+                                     json.dumps(record, indent=2, sort_keys=True) + "\n")
 
 
 def drained_resume_refusal(manifest: dict, plan, override_cutoff: bool, now: float):
@@ -1132,11 +1271,18 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         scheduler._manifest(process_tree=platform_process.contain_process_tree(
             platform_process.job_name(campaign_id)), sleep_inhibitor_held=platform_process.keep_awake())
         platform_process.watch_stop_requests(scheduler.root, lambda: scheduler._request_stop(None, None))
+    if plan.amendment3 is not None:
+        write_launch_context(scheduler.root, campaign_id, argv if argv is not None else sys.argv[1:], args)
     platform_files.atomic_write_text(os.path.join(scheduler.root, "scheduler.pgid"),
                                      str(platform_process.process_group_id()) + "\n")
     scheduler.run()
-    if scheduler.stop_requested:
-        print(f"Resume: {resume_command(args, campaign_id)}", flush=True)
+    if scheduler.stop_requested or scheduler._owner_halt():
+        if scheduler.control is not None:
+            print(f"Stopped ({intent_mod.describe(intent_mod.read(scheduler.root))}). Resume: "
+                  f"python -m evodevo.campaign.ctl resume --campaign-id {campaign_id} "
+                  f"--output-root {args.output_root}", flush=True)
+        else:
+            print(f"Resume: {resume_command(args, campaign_id)}", flush=True)
 
 
 if __name__ == "__main__":

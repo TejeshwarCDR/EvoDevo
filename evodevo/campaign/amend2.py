@@ -297,7 +297,7 @@ def latest_rows(path) -> dict:
 def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers: int, prefetch: int = 4,
               stop_requested=lambda: False, grace_s: float = 120, core_kinds: dict | None = None,
               eval_episodes: int = 1, on_progress=None, repo_root: Path | None = None,
-              dispatch_allowed=lambda: True) -> dict:
+              dispatch_allowed=lambda: True, should_abort=None) -> dict:
     """Run (or resume) one re-training stage; returns its metrics.
 
     Idempotent: a training whose row is already settled in the output file is
@@ -305,7 +305,9 @@ def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers:
     submit_ppo_task/next_ppo_result); ``None`` runs the surrogate evaluator
     inline (tests and --mode surrogate). ``dispatch_allowed`` is the
     Amendment 3 dispatch cutoff: once it returns False no further training is
-    started, in-flight ones finish, and the stage reports "stopped"."""
+    started, in-flight ones finish, and the stage reports "stopped".
+    ``should_abort`` (F3 ``ctl stop``; None otherwise) is passed to the pool:
+    in-flight trainings are then discarded and rerun on resume."""
     root = Path(root)
     core_kinds = core_kinds or {}
     output = root / OUTPUT_FILES[stage["kind"]]
@@ -373,7 +375,8 @@ def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers:
             if not inflight:
                 stopped = bool(pending)
                 break
-            completed = pool.next_ppo_result(should_stop=stop_requested, grace_s=grace_s)
+            abort = {"should_abort": should_abort} if should_abort is not None else {}
+            completed = pool.next_ppo_result(should_stop=stop_requested, grace_s=grace_s, **abort)
             if completed is None:
                 stopped = True
                 break

@@ -377,6 +377,7 @@ def windows_environment(local_config, base=None) -> dict:
     env.update({var: "1" for var in _NUMERIC_THREAD_VARS})
     env.update({var: "FALSE" for var in _DYNAMIC_FLAG_VARS})
     env.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "EVODEVO_NOTIFY_CONFIG": str(local_config),
+                "EVODEVO_LAUNCH_PROFILE": WINDOWS_PROFILE,  # F3: recorded in launch_context.json for relaunch
                 "EVODEVO_SLEEP_INHIBITOR": "SetThreadExecutionState" if platform_base.is_windows() else "none"})
     return env
 

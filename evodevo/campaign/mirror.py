@@ -19,6 +19,9 @@ MANIFEST_NAME = "mirror_checksums.json"
 # (``heartbeat.json.<pid>.<thread>.tmp``) are excluded too: a temp file renamed
 # away mid-copy would otherwise make rsync fail with "vanished" (exit 24).
 LIVE_FILES = ("heartbeat.json", "progress.json", "events.jsonl")
+# F3 run-control state, rewritten by ctl, the scheduler and the watchdog at any
+# time (control.jsonl, the append-only record of every change, is mirrored).
+LIVE_FILES += ("intent.json", "intent.lock", "control_state.json", "autoresume.json")
 
 
 def _is_live(path, directory) -> bool:

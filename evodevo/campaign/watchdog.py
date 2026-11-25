@@ -26,6 +26,22 @@ run logs, alerts); its own state lives next to it in
 - ``--summary-now`` sends one summary immediately and exits (0 = delivered).
 
 When the campaign completes or drains, the watchdog sends a final summary and exits.
+
+F3 additions:
+
+- **Sleep and reboot.** A gap between two of its own ticks longer than
+  ``max(SLEEP_GAP_MIN_S, 3 x interval)`` means the machine slept (lid
+  closed): "resumed after sleep (gap ...)". A watchdog that starts after a
+  reboot (the boot time is later than its last recorded tick) sends "resumed
+  after reboot (gap ...)". For ``heartbeat_stale_minutes`` after either, a
+  stale heartbeat is measured from the wake-up, not from before the sleep, so
+  a sleep never causes a stale-heartbeat alert.
+- **Intent** (``intent.json``, F3 run control). When the intent is RUNNING and
+  the scheduler process is gone, the watchdog marks it CRASHED (a
+  compare-and-set; the auto-resume task then relaunches). This and the
+  control log row it appends are the only writes the watchdog makes in the
+  campaign directory, and only when ``intent.json`` exists. A campaign that
+  the owner drained or stopped is not reported as dead or stale.
 """
 from __future__ import annotations
 
@@ -39,7 +55,9 @@ from pathlib import Path
 import time
 
 from evodevo.platform import files as platform_files
+from evodevo.platform import system as platform_system
 
+from . import intent as intent_mod
 from . import localcfg, machine, ntfy
 from . import progress as progress_mod
 
@@ -48,6 +66,9 @@ LATE_AFTER_S = 15 * 60
 RENOTIFY_S = 6 * 3600
 INTERVAL_S = 60.0
 PROGRESS_FRESH_S = 3 * 3600
+SLEEP_GAP_MIN_S = 300.0
+BOOT_TOLERANCE_S = 120.0
+RELAUNCH_GRACE_S = 180.0  # an intent set this recently is not marked CRASHED (relaunch window)
 LEGACY_HEARTBEAT_FILES = ("dispatch_status.json", "journal.jsonl", "reeval.jsonl", "robustness.jsonl",
                           "manifest.json", "phase_metrics.json")
 INFORMATIONAL_ALERTS = ("daily_heartbeat", "campaign_started", "campaign_complete", "drained",
@@ -96,7 +117,7 @@ def default_state_path(campaign_dir) -> str:
 
 class Watchdog:
     def __init__(self, campaign_dir, config: dict, *, legacy=False, state_path=None, clock=None, sender=None,
-                 heat_reader=None, disk_reader=None, out=None):
+                 heat_reader=None, disk_reader=None, out=None, boot_reader=None, interval_s=INTERVAL_S):
         self.dir = str(Path(campaign_dir).resolve())
         self.config = localcfg.normalize(config)
         self.zone = localcfg.zone(self.config)
@@ -114,6 +135,13 @@ class Watchdog:
         if self.state_path in (self.summary_path, self.summary_lock):
             raise ValueError("watchdog state file overlaps daily-summary bookkeeping")
         self.started_at = self.clock()
+        self.boot_reader = boot_reader or platform_system.boot_time
+        self.interval_s = float(interval_s)
+        self._previous_tick = None   # this process's previous tick (sleep detection)
+        # Gap detection needs ticks at a regular interval: run() turns it on.
+        # (Tests that call tick() with clock jumps leave it off, or set it.)
+        self.detect_gaps = False
+        self._awake_since = None     # last wake-up seen (sleep, reboot or restart after a gap)
         self.state = self._load_state()
 
     # --- state and delivery -------------------------------------------------------------
@@ -250,18 +278,84 @@ class Watchdog:
             return machine.pid_alive(beat.get("pid"))
         return None
 
+    # --- F3: sleep, reboot, intent ---------------------------------------------------------
+
+    def check_gap(self, now):
+        """Notice a sleep (gap between this process's ticks) or a reboot (since the last recorded tick)."""
+        if not self.detect_gaps:
+            return None
+        threshold = max(SLEEP_GAP_MIN_S, 3 * self.interval_s)
+        in_process = self._previous_tick is not None
+        last = self._previous_tick if in_process else self.state.get("last_tick")
+        self._previous_tick = now
+        if last is None or now - last < threshold:
+            return None
+        gap = now - last
+        boot = None if in_process else self.boot_reader()
+        rebooted = boot is not None and boot > last + BOOT_TOLERANCE_S
+        if not in_process and not rebooted:
+            # This watchdog was not running (stopped, or restarted by a relaunch): no sleep was observed.
+            self.out(f"{self.when(now)} watchdog (re)started {_duration(gap)} after its last tick")
+            return None
+        self._awake_since = now
+        kind = "reboot" if rebooted else "sleep"
+        record = self._intent()
+        lines = [f"gap {_duration(gap)}: from {self.when(last)} to {self.when(now)}",
+                 *( [f"machine booted {self.when(boot)}"] if rebooted else []),
+                 f"intent {intent_mod.describe(record, self.zone)}" if record else None,
+                 f"scheduler {'running' if self.scheduler_alive() else 'not running'}"]
+        self.notify(f"resumed_after_{kind}", f"resumed after {kind} (gap {_duration(gap)})", lines,
+                    priority="default", tags=("zzz",) if kind == "sleep" else ("arrows_counterclockwise",))
+        self.state.setdefault("gaps", []).append({"kind": kind, "from": last, "to": now, "gap_s": gap})
+        del self.state["gaps"][:-20]
+        return {"kind": kind, "gap_s": gap}
+
+    def _intent(self):
+        if self.legacy:
+            return None
+        try:
+            return intent_mod.read(self.dir)
+        except (OSError, ValueError):
+            return None
+
+    def _mark_crashed(self, record, now):
+        """RUNNING and the scheduler is gone: CRASHED (compare-and-set against what was read)."""
+        if record is None or record.get("intent") != intent_mod.RUNNING:
+            return False
+        if now - float(record.get("set_at") or 0) < RELAUNCH_GRACE_S:
+            return False  # just set (a relaunch is starting the scheduler): not a crash yet
+        try:
+            _before, _after, changed = intent_mod.update(
+                self.dir, intent=intent_mod.CRASHED, by=intent_mod.who("watchdog"), command="scheduler gone",
+                reason="the scheduler process is gone while the intent was RUNNING",
+                expect_revision=record.get("revision"), now=now)
+        except OSError as exc:
+            self.out(f"watchdog could not mark the intent CRASHED: {exc}")
+            return False
+        return changed
+
     def check_liveness(self, now, status):
         if status in TERMINAL:
             for name in list(self.state["conditions"]):
                 self._condition(name, False, f"campaign {status}")
             return
+        record = self._intent()
+        if record is not None and record.get("intent") in intent_mod.OWNER_HALTS:
+            # ctl drain/stop/stop-oa: the scheduler is meant to be gone; ctl already notified.
+            for name in list(self.state["conditions"]):
+                self._condition(name, False, f"campaign {intent_mod.PLAIN[record['intent']]}")
+            return
         age, source = self.heartbeat(now)
+        if self._awake_since is not None and now - self._awake_since < age:
+            age, source = now - self._awake_since, f"{source}; measured from the wake-up at {self.when(self._awake_since)}"
         limit = self.config["heartbeat_stale_minutes"] * 60
         self._condition("heartbeat_stale", age > limit,
                         f"scheduler heartbeat {age / 60:.0f} min old" if age > limit else "heartbeat fresh",
                         [f"source: {source}", f"limit {limit / 60:.0f} min", f"manifest status {status}",
                          f"checked {self.when(now)}"])
         alive = self.scheduler_alive()
+        if alive is False and self._mark_crashed(record, now):
+            self.out(f"{self.when(now)} intent RUNNING -> CRASHED (scheduler gone)")
         stopped = status == "stopped"
         self._condition("scheduler_gone", alive is False,
                         ("scheduler not running (campaign stopped)" if stopped else "scheduler process GONE")
@@ -416,6 +510,7 @@ class Watchdog:
         manifest = progress_mod.read_json(os.path.join(self.dir, "manifest.json"), {}) or {}
         status = manifest.get("status")
         try:
+            self.check_gap(now)
             self.check_liveness(now, status)
             self.maybe_summary(now)
             if status in TERMINAL and not self.state.get("final_sent"):
@@ -432,6 +527,8 @@ class Watchdog:
         return status
 
     def run(self, interval_s=INTERVAL_S, sleep=time.sleep):
+        self.interval_s = float(interval_s)
+        self.detect_gaps = True
         self.out(f"watchdog for {self.campaign_id} on {self.machine}: summary daily at "
                  f"{self.config['daily_summary_time']} {self.config['timezone']}, heartbeat limit "
                  f"{self.config['heartbeat_stale_minutes']:g} min{' (legacy)' if self.legacy else ''}; "

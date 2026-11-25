@@ -18,6 +18,12 @@ watchdog's liveness signal) and runs the periodic checks: progress every
 stall (no finished training for 3x the expected training time while trainings
 are in flight), disk free and heat. A condition alert is sent when it starts,
 again every 6 h while it lasts, and once when it clears.
+
+F3: the stall check counts *active* time only (``runcontrol.ActiveClock``):
+time while the campaign is frozen does not count, and once the ticker runs, a
+gap between two of its samples longer than 3 ticks (host sleep, lid closed)
+does not count either. So sleep, lid-close and freezes never cause a stall
+alert.
 """
 from __future__ import annotations
 
@@ -38,6 +44,7 @@ from evodevo.platform import process as platform_process
 
 from . import localcfg, machine, ntfy
 from . import progress as progress_mod
+from .runcontrol import ActiveClock
 
 LOG = logging.getLogger("evodevo.campaign.events")
 
@@ -63,6 +70,7 @@ TAGS = {
     "reeval_start": ["repeat"], "reeval_end": ["checkered_flag"],
     "run_complete": ["white_check_mark"], "progress": ["chart_with_upwards_trend"],
     "eta_shift": ["hourglass"], "infra_failure": ["warning"], "stall": ["rotating_light"],
+    "control": ["joystick"], "freeze_ended": ["joystick"],
     "disk_low": ["floppy_disk", "warning"], "heat": ["fire", "warning"],
     "block_skipped": ["fast_forward"], "drained": ["octagonal_sign"], "complete": ["tada"],
     "milestone_failure": ["warning"], "mirror_failure": ["warning"],
@@ -120,6 +128,13 @@ class CampaignEvents:
         self._started_at = self.clock()
         self._last_finish = None
         self._unit_started_at = self._started_at
+        # F3: stall detection measures active time; ``paused`` is set by the
+        # scheduler (True while frozen), gap detection is turned on by start().
+        self._paused = lambda: False
+        self._control_state = lambda: None
+        self.active = ActiveClock(self.clock, max_step_s=float("inf"), paused=lambda: self._paused())
+        self._last_finish_active = None
+        self._unit_started_active = self.active.now()
         self._durations = deque(maxlen=200)
         self._inflight = 0
         self._unit_key = None
@@ -149,6 +164,12 @@ class CampaignEvents:
 
     def title(self, text: str) -> str:
         return f"[{self.machine}] {self.campaign_id}: {text}"
+
+    def set_run_control(self, paused, control_state=None):
+        """F3: ``paused()`` is True while the campaign is frozen; ``control_state()`` goes into the heartbeat."""
+        self._paused = paused
+        if control_state is not None:
+            self._control_state = control_state
 
     def _append(self, name, row):
         path = os.path.join(self.root, name)
@@ -218,7 +239,9 @@ class CampaignEvents:
         with self._lock:
             self._unit_key = key
             self._unit_started_at = self.clock()
+            self._unit_started_active = self.active.now()
             self._last_finish = None
+            self._last_finish_active = None
             self._durations.clear()  # a new block may have a different training time
         if kind == "phase":
             if key == task:
@@ -257,8 +280,10 @@ class CampaignEvents:
     @_guarded
     def training_finished(self, duration_s=None):
         now = self.clock()
+        active_now = self.active.now()
         with self._lock:
             self._last_finish = now
+            self._last_finish_active = active_now
             if isinstance(duration_s, (int, float)) and duration_s > 0:
                 self._durations.append(float(duration_s))
         self._condition("stall", False, "trainings finishing again")
@@ -392,19 +417,21 @@ class CampaignEvents:
 
     @_guarded
     def check_stall(self):
-        now = self.clock()
+        active_now = self.active.now()
         expected, source = self.expected_s()
         with self._lock:
             inflight = self._inflight
-            reference = self._last_finish or self._unit_started_at
+            reference = (self._last_finish_active if self._last_finish_active is not None
+                         else self._unit_started_active)
         if expected is None:
             return
-        idle = now - reference
+        idle = active_now - reference  # active time only: not frozen, not asleep (F3)
         threshold = STALL_FACTOR * expected
         stalled = inflight > 0 and idle > threshold
         if stalled:
             self._condition("stall", True, f"no finished training for {_hours(idle)}",
-                            [f"threshold {_hours(threshold)} = 3 x expected training time ({source})",
+                            [f"threshold {_hours(threshold)} = 3 x expected training time ({source}); "
+                             "active time only (frozen and sleeping time excluded)",
                              f"trainings in flight {inflight}", f"unit {self._unit_key}"],
                             details={"idle_s": idle, "threshold_s": threshold, "inflight": inflight})
         elif inflight > 0 and "stall" in self._conditions and idle <= threshold:
@@ -502,7 +529,8 @@ class CampaignEvents:
                 "ts": self.clock(), "pid": os.getpid(), "pgid": platform_process.process_group_id(), "state": state,
                 "campaign_id": self.campaign_id, "machine_id": self.machine, "started_at": self._started_at,
                 "unit": self._unit_key, "inflight": self._inflight,
-                "last_training_finished_at": self._last_finish})
+                "last_training_finished_at": self._last_finish,
+                **({"control": control} if (control := self._control_state()) else {})})
         except OSError:
             LOG.exception("could not write %s", HEARTBEAT_FILE)
 
@@ -512,6 +540,7 @@ class CampaignEvents:
         now = self.clock()
         if self.exited:
             return
+        self.active.advance()
         self._heartbeat()
         if now >= self._next_eta_at:
             self._next_eta_at = now + ETA_EVERY_S
@@ -556,8 +585,17 @@ class CampaignEvents:
             self.notifier.close(max(0.0, self._close_deadline - time.monotonic()))
 
     @_guarded
+    def control(self, kind, text, lines=(), *, notify=False, details=None):
+        """F3 run-control notices from the scheduler (freeze applied, freeze ended...)."""
+        return self.emit(kind if kind in TAGS else "control", text, lines, priority="default",
+                         details=details, notify=notify)
+
+    @_guarded
     def start(self):
         if self._ticker is None:
+            # The ticker samples the active clock every TICK_S; a longer gap
+            # between samples means this process (or the host) was not running.
+            self.active.max_step_s = 3 * TICK_S
             self._ticker = threading.Thread(target=self._run_ticker, name="campaign-events", daemon=True)
             self._ticker.start()
             self._event_worker = threading.Thread(target=self._process_events, name="campaign-event-queue", daemon=True)

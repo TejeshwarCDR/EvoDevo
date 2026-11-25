@@ -71,14 +71,25 @@ from evodevo.platform.process import spawn_context
 _WORKER_STATE: dict = {}
 
 
-def _run_ppo_task(task, timeout_s, attempt_token=0):
-    """Worker entry point for campaign PPO units; heavy imports stay lazy."""
+def _run_ppo_task(task, timeout_s, attempt_token=0, timeout_clock="wall"):
+    """Worker entry point for campaign PPO units; heavy imports stay lazy.
+
+    ``timeout_clock`` "wall" (every legacy pool) is the SIGALRM wall-clock
+    timeout, unchanged. "cpu" (Amendment 3 pools only, F3) times the task out
+    on the CPU time this worker has used (evodevo.platform.cputime), so a
+    frozen, sleeping or throttled worker is never timed out for the time it
+    was not running; it also works on Windows, which has no setitimer."""
     import dataclasses
     import signal
     from evodevo.evaluation.ppo_runner import PPOTaskResult, _rss_mb, evaluate_ppo_task
 
     previous = None
-    if timeout_s is not None and hasattr(signal, "setitimer"):
+    cpu_watch = None
+    if timeout_s is not None and timeout_clock == "cpu":
+        from evodevo.platform.cputime import CpuTimeout
+
+        cpu_watch = CpuTimeout(timeout_s)
+    elif timeout_s is not None and hasattr(signal, "setitimer"):
         previous = signal.getsignal(signal.SIGALRM)
 
         def timeout_handler(_signum, _frame):
@@ -92,6 +103,8 @@ def _run_ppo_task(task, timeout_s, attempt_token=0):
     if active_tokens is not None and slot is not None:
         active_tokens[slot] = attempt_token
     try:
+        if cpu_watch is not None:
+            cpu_watch.start()
         debug = getattr(task, "debug_meta", None)
         validation = getattr(task, "validation_meta", None)
         if validation is not None:
@@ -115,9 +128,15 @@ def _run_ppo_task(task, timeout_s, attempt_token=0):
                                    None, None, None)
         else:
             result = evaluate_ppo_task(task)
+        if cpu_watch is not None:
+            cpu_watch.cancel()
     except BaseException as exc:  # a task failure must return to the pool
-        result = PPOTaskResult(None, False, f"infra_failure: {type(exc).__name__}: {exc}",
-                               time.time() - started, None, None, [], None, None, str(exc), None)
+        if cpu_watch is not None:
+            cpu_watch.cancel()
+        detail = cpu_watch.message if cpu_watch is not None and cpu_watch.fired else str(exc)
+        name = "TimeoutError" if cpu_watch is not None and cpu_watch.fired else type(exc).__name__
+        result = PPOTaskResult(None, False, f"infra_failure: {name}: {detail}",
+                               time.time() - started, None, None, [], None, None, detail, None)
     finally:
         if active_tokens is not None and slot is not None:
             active_tokens[slot] = 0
@@ -303,6 +322,7 @@ class EvaluationPool:
         ignore_sigint: bool = False,
         shutdown_empty_pool: bool = False,
         worker_priority: Optional[str] = None,
+        timeout_clock: str = "wall",
     ):
         if n_workers < 1:
             raise ValueError(f"n_workers must be >= 1, got {n_workers}")
@@ -318,6 +338,11 @@ class EvaluationPool:
         self.ignore_sigint = ignore_sigint
         self.shutdown_empty_pool = shutdown_empty_pool
         self.worker_priority = worker_priority
+        if timeout_clock not in ("wall", "cpu"):
+            raise ValueError(f"timeout_clock must be 'wall' or 'cpu', got {timeout_clock!r}")
+        # F3: "cpu" only for Amendment 3 campaigns; "wall" (the default) is the
+        # unchanged SIGALRM wall-clock timeout of every earlier pool.
+        self.timeout_clock = timeout_clock
 
         # Lazy import: safe here, this is parent-process-only code and never
         # runs inside a fresh worker's bootstrap (see module docstring).
@@ -418,7 +443,10 @@ class EvaluationPool:
 
     def _submit_ppo_attempt(self, task) -> None:
         token = next(self._ppo_token_sequence)
-        future = self._executor.submit(_run_ppo_task, task, self._ppo_timeout_s, token)
+        if self.timeout_clock == "cpu":
+            future = self._executor.submit(_run_ppo_task, task, self._ppo_timeout_s, token, "cpu")
+        else:
+            future = self._executor.submit(_run_ppo_task, task, self._ppo_timeout_s, token)
         self._ppo_futures[future] = (task, token)
         self._ppo_inflight = len(self._ppo_futures)
 
@@ -507,11 +535,23 @@ class EvaluationPool:
         retry.extend(task for task, _token in self._ppo_futures.values())
         self._rebuild_ppo(retry)
 
-    def next_ppo_result(self, should_stop=None, grace_s: float = 120):
-        """Return one final PPO result, transparently handling retries."""
+    def next_ppo_result(self, should_stop=None, grace_s: float = 120, should_abort=None):
+        """Return one final PPO result, transparently handling retries.
+
+        ``should_abort`` (F3, Amendment 3 ``ctl stop`` only; None everywhere
+        else): once it returns True, every in-flight training is discarded at
+        once (its worker killed, nothing respawned) and None is returned. The
+        discarded trainings are not journalled, so a resume reruns them from
+        their start with the same seeds."""
+        if should_abort is not None and should_abort():
+            self.abort_ppo()
+            return None
         if self._ppo_results:
             return self._ppo_results.pop(0)
         while self._ppo_futures:
+            if should_abort is not None and should_abort():
+                self.abort_ppo()
+                return None
             if should_stop and should_stop() and self._ppo_stop_at is None:
                 self._ppo_stop_at = time.monotonic()
             if self._ppo_stop_at is not None:
@@ -555,6 +595,54 @@ class EvaluationPool:
         self._ppo_stop_at = None
         self._ppo_timeout_s = None
         return None
+
+    def abort_ppo(self) -> None:
+        """F3: discard every in-flight PPO training now: kill the workers, build no new ones.
+
+        Only ``ctl stop`` reaches this (through ``should_abort``). SIGKILL also
+        ends a worker that is suspended (frozen), where SIGTERM would stay
+        pending. The pool is unusable afterwards; ``shutdown`` is a no-op."""
+        executor, self._executor = self._executor, None
+        if executor is not None:
+            for process in list(executor._processes.values()):
+                try:
+                    if process.is_alive():
+                        process.kill()
+                except (OSError, ValueError):
+                    pass
+            for process in list(executor._processes.values()):
+                try:
+                    process.join(timeout=5.0)
+                except (OSError, ValueError, AssertionError):
+                    pass
+            try:
+                executor.shutdown(wait=False, cancel_futures=True)
+            except Exception:  # noqa: BLE001 -- a broken executor is expected here
+                pass
+        self._ppo_futures.clear()
+        self._ppo_results.clear()
+        self._ppo_inflight = 0
+        self._ppo_stop_at = None
+        self._ppo_timeout_s = None
+
+    @property
+    def inflight_count(self) -> int:
+        """F3: PPO trainings submitted and not yet handed back (running or queued)."""
+        return len(self._ppo_futures) + len(self._ppo_results)
+
+    def worker_activity(self) -> list[tuple[int, bool]]:
+        """F3: [(worker pid, busy)] for every live worker slot. Read-only.
+
+        ``busy`` is True from the moment a worker has received a task until it
+        has finished it (the attempt token of _run_ppo_task); a busy worker
+        holds none of the pool's queue locks, so it is the only kind the
+        worker cap may suspend on its own."""
+        rows = []
+        for slot in range(self.n_workers):
+            pid = int(self._ppo_worker_pids[slot])
+            if pid > 0:
+                rows.append((pid, bool(int(self._ppo_active_tokens[slot]))))
+        return rows
 
     def ppo_failure_counts(self) -> dict:
         return {key: value for key, value in self._ppo_failure_count.items() if value}

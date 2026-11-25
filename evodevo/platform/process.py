@@ -181,6 +181,72 @@ def resume_tree(pid) -> list[int]:
     return done
 
 
+# --- F3: suspend and resume single processes (freeze, worker cap) -------------------------------
+
+def suspend_pid(pid) -> bool:
+    """Suspend one process. True when it was suspended, False when it no longer exists.
+
+    POSIX: SIGSTOP (no psutil needed; the kernel stops every thread, and the
+    process accrues no CPU time while stopped). Windows: psutil's suspend
+    (NtSuspendProcess), which F2's windows runtime check requires."""
+    pid = int(pid)
+    if base.is_windows():
+        psutil = _psutil()
+        if psutil is None:
+            raise base.PlatformError("suspending a process on Windows needs psutil (pip install psutil==7.2.2)")
+        try:
+            psutil.Process(pid).suspend()
+        except psutil.NoSuchProcess:
+            return False
+        return True
+    try:
+        os.kill(pid, signal.SIGSTOP)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def resume_pid(pid) -> bool:
+    """Resume one suspended process (SIGCONT / psutil resume). False when it no longer exists."""
+    pid = int(pid)
+    if base.is_windows():
+        psutil = _psutil()
+        if psutil is None:
+            raise base.PlatformError("resuming a process on Windows needs psutil (pip install psutil==7.2.2)")
+        try:
+            psutil.Process(pid).resume()
+        except psutil.NoSuchProcess:
+            return False
+        return True
+    try:
+        os.kill(pid, signal.SIGCONT)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def process_state(pid, *, runner=subprocess.run) -> str | None:
+    """"stopped", "running" (anything else alive) or None (gone or unreadable). POSIX only.
+
+    Linux: /proc/PID/stat; macOS: ``ps -o stat=``. Used by tests and ``ctl status``."""
+    try:
+        pid = int(pid)
+        stat = f"/proc/{pid}/stat"
+        if os.path.exists(stat):
+            with open(stat, encoding="ascii", errors="replace") as handle:
+                code = handle.read().rsplit(")", 1)[1].split()[0]
+        elif base.is_windows():
+            return None
+        else:
+            code = runner(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True,
+                          timeout=10).stdout.strip()[:1]
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+    if not code or code == "Z":
+        return None
+    return "stopped" if code in ("T", "t") else "running"
+
+
 # --- priority and CPU time ----------------------------------------------------------------------
 
 def apply_priority(level: str) -> dict:
