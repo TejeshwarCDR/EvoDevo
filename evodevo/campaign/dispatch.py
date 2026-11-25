@@ -127,9 +127,11 @@ class DispatchCore:
             )
         return None
 
-    def next_task(self) -> DispatchItem | None:
+    def next_task(self, allowed=None) -> DispatchItem | None:
         """Return the next task if the dispatch window has capacity."""
         if len(self._inflight) >= self.capacity or not self._ready:
+            return None
+        if allowed is not None and not allowed():
             return None
         _generation, _tie, _sequence, item = heapq.heappop(self._ready)
         self._ready_ids.remove(item.task_id)

@@ -326,7 +326,7 @@ def test_campaign_pool_shut_down_before_any_task_lets_the_interpreter_exit(wait)
         "from evodevo.parallel.worker_pool import EvaluationPool\n"
         "if __name__ == '__main__':\n"
         "    pool = EvaluationPool(n_workers=2, plan=cpu_slots(detect_topology(), 2), mode='surrogate',\n"
-        "                          timeout_s=60, ignore_sigint=True)\n"
+        "                          timeout_s=60, ignore_sigint=True, shutdown_empty_pool=True)\n"
         "    assert len(pool._executor._processes) == 2\n"
         f"    pool.shutdown(wait={wait})\n"
         "    print('shut down', flush=True)\n")

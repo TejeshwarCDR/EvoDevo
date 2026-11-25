@@ -68,3 +68,9 @@ def test_grid_size_round_trips_through_yaml(tmp_path):
     _config().to_yaml(str(legacy))
     assert "grid_size" not in yaml.safe_load(legacy.read_text())
     assert ExperimentConfig.from_yaml(str(legacy)).grid_size is None
+
+
+@pytest.mark.parametrize("size", [6, 7])
+def test_nonlegacy_shape_requires_explicit_grid_size(size):
+    with pytest.raises(ValueError, match="explicit odd grid_size"):
+        _config(grid_shape=(size, size))

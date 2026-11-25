@@ -37,7 +37,8 @@ def _complete(row):
 def run_items(pool, items, path):
     """Durable, resumable task rows; failures are retained and never hidden."""
     previous = {r["key"]: r for r in preflight._rows(path)}
-    done = {key for key, row in previous.items() if _complete(row)}
+    done = {key for key, _, task in items if key in previous and _complete(previous[key])
+            and previous[key].get("timesteps") == task.timesteps and previous[key].get("seed") == task.seed}
     todo = [(key, meta, task) for key, meta, task in items if key not in done]
     metadata = {key: meta for key, meta, _ in todo}
     for key, _meta, task in todo:
@@ -243,7 +244,7 @@ def screen_decision(task, curves, noise, random_rows):
     seeds = dataclasses.asdict(rules.decide_seeds(task, repeats))
     chosen = budget["ppo_timesteps"]
     proxy_values = [rules.fitness_at(c, chosen) for c in valid_curves.values() if len(c) >= 20]
-    random_values = [r["fitness"] for r in random_rows if _complete(r)]
+    random_values = [r["fitness"] for r in random_rows if _complete(r) and r.get("timesteps") == chosen]
     best_proxy = max(proxy_values) if proxy_values else None
     best_random = max(random_values) if random_values else None
     floor = budget["branch"] == "non_learning"
@@ -256,10 +257,11 @@ def screen_decision(task, curves, noise, random_rows):
     returns += [r["fitness"] for r in noise if _complete(r)]
     return {"task": task, "ppo_timesteps": chosen, "ppo_seeds": seeds["ppo_seeds"],
             "D6": budget, "D16": seeds, "FLOOR": floor, "CEILING": ceiling,
-            "best_proxy_at_chosen_budget": best_proxy, "best_random_at_500k": best_random,
+            "best_proxy_at_chosen_budget": best_proxy, "best_random_at_chosen_budget": best_random,
+            "ceiling_timesteps": chosen,
             "minimum_valid_episode_return": min(returns) if returns else None,
             "measurements_complete": complete, "passed": complete and not floor and not ceiling,
-            "ceiling_method": "12 random bodies at 500k compared with best proxy checkpoint at chosen D6 budget"}
+            "ceiling_method": "12 random bodies and best proxy checkpoint at the same chosen D6 budget"}
 
 
 def screen(tasks, fallbacks, workers, out, decisions=SCREEN):
@@ -290,8 +292,8 @@ def screen(tasks, fallbacks, workers, out, decisions=SCREEN):
                     noise = [(f"noise|{task}|{label}|{rep}", {"task": task, "body": label, "rep": rep},
                               preflight._ppo_task("", task, b["body"], ppo_seed(spec.NOISE_SEED_BASE, rep), budget.ppo_timesteps))
                              for rep in range(4) for label, b in bodies["bodies"].items()]
-                    random = [(f"random|{task}|{label}", {"task": task, "body": label, "arm": b["arm"]},
-                               preflight._ppo_task("", task, b["body"], 20261127, 500_000))
+                    random = [(f"random|{task}|{label}|{budget.ppo_timesteps}", {"task": task, "body": label, "arm": b["arm"]},
+                               preflight._ppo_task("", task, b["body"], 20261127, budget.ppo_timesteps))
                               for label, b in random_bodies.items()]
                     noise_rows = run_items(pool, noise, out / "noise.jsonl")
                     random_rows = run_items(pool, random, out / "random.jsonl")
@@ -307,7 +309,7 @@ def screen(tasks, fallbacks, workers, out, decisions=SCREEN):
         record = {"format": "evodevo-a3-screen-decisions-v1", "status": "FINAL", "label": "PRODUCTION",
                   "selected": selected, "tasks": measured, "machine": machine_info(),
                   "rules": ["D6 registered knee/85%-ordering fallback, cap 1.5M", "D16 unbiased max-of-2, four repeats",
-                            "FLOOR non_learning", "CEILING random500k >= 0.9*best_proxy_at_chosen_budget",
+                            "FLOOR non_learning", "CEILING best_random_at_chosen_budget >= 0.9*best_proxy_at_chosen_budget",
                             "Fallback only after primary fails a gate"],
                   "provenance": input_provenance([out / name for name in ("bodies.json", "random_bodies.json",
                                                                           "curves.jsonl", "noise.jsonl", "random.jsonl",

@@ -109,6 +109,8 @@ class ExperimentConfig:
     def __post_init__(self) -> None:
         if isinstance(self.ppo_seeds, bool) or not isinstance(self.ppo_seeds, int) or self.ppo_seeds < 1:
             raise ValueError(f"ppo_seeds must be an integer >= 1, got {self.ppo_seeds!r}")
+        if self.grid_size is None and tuple(self.grid_shape) != (5, 5):
+            raise ValueError("non-5x5 training grids require explicit odd grid_size")
         if self.grid_size is not None:
             n = check_grid_size(self.grid_size)
             if tuple(self.grid_shape) != (n, n):

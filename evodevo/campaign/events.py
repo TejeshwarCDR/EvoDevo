@@ -26,6 +26,7 @@ import functools
 import json
 import logging
 import os
+import queue
 import statistics
 import threading
 import time
@@ -109,6 +110,10 @@ class CampaignEvents:
         self._file_lock = threading.Lock()
         self._stop = threading.Event()
         self._ticker = None
+        self._event_worker = None
+        self._pending = queue.Queue(maxsize=256)
+        self._dropped_events = 0
+        self._close_deadline = None
         self._started_at = self.clock()
         self._last_finish = None
         self._unit_started_at = self._started_at
@@ -522,15 +527,46 @@ class CampaignEvents:
             self.tick()
             self._stop.wait(TICK_S)
 
+    def enqueue(self, callback, *args, **kwargs):
+        """Scheduler entry point. Callbacks do their I/O on the event worker."""
+        if self._event_worker is None:
+            return
+        try:
+            self._pending.put_nowait((callback, args, kwargs))
+        except queue.Full:
+            self._dropped_events += 1
+
+    def _process_events(self):
+        while not self._stop.is_set() or not self._pending.empty():
+            try:
+                callback, args, kwargs = self._pending.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            if self._dropped_events:
+                count, self._dropped_events = self._dropped_events, 0
+                LOG.warning("Dropped %s campaign event callbacks because the queue was full", count)
+            try:
+                callback(*args, **kwargs)
+            except Exception:
+                LOG.exception("Campaign event callback failed")
+        if self.notifier is not None:
+            self.notifier.close(max(0.0, self._close_deadline - time.monotonic()))
+
     @_guarded
     def start(self):
         if self._ticker is None:
             self._ticker = threading.Thread(target=self._run_ticker, name="campaign-events", daemon=True)
             self._ticker.start()
+            self._event_worker = threading.Thread(target=self._process_events, name="campaign-event-queue", daemon=True)
+            self._event_worker.start()
 
     @_guarded
     def close(self, timeout: float | None = None):
         """Stop the ticker and give queued notifications a bounded time to go out."""
+        timeout = FLUSH_TIMEOUT_S if timeout is None else timeout
+        self._close_deadline = time.monotonic() + timeout
         self._stop.set()
-        if self.notifier is not None:
-            self.notifier.close(FLUSH_TIMEOUT_S if timeout is None else timeout)
+        if self._event_worker is not None:
+            self._event_worker.join(max(0.0, self._close_deadline - time.monotonic()))
+        elif self.notifier is not None:
+            self.notifier.close(timeout)

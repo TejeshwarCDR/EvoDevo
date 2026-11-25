@@ -294,11 +294,12 @@ class RuleBasedEncoder(Encoder):
         size/iteration cap and keeps the interpreter itself untouched."""
         initial_grid = self._initial_condition.as_discrete_grid(self.grid_shape)
         if self.extended_horizon:
+            single_step = 1
             trajectory = [initial_grid]
             seen = {initial_grid.tobytes(): 0}
             for t in range(1, self.developmental_iterations + 1):
                 body = develop_rules(
-                    genome, shape=self.grid_shape, iterations=1, initial_grid=trajectory[-1],
+                    genome, shape=self.grid_shape, iterations=single_step, initial_grid=trajectory[-1],
                     conflict_resolution=self.conflict_resolution, copy_neighbor_reads=self.copy_neighbor_reads,
                     boundary=self.boundary, neighbourhood=self.neighbourhood,
                     action_monotonicity=self.action_monotonicity,
@@ -364,4 +365,5 @@ class RuleBasedEncoder(Encoder):
             "boundary": self.boundary,
             "neighbourhood": self.neighbourhood,
             "action_monotonicity": self.action_monotonicity,
+            **({"extended_horizon": True} if self.extended_horizon else {}),
         }

@@ -27,13 +27,23 @@ def _is_live(path, directory) -> bool:
                                             for name in LIVE_FILES)
 
 
-def checksum_manifest(directory):
+def _a3_campaign(directory):
+    try:
+        manifest = json.loads((Path(directory) / "manifest.json").read_text())
+        return manifest.get("plan", {}).get("amendment3") is not None
+    except (OSError, ValueError):
+        return False
+
+
+def checksum_manifest(directory, *, exclude_live=None):
     directory = Path(directory)
+    if exclude_live is None:
+        exclude_live = _a3_campaign(directory)
     result = {}
     for path in sorted(directory.rglob("*")):
         if not path.is_file() or path.name == MANIFEST_NAME or path.name.endswith(".tmp"):
             continue
-        if _is_live(path, directory):
+        if exclude_live and _is_live(path, directory):
             continue
         digest = hashlib.sha256()
         with path.open("rb") as handle:
@@ -44,8 +54,9 @@ def checksum_manifest(directory):
 
 
 def verify_mirror(source, destination):
-    expected = checksum_manifest(source)
-    actual = checksum_manifest(destination)
+    exclude_live = _a3_campaign(source)
+    expected = checksum_manifest(source, exclude_live=exclude_live)
+    actual = checksum_manifest(destination, exclude_live=exclude_live)
     missing = sorted(set(expected) - set(actual))
     altered = sorted(key for key in expected.keys() & actual.keys() if expected[key] != actual[key])
     extra = sorted(set(actual) - set(expected))
@@ -192,7 +203,8 @@ def sync(source, mirror_dir, *, alert_manager=None, location_policy=None):
         for attempt in range(3):
             # --checksum is essential for same-size rewrites within rsync's
             # timestamp resolution (notably manifest.json/checkpoint files).
-            excludes = [f"--exclude=/{name}{suffix}" for name in LIVE_FILES for suffix in ("", ".*")]
+            live_files = LIVE_FILES if _a3_campaign(source) else ()
+            excludes = [f"--exclude=/{name}{suffix}" for name in live_files for suffix in ("", ".*")]
             subprocess.run(["rsync", "-a", "--checksum", "--delete", *excludes, str(source) + "/", str(target) + "/"],
                            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             result = verify_mirror(source, target)

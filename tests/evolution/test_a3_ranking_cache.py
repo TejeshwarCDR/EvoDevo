@@ -73,7 +73,7 @@ class _ScriptedEncoder(DirectEncoder):
 
 def test_selection_inside_the_run_keeps_a_valid_body_scored_below_the_sentinel():
     run = EvolutionRun(_ScriptedEncoder(factors=_factors()), _config(population_size=2, offspring_size=2,
-                                                                      eval_budget=4))
+                                                                      eval_budget=4), valid_first=True)
     batch = run.propose()
     run.tell(list(zip([c.eval_index for c in batch], [
         EvalResult(-10.0, False, "disconnected", 0.0, "h0"), EvalResult(-40.0, True, None, 0.0, "h1")])))
@@ -82,6 +82,7 @@ def test_selection_inside_the_run_keeps_a_valid_body_scored_below_the_sentinel()
         EvalResult(-10.0, False, "disconnected", 0.0, "h2"), EvalResult(-10.0, False, "x", 0.0, "h3")])))
     survivors = sorted(run.population, key=selection_key, reverse=True)[:2]
     assert survivors[0].valid and survivors[0].fitness == -40.0
+    assert [r["best_fitness_so_far"] for r in run.tracker.records] == [None, -40.0, -40.0, -40.0]
     # the stored fitness of an invalid genome is still the sentinel
     assert all(r["fitness"] == -10.0 for r in run.tracker.records if not r["valid"])
     assert batch[0].generation == 1
@@ -121,3 +122,15 @@ def test_cache_off_keeps_the_evaluator_wall_time_on_every_record():
     encoder = _AlwaysSameGenomeDirectEncoder(factors=_factors())
     result = run_ea(encoder, _walker_body_evaluator, _config(cache_enabled=False, eval_budget=6))
     assert all(not r["cache_hit"] and r["wall_clock_s"] == 7.5 for r in result.records)
+
+
+@pytest.mark.parametrize("valid_first, expected", [(False, 0), (True, 1)])
+def test_sentinel_tie_keeps_legacy_order_and_uses_valid_first_in_a3(valid_first, expected):
+    config = _config(population_size=2, offspring_size=1, eval_budget=4)
+    run = EvolutionRun(_ScriptedEncoder(factors=_factors()), config, valid_first=valid_first)
+    batch = run.propose()
+    run.tell(list(zip([c.eval_index for c in batch], [
+        EvalResult(-10.0, False, "disconnected", 0.0, "h0"),
+        EvalResult(-10.0, True, None, 0.0, "h1")])))
+    restored = EvolutionRun.from_state(run.encoder, config, run.get_state(), valid_first=valid_first)
+    assert sorted(restored.population, key=restored.selection_key, reverse=True)[0].genome_id == expected

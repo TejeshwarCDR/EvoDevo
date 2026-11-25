@@ -29,9 +29,8 @@ def selection_key(ind) -> tuple:
     (also with reverse=True), so equal keys keep list order exactly as the
     old ``ind.fitness`` key did: incumbents before offspring, offspring in
     eval_index order. An invalid genome's stored fitness stays the sentinel.
-    On every per-evaluation log of the original campaign and a2-production
-    no valid fitness is <= the -10 sentinel, so survivors are identical to
-    the old key's (docs/campaign_prep/a3/reports/I2.md)."""
+    Ordering agrees with the historical key when all valid returns are strictly
+    above the invalid sentinel. Legacy campaigns retain the historical key."""
     return (bool(ind.valid), ind.fitness)
 
 
@@ -55,7 +54,7 @@ class Candidate:
 class EvolutionRun:
     """Resumable proposal/tell state machine with no evaluator dependency."""
     def __init__(self, encoder: Encoder, config, logger: Optional[RunLogger] = None,
-                 cache: Optional[FitnessCache] = None, arm: Optional[str] = None):
+                 cache: Optional[FitnessCache] = None, arm: Optional[str] = None, *, valid_first=False):
         self.encoder, self.config = encoder, config
         # A config with a sampler block (Amendment 3, direct_v) proposes through
         # that sampler and draws from the arm's own stream (seed, arm name);
@@ -63,6 +62,7 @@ class EvolutionRun:
         # only when a sampler block is present.
         self.sampler = make_sampler(encoder, config, arm)
         self.arm = arm
+        self.selection_key = selection_key if valid_first else lambda ind: ind.fitness
         self.rng = np.random.default_rng(config.seed) if self.sampler is None else arm_rng(config.seed, arm)
         self.mu, self.lam, self.budget = config.population_size, config.offspring_size, config.eval_budget
         self.resolved_policy = resolved_policy_for(config)
@@ -72,7 +72,7 @@ class EvolutionRun:
         if self.use_crossover and not encoder.supports_crossover():
             raise ValueError(f"config.use_crossover=True but encoder '{encoder.name}' does not support crossover (supports_crossover() returned False)")
         # record_result() is EvaluationTracker's non-evaluating half.
-        self.tracker = EvaluationTracker(encoder, None, config, self.cache, logger)
+        self.tracker = EvaluationTracker(encoder, None, config, self.cache, logger, valid_first=valid_first)
         self.population: List[Individual] = []
         self.generation = 0
         self._initial_population, self._pending = True, []
@@ -93,7 +93,7 @@ class EvolutionRun:
             survivors = []
         else:
             self.generation += 1
-            survivors = sorted(self.population, key=selection_key, reverse=True)[:self.mu]
+            survivors = sorted(self.population, key=self.selection_key, reverse=True)[:self.mu]
         proposed = []
         # This mirrors an interleaved cache exactly without evaluating yet:
         # a repeated body later in this batch is the hit that it would have
@@ -176,7 +176,7 @@ class EvolutionRun:
         if self._initial_population:
             self.population, self._initial_population = evaluated, False
         else:
-            survivors = sorted(self.population, key=selection_key, reverse=True)[:self.mu]
+            survivors = sorted(self.population, key=self.selection_key, reverse=True)[:self.mu]
             self.population = survivors + evaluated
         self.tracker.record_generation_summary(self.generation)
         self._pending = []
@@ -216,8 +216,9 @@ class EvolutionRun:
         }
 
     @classmethod
-    def from_state(cls, encoder: Encoder, config, state: dict, arm: Optional[str] = None) -> "EvolutionRun":
-        run = cls(encoder, config, arm=arm)
+    def from_state(cls, encoder: Encoder, config, state: dict, arm: Optional[str] = None, *,
+                   valid_first=False) -> "EvolutionRun":
+        run = cls(encoder, config, arm=arm, valid_first=valid_first)
         run.population = [Individual(i["genome_id"], i["parent_id"],
             encoder.deserialize_genome(i["genome"]), i["fitness"], i["valid"])
             for i in state["population"]]
@@ -227,6 +228,9 @@ class EvolutionRun:
         run.generation, run._initial_population, run._done = state["generation"], state["initial_population"], state["done"]
         run.rng.bit_generator.state = state["rng_state"]
         run.tracker.records = state.get("records", [])
+        if valid_first:
+            # Older A3 checkpoints may have included the invalid sentinel in this counter.
+            run.tracker.best_fitness = max((r["fitness"] for r in run.tracker.records if r["valid"]), default=None)
         run.tracker.generation_records = state.get("generation_records", [])
         cache_state = state.get("cache")
         if cache_state is not None:

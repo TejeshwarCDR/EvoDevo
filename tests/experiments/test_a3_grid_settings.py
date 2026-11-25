@@ -29,6 +29,7 @@ RECORD = {
     "grids": {
         str(n): {
             "dev_steps": 60 + n,
+            "provenance": {"gen0_sampler": "rejection"},
             "readout_window": {"nca": 30 + n, "rule_based": n, "rule_based_monotone": n},
             "mutation": {"direct": {"mutation_rate": 0.01 * n},
                          "nca": {"mutation_sigma": 0.001 * n},

@@ -157,35 +157,25 @@ class _AlwaysEmptyDirect(DirectEncoder):
         return np.zeros(self.genome_length(), dtype=int)
 
 
-def test_gen0_cap_switches_to_the_evogym_sampler_and_logs_the_fallback():
-    block = {**DIRECT_V_SAMPLER, "gen0_max_draws_per_valid": 200}
-    sampler = ValidityFilterSampler(_AlwaysEmptyDirect(factors=_factors()), _config(sampler=block), DIRECT_V)
-    out = sampler.initial(np.random.default_rng(1), 15)
-    assert len(out) == 15 and all(_valid(g.reshape(5, 5)) for g, _info in out)
-    first = out[0][1]
-    assert first["gen0_fallback"] and first["gen0_sampler_used"] == "evogym"
-    assert first["rejected_draws"] >= 200  # the 200 rejection draws are counted, then the EvoGym ones
-    assert all(info["gen0_sampler_used"] == "evogym" and info["gen0_fallback"] for _g, info in out)
-
-
-def test_a_cap_reached_under_the_evogym_sampler_raises_instead_of_looping(monkeypatch):
-    monkeypatch.setattr(samplers, "evogym_draw_body", lambda rng, shape, pd=None: np.zeros(shape, dtype=int))
+def test_gen0_exhaustion_never_switches_the_prior(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("rejection must not switch to the EvoGym prior")
+    monkeypatch.setattr(samplers, "evogym_draw_body", unexpected)
     block = {**DIRECT_V_SAMPLER, "gen0_max_draws_per_valid": 5}
     sampler = ValidityFilterSampler(_AlwaysEmptyDirect(factors=_factors()), _config(sampler=block), DIRECT_V)
-    with pytest.raises(SamplerExhausted):
-        sampler.initial(np.random.default_rng(0), 1)
-    sampler = ValidityFilterSampler(_encoder(), _config(sampler={**block, "gen0_sampler": "evogym"}), DIRECT_V)
-    with pytest.raises(SamplerExhausted):
+    with pytest.raises(SamplerExhausted, match="rejection"):
         sampler.initial(np.random.default_rng(0), 1)
 
 
-def test_configured_evogym_gen0_sampler_gives_valid_bodies_from_its_own_prior():
+def test_declared_evogym_gen0_sampler_requires_grid_seven_and_passes_validity():
     block = {**DIRECT_V_SAMPLER, "gen0_sampler": "evogym"}
-    sampler = ValidityFilterSampler(_encoder(), _config(sampler=block), DIRECT_V)
-    out = sampler.initial(np.random.default_rng(3), 300)
-    bodies = np.stack([g.reshape(5, 5) for g, _ in out])
-    assert all(_valid(b) for b in bodies)
-    assert all(info["gen0_sampler_used"] == "evogym" and not info["gen0_fallback"] for _g, info in out)
+    with pytest.raises(SamplerConfigError, match="7x7"):
+        ValidityFilterSampler(_encoder(), _config(sampler=block), DIRECT_V)
+    sampler = ValidityFilterSampler(DirectEncoder(factors=_factors(), grid_shape=(7, 7)),
+                                    _config(sampler=block, grid_size=7, grid_shape=(7, 7)), DIRECT_V)
+    out = sampler.initial(np.random.default_rng(3), 5)
+    assert all(validate_body(g.reshape(7, 7), grid_shape=(7, 7)).valid for g, _ in out)
+    assert all(info["gen0_sampler_used"] == "evogym" and info["gen0_fallback"] for _g, info in out)
     # EvoGym's default relative weights (0.6, 0.2, 0.2, 0.2, 0.2): P(EMPTY) = 3/7 per drawn cell
     rng = np.random.default_rng(5)
     raw = np.concatenate([evogym_draw_body(rng, (5, 5)).ravel() for _ in range(4000)])

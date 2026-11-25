@@ -30,7 +30,7 @@ from evodevo.evaluation.ppo_runner import (EvalResult, PPOTask, PPOTaskResult,
                                             evaluate_ppo_task, ppo_seed,
                                             validation_task_metadata)
 from evodevo.evolution.ea import EvolutionRun
-from evodevo.evolution.samplers import base_encoder as sampler_base_encoder
+from evodevo.evolution.samplers import SamplerExhausted, base_encoder as sampler_base_encoder
 from evodevo.evolution.logging import RunLogger
 from evodevo.parallel.affinity import current_affinity, pin_current_process
 from evodevo.parallel.topology import AffinityPlan, allocation_order, cpu_slots, detect_topology
@@ -144,15 +144,17 @@ class CampaignScheduler:
         self.journal = ResultJournal(os.path.join(self.root, "journal.jsonl"))
         from .alerts import Notifier, load_local_config
         local = load_local_config(local_config)
-        # Amendment 3 (I5) event stream: per-machine ntfy titles, async delivery.
-        self.events = campaign_events.CampaignEvents(
-            self.root, campaign_id, localcfg.normalize(local), plan={"amendment3": plan.amendment3},
-            eta_provider=self._eta_epochs, expected_training_s=self._expected_training_s)
-        if self.events.notifying:
-            # ntfy now goes through the event stream; AlertManager keeps its
-            # durable alerts.jsonl journal (and a shell channel, if any), so
-            # nothing is notified twice.
+        self.events = None
+        if plan.amendment3 is not None:
+            try:
+                self.events = campaign_events.CampaignEvents(
+                    self.root, campaign_id, localcfg.normalize(local), plan={"amendment3": plan.amendment3},
+                    eta_provider=self._eta_epochs, expected_training_s=self._expected_training_s)
+            except Exception:
+                campaign_events.LOG.exception("Campaign event initialization failed")
             local = {"shell_command": local["shell_command"]} if local.get("shell_command") else {}
+        else:
+            local = {key: local[key] for key in ("ntfy_topic_url", "shell_command") if key in local}
         self.alerts = AlertManager(os.path.join(self.root, "alerts.jsonl"), notifier=Notifier(local))
         self.mirror_dir, self.no_mirror = mirror_dir, no_mirror
         self.prefetch = prefetch
@@ -220,7 +222,7 @@ class CampaignScheduler:
         return total
 
     def _dispatch_status(self, running: int, queued: int, task=None, generations=None, worker_pids=()):
-        self.events.set_inflight(running)
+        self._event("set_inflight", running)
         path = os.path.join(self.root, "dispatch_status.json")
         temporary = path + ".tmp"
         with open(temporary, "w", encoding="utf-8") as handle:
@@ -254,8 +256,9 @@ class CampaignScheduler:
                             os.fsync(handle.fileno())
                         os.replace(temporary, path)
         logger = RunLogger(directory, encoder=run_plan.arm, seed=run_plan.seed, append=state is not None)
-        run = (EvolutionRun.from_state(encoder, config, state, arm=run_plan.arm) if state is not None
-               else EvolutionRun(encoder, config, arm=run_plan.arm))
+        options = {"arm": run_plan.arm, "valid_first": self.plan.amendment3 is not None}
+        run = (EvolutionRun.from_state(encoder, config, state, **options) if state is not None
+               else EvolutionRun(encoder, config, **options))
         run.tracker.logger = logger
         return encoder, config, run, logger, directory
 
@@ -280,7 +283,11 @@ class CampaignScheduler:
         def prepare(ctx):
             wall_started, measured_started = time.time(), time.perf_counter()
             rp, encoder, config, run, _logger, directory = ctx
-            candidates = run.propose()
+            try:
+                candidates = run.propose()
+            except SamplerExhausted:
+                amend3.write_run_final(directory, rp, run, "sampler_exhausted")
+                raise
             generations[rp.run_key] = {
                 "generation": candidates[0].generation if candidates else run.generation,
                 "candidates": candidates,
@@ -387,10 +394,9 @@ class CampaignScheduler:
                 outputs[rp.run_key] = run.result()
                 _logger.close()
                 core.mark_run_complete(rp.run_key)
-                self.events.run_complete(
-                    rp.run_key, evaluations=int(run.tracker.evaluations_used), budget=int(run.budget),
-                    valid=getattr(run.tracker, "evals_valid_cumulative", None),
-                    duration_s=time.time() - phase_started_at, best_fitness=run.tracker.best_fitness)
+                self._event("run_complete", rp.run_key, evaluations=int(run.tracker.evaluations_used),
+                            budget=int(run.budget), valid=run.tracker.evals_valid_cumulative,
+                            duration_s=time.time() - phase_started_at, best_fitness=run.tracker.best_fitness)
                 if self.plan.amendment3 is not None or run.sampler is not None:
                     amend3.write_run_final(directory, rp, run, "complete")
             elif not self._cutoff_reached():
@@ -400,7 +406,8 @@ class CampaignScheduler:
             nonlocal prefetched_submissions, max_inflight
             wall_started, measured_started = time.time(), time.perf_counter()
             if pool is not None and not self.stop_requested and not self._cutoff_reached():
-                while (dispatch_item := core.next_task()) is not None:
+                allowed = (lambda: not self._cutoff_reached() and not self.stop_requested) if self.plan.amendment3 else None
+                while (dispatch_item := core.next_task(allowed)) is not None:
                     task, _hash = dispatch_item.payload
                     pool.submit_ppo_task(task, timeout_s=phase.timeout_s)
                     if core.inflight_count > self.affinity_plan.n_workers:
@@ -463,9 +470,9 @@ class CampaignScheduler:
             h = genome_hash(by_run[task.run_key][1], candidate.genome)
             self.journal.append_task(task, result, h)
             journaled[identity] = {"genome_hash": h, "result": dataclasses.asdict(result)}
-            self.events.training_finished(result.wall_clock_s)
+            self._event("training_finished", result.wall_clock_s)
             if str(result.reason or "").startswith("infra_failure:"):
-                self.events.infra_failure(task.run_key, task.eval_index, task.ppo_k, result.error or result.reason)
+                self._event("infra_failure", task.run_key, task.eval_index, task.ppo_k, result.error or result.reason)
             wall_finished = time.time()
             component_busy["journal"] += time.perf_counter() - measured_started
             scheduler_intervals.append((wall_started, wall_finished, "journal"))
@@ -547,7 +554,7 @@ class CampaignScheduler:
         stage_dict = dataclasses.asdict(stage)
 
         def progress(running, queued):
-            self.events.training_finished()  # amend2.run_stage reports after each settled re-training
+            self._event("training_finished")  # amend2.run_stage reports after each settled re-training
             self._dispatch_status(running, queued, stage.stage_id)
 
         metrics = amend2.run_stage(
@@ -565,18 +572,32 @@ class CampaignScheduler:
             return int(phase.runs[0].config.get("ppo_eval_episodes", 1))
         return 1
 
+    def _event(self, method, *args, **kwargs):
+        if self.events is not None:
+            self.events.enqueue(getattr(self.events, method), *args, **kwargs)
+
+    def _alert(self, method, *args):
+        callback = getattr(self.alerts, method)
+        if self.plan.amendment3 is None:
+            callback(*args)
+        elif self.events is not None:
+            self.events.enqueue(callback, *args)
+
+    def _emit_exit(self, clean, reason):
+        self.events.scheduler_exit(clean=clean, status=self._manifest_status(), reason=reason)
+
     def run(self):
         """Run the campaign; the event stream reports how the scheduler exits."""
+        if self.events is None:
+            return self._run()
         self.events.start()
         try:
             outputs = self._run()
         except BaseException as exc:
-            self.events.scheduler_exit(clean=False, status=self._manifest_status(),
-                                       reason=f"{type(exc).__name__}: {exc}")
+            self.events.enqueue(self._emit_exit, False, f"{type(exc).__name__}: {exc}")
             self.events.close()
             raise
-        self.events.scheduler_exit(clean=True, status=self._manifest_status(),
-                                   reason="stop requested" if self.stop_requested else None)
+        self.events.enqueue(self._emit_exit, True, "stop requested" if self.stop_requested else None)
         self.events.close()
         return outputs
 
@@ -624,54 +645,66 @@ class CampaignScheduler:
         self._manifest(status="running", started_at=prior.get("started_at", time.time()),
                        phase_status=prior.get("phase_status", {}))
         if not prior:
-            self.alerts.campaign_started(self._started_details())
+            if self.plan.amendment3 is None:
+                self._alert("campaign_started", self._started_details())
+            elif self.events is not None:
+                self.events.enqueue(lambda: self.alerts.campaign_started(self._started_details()))
         # cli_main writes the manifest (commit, launch checks) before run(), so
         # a fresh launch already has one; only started_at marks an earlier run.
-        self._emit_campaign_start(resumed="started_at" in prior)
+        if self.events is not None:
+            self.events.enqueue(self._emit_campaign_start, resumed="started_at" in prior)
         outputs = {}
         phase_status = dict(prior.get("phase_status", {}))
         old_int, old_term = signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)
         signal.signal(signal.SIGINT, self._request_stop)
         signal.signal(signal.SIGTERM, self._request_stop)
         pool = (EvaluationPool(self.affinity_plan.n_workers, self.affinity_plan, "real", max_retries=2,
-                               ignore_sigint=True) if self.mode in {"real", "validation"} else None)
+                               ignore_sigint=True, shutdown_empty_pool=self.plan.amendment3 is not None) if self.mode in {"real", "validation"} else None)
         try:
             for unit in self.plan.units():  # D7 barrier: no phase interleaving.
                 if not self._execute_unit(unit, pool, phase_status, outputs):
                     break
             if not self.stop_requested and not self.drained:
                 self._manifest(status="complete", ended_at=time.time())
-                snapshot, status = self._notification_status()
-                manifest = self._read_manifest()
-                phase_status_final = manifest.get("phase_status", {})
-                phase_durations = {task: (state.get("ended_at", time.time()) - state.get("started_at", time.time()))
-                                   for task, state in phase_status_final.items()}
-                packages = [state.get("output") for state in manifest.get("milestone_status", {}).values()
-                            if state.get("output")]
-                failures = snapshot.get("infra_failure_count", 0)
-                total = snapshot.get("completed_ppo", 0)
-                marker = (f"Campaign {self.campaign_id} complete\n"
-                          f"Total wall-clock: {status.elapsed}\n"
-                          f"Per-phase actual duration seconds: {phase_durations}\n"
-                          f"Total evaluations: {snapshot.get('completed_evaluations', 0)}\n"
-                          f"Infrastructure failures: {failures} ({(failures / total if total else 0):.2%})\n"
-                          f"Guard outcome: {self.plan.guard_outcome or 'none'}\n"
-                          f"Milestone packages: {packages}\n")
-                details = {"total_wall_clock": str(status.elapsed), "phase_durations_s": phase_durations,
-                           "total_evaluations": snapshot.get("completed_evaluations", 0),
-                           "infra_failures": failures, "infra_failure_rate": failures / total if total else 0,
-                           "guard_outcome": self.plan.guard_outcome or "none", "milestone_packages": packages,
-                           "marker_text": marker + status_footer(status)}
-                self.alerts.campaign_complete(details, Path.cwd() / "CAMPAIGN_COMPLETE.txt")
-                self.events.complete(wall_clock=str(status.elapsed),
-                                     evaluations=snapshot.get("completed_evaluations", 0),
-                                     infra_failures=failures, infra_failure_rate=failures / total if total else 0.0)
+                if self.plan.amendment3 is None:
+                    self._report_completion()
+                elif self.events is not None:
+                    self.events.enqueue(self._report_completion)
         finally:
             if pool is not None:
                 pool.shutdown(wait=not self.stop_requested)
             signal.signal(signal.SIGINT, old_int)
             signal.signal(signal.SIGTERM, old_term)
         return outputs
+
+    def _report_completion(self):
+        snapshot, status = self._notification_status()
+        manifest = self._read_manifest()
+        phase_status_final = manifest.get("phase_status", {})
+        phase_durations = {task: (state.get("ended_at", time.time()) - state.get("started_at", time.time()))
+                           for task, state in phase_status_final.items()}
+        packages = [state.get("output") for state in manifest.get("milestone_status", {}).values()
+                    if state.get("output")]
+        failures = snapshot.get("infra_failure_count", 0)
+        total = snapshot.get("completed_ppo", 0)
+        marker = (f"Campaign {self.campaign_id} complete\n"
+                  f"Total wall-clock: {status.elapsed}\n"
+                  f"Per-phase actual duration seconds: {phase_durations}\n"
+                  f"Total evaluations: {snapshot.get('completed_evaluations', 0)}\n"
+                  f"Infrastructure failures: {failures} ({(failures / total if total else 0):.2%})\n"
+                  f"Guard outcome: {self.plan.guard_outcome or 'none'}\n"
+                  f"Milestone packages: {packages}\n")
+        details = {"total_wall_clock": str(status.elapsed), "phase_durations_s": phase_durations,
+                   "total_evaluations": snapshot.get("completed_evaluations", 0),
+                   "infra_failures": failures, "infra_failure_rate": failures / total if total else 0,
+                   "guard_outcome": self.plan.guard_outcome or "none", "milestone_packages": packages,
+                   "marker_text": marker + status_footer(status)}
+        self.alerts.campaign_complete(details, Path.cwd() / "CAMPAIGN_COMPLETE.txt")
+        if self.events is not None:
+            self.events.complete(wall_clock=str(status.elapsed),
+                                 evaluations=snapshot.get("completed_evaluations", 0),
+                                 infra_failures=failures,
+                                 infra_failure_rate=failures / total if total else 0.0)
 
     def _execute_unit(self, unit, pool, phase_status, outputs) -> bool:
         """Run one phase or stage to completion; False when it was stopped."""
@@ -681,22 +714,34 @@ class CampaignScheduler:
             return True
         if self.plan.amendment3 is not None:
             if self._cutoff_reached():
-                return self._drain(key, phase_status, started=key in phase_status)
+                started = phase_status.get(key, {}).get("status") in {"running", "drained"}
+                if started and is_phase:
+                    for rp in unit.runs:
+                        directory = os.path.join(self.root, "runs", rp.run_key)
+                        state = latest_checkpoint(os.path.join(directory, "checkpoint"))
+                        encoder, config = encoder_and_config_for(rp)
+                        options = {"arm": rp.arm, "valid_first": True}
+                        run = (EvolutionRun.from_state(encoder, config, state, **options)
+                               if state is not None else EvolutionRun(encoder, config, **options))
+                        amend3.write_run_final(directory, rp, run, "complete" if run.done else "drained")
+                return self._drain(key, phase_status, started=started)
             skip = self._block_skip(unit, key, is_phase, phase_status)
             if skip is not None:
                 phase_status[key] = {"status": "skipped", **skip}
                 self._manifest(phase_status=phase_status)
-                self.alerts.block_skipped(key, skip)
-                self.events.block_skipped(key, skip)
+                self._alert("block_skipped", key, skip)
+                self._event("block_skipped", key, skip)
                 return True
         phase_start = phase_status.get(key, {}).get("started_at", time.time())
         phase_status[key] = {"status": "running", "started_at": phase_start}
         self._manifest(phase=key, phase_status=phase_status)
-        self._notification_status()
-        self.alerts.phase_started(key)
-        unit_kind = "phase" if is_phase else unit.kind
-        bounds = self._task_bounds().get(unit.task, (None, None))
-        self.events.unit_start(key, unit_kind, unit.task, phase_starts=is_phase and bounds[0] == key)
+        if self.plan.amendment3 is None:
+            self._notification_status()
+        self._alert("phase_started", key)
+        if self.events is not None:
+            unit_kind = "phase" if is_phase else unit.kind
+            bounds = self._task_bounds().get(unit.task, (None, None))
+            self._event("unit_start", key, unit_kind, unit.task, phase_starts=is_phase and bounds[0] == key)
         if is_phase:
             active = [(rp, *self._make_run(rp)) for rp in unit.runs]
             complete = self._run_phase(active, pool, unit, outputs, phase_started_at=phase_start)
@@ -716,26 +761,29 @@ class CampaignScheduler:
         self._manifest(status="running", phase=key, phase_status=phase_status)
         # Package generation is isolated in a subprocess.  A report bug
         # cannot roll back completed EvolutionRun checkpoints or logs.
-        self._notification_status()
-        self.alerts.phase_complete(key)
-        self.events.unit_end(key, unit_kind, unit.task, phase_ends=is_phase and bounds[1] == key,
-                             duration_s=time.time() - phase_start)
+        if self.plan.amendment3 is None:
+            self._notification_status()
+        self._alert("phase_complete", key)
+        if self.events is not None:
+            self._event("unit_end", key, unit_kind, unit.task, phase_ends=is_phase and bounds[1] == key,
+                        duration_s=time.time() - phase_start)
         packages = [key]
         if not is_phase and unit.kind == "robustness" and unit.stage_id == self.plan.units()[-1].stage_id:
             packages.append("robustness:all")  # the final task-budget-versus-2x package
+        downstream_alerts = self.alerts if self.plan.amendment3 is None else None
         for package in packages:
-            milestone = run_subprocess(self.root, package, self.alerts)
+            milestone = run_subprocess(self.root, package, downstream_alerts)
             if not (milestone or {}).get("ok", True):
-                self.events.milestone_failure(package, milestone.get("missing"), milestone.get("error"))
+                self._event("milestone_failure", package, milestone.get("missing"), milestone.get("error"))
             self._manifest(milestone_status={**self._read_manifest().get("milestone_status", {}),
                                              package: milestone})
         if self.mirror_dir:
-            result = sync(self.root, self.mirror_dir, alert_manager=self.alerts,
+            result = sync(self.root, self.mirror_dir, alert_manager=downstream_alerts,
                           location_policy={"allow_same_disk": self.allow_same_disk_mirror})
             if result["ok"]:
                 self._manifest(last_mirror_success=result["timestamp"])
             else:
-                self.events.mirror_failure(result.get("error") or result.get("warning"))
+                self._event("mirror_failure", result.get("error") or result.get("warning"))
         return True
 
     def _block_skip(self, unit, key, is_phase, phase_status):
@@ -775,8 +823,8 @@ class CampaignScheduler:
         details = {"unit": key, "stop_dispatch_at": self.plan.amendment3.get("stop_dispatch_at"),
                    "drained_at": now}
         self._manifest(status=amend3.DRAINED, drained_at=now, phase=key, phase_status=phase_status)
-        self.alerts.drained(details)
-        self.events.drained(key, details["stop_dispatch_at"])
+        self._alert("drained", details)
+        self._event("drained", key, details["stop_dispatch_at"])
         return False
 
     def _read_manifest(self):
@@ -1006,13 +1054,23 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
     if validation_plan and effective_stamp != VALIDATION_STAMP:
         parser.error(f"validation runs require --stamp {VALIDATION_STAMP!r}")
     from .launch_checks import launch_refusals
-    more, launch_record = launch_refusals(args)
+    more, launch_record = launch_refusals(args, a3=True) if plan.amendment3 is not None else launch_refusals(args)
     refusals += more
     from evodevo.experiments.benchmark import BenchmarkConfig as _Benchmark
     more, a2_record = amend2.launch_problems(args, _Benchmark.from_yaml(args.config), plan)
     refusals += more
     if a2_record:
         launch_record["amendment2"] = a2_record
+    a3_design = (plan.amendment3 or {}).get("design")
+    if plan.amendment3 is not None and args.mode == "real" and not a3_design:
+        refusals.append("real A3 launches require a derived machine plan")
+    if a3_design and args.mode == "real" and not args.rehearsal:
+        from .a3_launch import production_environment
+        more, environment = production_environment(a3_design, launch_record["notifier"])
+        refusals += more
+        launch_record["amendment3"] = {"environment": environment}
+        if args.workers != a3_design["workers"]:
+            refusals.append(f"A3 plan requires {a3_design['workers']} workers, got {args.workers}")
     if refusals:
         parser.error("refusing to start:\n  - " + "\n  - ".join(refusals))
     if args.check_only:
@@ -1038,7 +1096,10 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
     # Resume used to overwrite git_commit, losing which commit ran earlier
     # segments. Keep an append-only history alongside the latest value.
     commit_history = list(scheduler._read_manifest().get("git_commit_history", [])) if args.resume else []
-    commit_history.append({"git_commit": head, "at": time.time(), "resume": bool(args.resume)})
+    segment = {"git_commit": head, "at": time.time(), "resume": bool(args.resume)}
+    if "amendment3" in launch_record:
+        segment["amendment3"] = launch_record["amendment3"]
+    commit_history.append(segment)
     scheduler._manifest(git_commit=head, git_commit_history=commit_history, launch_checks=launch_record,
         no_notify=bool(args.no_notify), estimate_path=estimate_path,
         config_path=args.config)

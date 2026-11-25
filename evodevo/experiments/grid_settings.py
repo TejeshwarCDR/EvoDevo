@@ -157,6 +157,8 @@ def grid_arm_kwargs(grid_size: int, arm_id: str, base_encoder: str, path=None) -
     # New records explicitly name direct_v as well. Its one-draw encoder
     # parameter remains equal to direct's (section 2 / fairness gate).
     params = mutation.get(arm_id, mutation[base_encoder])
+    if not isinstance(params, dict) or not params:
+        raise GridDecisionsError(f"{where}: no mutation parameters for {arm_id!r}")
     bad = sorted(set(params) - MUTATION_PARAMS[base_encoder])
     if bad:
         raise GridDecisionsError(f"{where}: mutation[{base_encoder!r}] has unknown parameter(s) {bad}; "
@@ -170,9 +172,9 @@ def grid_arm_kwargs(grid_size: int, arm_id: str, base_encoder: str, path=None) -
 
 
 def grid_gen0_sampler(grid_size, path=None):
-    """The grid study's direct_v gen0 decision; old records may omit it."""
+    """The explicit grid-study decision for the direct_v generation-0 prior."""
     entry = load_grid_decisions(path)["grids"].get(str(grid_size), {})
     mode = entry.get("provenance", {}).get("gen0_sampler")
-    if mode not in (None, "rejection", "evogym"):
+    if mode not in ("rejection", "evogym") or (mode == "evogym" and grid_size != 7):
         raise GridDecisionsError(f"grid {grid_size}: unknown direct_v gen0_sampler {mode!r}")
     return mode

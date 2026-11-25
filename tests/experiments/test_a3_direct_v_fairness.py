@@ -63,15 +63,19 @@ def test_direct_v_alone_passes_and_every_legacy_benchmark_still_passes():
         assert all(config.sampler is None for config in resolve_configs(bench).values())
 
 
-def test_the_evogym_gen0_fallback_is_the_one_allowed_variation_of_the_block():
+def test_the_evogym_gen0_fallback_cannot_be_selected_for_grid_five():
     fallback = {**DIRECT_V_SAMPLER, "gen0_sampler": "evogym"}
-    check_fairness(_bench(extra=({"encoder": "direct", "variant": "v", "sampler": fallback},)))
+    with pytest.raises(FairnessViolation, match="E4"):
+        check_fairness(_bench(extra=({"encoder": "direct", "variant": "v", "sampler": fallback},)))
 
 
 @pytest.mark.parametrize("field", _REQUIRED_EQUAL_FIELDS)
 def test_a_direct_v_config_that_changes_any_shared_field_is_rejected(field):
     direct_v, direct = _pair()
-    changed = dataclasses.replace(direct_v, **{field: _changed(field, getattr(direct_v, field))})
+    override = {field: _changed(field, getattr(direct_v, field))}
+    if field == "grid_shape":
+        override["grid_size"] = 7
+    changed = dataclasses.replace(direct_v, **override)
     with pytest.raises(FairnessViolation, match=field):
         assert_comparable(changed, direct, arm_a=DIRECT_V, arm_b="direct")
     with pytest.raises(FairnessViolation):

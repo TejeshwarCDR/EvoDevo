@@ -208,6 +208,8 @@ class ValidityFilterSampler:
         self.gen0_max_draws = block["gen0_max_draws_per_valid"]
         self.gen0_sampler = block["gen0_sampler"]
         self.grid_shape = tuple(config.grid_shape)
+        if self.gen0_sampler == GEN0_EVOGYM and getattr(config, "grid_size", None) != 7:
+            raise SamplerConfigError("the EvoGym generation-0 prior is reserved for the E4 7x7 grid")
         self.min_voxels = int(getattr(config, "min_voxels", 3))
         self.min_actuators = int(getattr(config, "min_actuators", 1))
 
@@ -231,34 +233,24 @@ class ValidityFilterSampler:
         return body.reshape(-1).astype(int)
 
     def initial(self, rng: np.random.Generator, n: int) -> List[tuple]:
-        """The first ``n`` valid random genomes: [(genome, info)].
-
-        Each slot is capped at ``gen0_max_draws_per_valid`` draws. Under
-        rejection, reaching the cap switches the rest of generation 0 to the
-        EvoGym sampler (``gen0_fallback``); under the EvoGym sampler, reaching
-        the cap raises SamplerExhausted."""
-        out, mode, fallback = [], self.gen0_sampler, False
+        """Return the first n valid genomes from the declared prior."""
+        out = []
+        mode = self.gen0_sampler
         for _slot in range(n):
-            rejected = 0     # every discarded draw of this slot
-            mode_draws = 0   # discarded draws of this slot under the current mode
-            while True:
-                if mode_draws >= self.gen0_max_draws:
-                    if mode == GEN0_EVOGYM:
-                        raise SamplerExhausted(
-                            f"{self.arm}: the EvoGym sampler found no valid {self.grid_shape} body in "
-                            f"{self.gen0_max_draws} draws")
-                    mode, fallback, mode_draws = GEN0_EVOGYM, True, 0
+            for rejected in range(self.gen0_max_draws):
                 if mode == GEN0_REJECTION:
                     genome = self.encoder.random_genome(rng)
-                    if self.is_valid(genome):
-                        break
+                    if not self.is_valid(genome):
+                        continue
                 else:
                     genome = self._evogym_genome(rng)
-                    if genome is not None:
-                        break
-                rejected += 1
-                mode_draws += 1
-            out.append((genome, self._info("gen0", rejected, 0, mode, fallback)))
+                    if genome is None:
+                        continue
+                out.append((genome, self._info("gen0", rejected, 0, mode, mode == GEN0_EVOGYM)))
+                break
+            else:
+                raise SamplerExhausted(f"{self.arm}: {mode} did not produce a valid {self.grid_shape} "
+                                       f"body in {self.gen0_max_draws} draws")
         return out
 
     def offspring(self, rng: np.random.Generator, survivors: list, n: int) -> List[tuple]:

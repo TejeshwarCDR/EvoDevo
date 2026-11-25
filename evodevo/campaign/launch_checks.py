@@ -16,11 +16,14 @@ from .idle_gate import check_machine_idle
 from .production import PROFILE as PRODUCTION_CPU_PROFILE, WORKER_CPUS, power_refusals
 
 
-def notifier_status(config_path=None) -> dict:
+def notifier_status(config_path=None, *, a3=False) -> dict:
     path = notify_config_path(config_path)
     config = load_local_config(path)
-    notifier = Notifier(config)
+    legacy = {key: config[key] for key in ("ntfy_topic_url", "shell_command") if key in config}
+    notifier = Notifier(config if a3 else legacy)
     status = {"config_path": path, "configured": notifier.configured, "channels": notifier.channels}
+    if not a3:
+        return status
     try:
         settings = localcfg.normalize(config)
         localcfg.zone(settings)
@@ -35,8 +38,10 @@ def notifier_refusals(args, status: dict) -> list:
         return [f"{status['config_path']}: {status['invalid']}"]
     if args.mode != "real" or status["configured"] or args.no_notify:
         return []
-    return [f"{NO_NOTIFIER_MESSAGE}: {status['config_path']} configures none of ntfy (server/topic), "
-            "ntfy_topic_url or shell_command. Configure one (and prove delivery with `python -m evodevo.campaign.alerts "
+    channels = ("none of ntfy (server/topic), ntfy_topic_url or shell_command" if "machine_id" in status
+                else "neither ntfy_topic_url nor shell_command")
+    return [f"{NO_NOTIFIER_MESSAGE}: {status['config_path']} configures {channels}. "
+            "Configure one (and prove delivery with `python -m evodevo.campaign.alerts "
             "--test`), or pass --no-notify explicitly."]
 
 
@@ -48,12 +53,15 @@ def mirror_check(args) -> tuple:
                                  allow_same_disk=bool(getattr(args, "allow_same_disk_mirror", False)))
 
 
-def launch_refusals(args):
+def launch_refusals(args, *, a3=False):
     """-> (refusals, record). Empty refusals means the launch may proceed."""
     # Keep the no-argument call shape for existing integrations while an
     # explicit CLI selection routes to the requested local config.
     local_config = getattr(args, "local_config", None)
-    notifier = notifier_status(local_config) if local_config else notifier_status()
+    if a3:
+        notifier = notifier_status(local_config, a3=True)
+    else:
+        notifier = notifier_status(local_config) if local_config else notifier_status()
     refusals = notifier_refusals(args, notifier)
     mirror_refusals, mirror_record = mirror_check(args)
     refusals += mirror_refusals

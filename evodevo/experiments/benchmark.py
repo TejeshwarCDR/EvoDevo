@@ -39,7 +39,7 @@ from evodevo.evaluation.ppo_runner import make_evaluator
 from evodevo.evolution.progress import ProgressTracker
 from evodevo.evolution.ea import resolved_policy_for
 from evodevo.evolution.samplers import SAMPLER_ARMS, registered_sampler_problems
-from evodevo.experiments.grid_settings import grid_arm_kwargs, uses_grid_decisions
+from evodevo.experiments.grid_settings import GridDecisionsError, grid_arm_kwargs, uses_grid_decisions
 from evodevo.morphology.validate import validation_kwargs
 from evodevo.experiments.fairness import (FairnessViolation, assert_comparable, assert_identical_policy,
                                           assert_sampler_arm_kwargs)
@@ -529,8 +529,12 @@ def _resolved_arm_kwargs(bconfig: "BenchmarkConfig", arm: ArmSpec) -> dict:
         # 5x5 calibration is not read. Non-size settings (readout mode,
         # hidden_channels, action_monotonicity) keep their resolved defaults.
         merged.update(_BUILTIN_ARM_DEFAULT_KWARGS.get(arm.arm_id, {}))
-        merged.update(grid_arm_kwargs(grid_size, arm.arm_id, arm.encoder,
-                                      getattr(bconfig, "grid_decisions_path", None)))
+        size_kwargs = grid_arm_kwargs(grid_size, arm.arm_id, arm.encoder,
+                                      getattr(bconfig, "grid_decisions_path", None))
+        overrides = {**arm.encoder_kwargs, **bconfig.encoder_kwargs.get(arm.arm_id, {})}
+        if any(key in overrides and overrides[key] != value for key, value in size_kwargs.items()):
+            raise GridDecisionsError(f"{arm.arm_id}: overrides disagree with the grid decision")
+        merged.update(size_kwargs)
     merged.update(arm.encoder_kwargs)
     merged.update(bconfig.encoder_kwargs.get(arm.arm_id, {}))
     return merged
@@ -608,8 +612,9 @@ def resolve_configs(bconfig: BenchmarkConfig) -> dict:
                 if uses_grid_decisions(grid_size):
                     from evodevo.experiments.grid_settings import grid_gen0_sampler
                     mode = grid_gen0_sampler(grid_size, getattr(bconfig, "grid_decisions_path", None))
-                    if mode is not None:
-                        sampler = {**sampler, "gen0_sampler": mode}
+                    sampler = {**sampler, "gen0_sampler": mode}
+                elif sampler.get("gen0_sampler") == "evogym":
+                    raise FairnessViolation("the EvoGym generation-0 prior is reserved for the E4 grid decision")
                 # Amendment 3 sampler arm (direct_v); check_fairness validates it.
                 resolved[(arm.arm_id, task)] = dataclasses.replace(resolved[(arm.arm_id, task)], sampler=sampler)
     return resolved
@@ -929,7 +934,9 @@ def run_benchmark(bconfig: BenchmarkConfig, dry_run: bool = False, allow_dirty: 
                         strategy=strategy,
                         tag=arm.variant,
                         arm_id=arm.arm_id,
-                        precomputed_git_state=(commit_hash, dirty_files))
+                        precomputed_git_state=(commit_hash, dirty_files),
+                        **({"grid_decisions_path": bconfig.grid_decisions_path}
+                           if uses_grid_decisions(bconfig.grid_size) else {}))
         completed.append(entry)
 
     manifest["completed_this_invocation"] = completed

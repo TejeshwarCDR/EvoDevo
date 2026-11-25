@@ -205,7 +205,8 @@ def _screen_rows(finals=(10, 8, 6, 4, 2, 1), random_fitness=0.5):
     curves = [{"body": f"b{i}", "curve": [[t, final * min(t / 500_000, 1)] for t in range(100_000, 2_000_001, 100_000)],
                "completed": True, "fitness": final} for i, final in enumerate(finals)]
     noise = [{"body": f"b{i}", "fitness": final, "completed": True} for i, final in enumerate(finals) for _ in range(4)]
-    random = [{"fitness": random_fitness, "completed": True} for _ in range(12)]
+    chosen = measure.rules.decide_budget("Carrier-v0", {r["body"]: r["curve"] for r in curves}).ppo_timesteps
+    random = [{"fitness": random_fitness, "completed": True, "timesteps": chosen} for _ in range(12)]
     return curves, noise, random
 
 
@@ -275,6 +276,9 @@ def test_screen_fallback_and_resume(tmp_path, fake_measurements):
     assert result["selected"] == {"Carrier-v0": "Carrier-v0", "Pusher-v0": "Pusher-v1"}
     assert set(result["tasks"]) == {"Carrier-v0", "Pusher-v0", "Pusher-v1"}
     assert result["tasks"]["Pusher-v0"]["CEILING"]
+    random_tasks = [t for t in fake_measurements[0].submitted if t.run_key.startswith("random|")]
+    assert len(random_tasks) == 36
+    assert all(t.timesteps == result["tasks"][t.task]["ppo_timesteps"] for t in random_tasks)
     assert len(fake_measurements[0].submitted) == 126
     assert all(t.timesteps == 2_000_000 for t in fake_measurements[0].submitted if t.curve_eval_interval)
     measure.screen(*args)
@@ -335,3 +339,42 @@ def test_tiny_surrogate_execution_with_reevaluation(inputs, tmp_path, monkeypatc
             assert len((root / "runs" / run.run_key / "run_log.jsonl").read_text().splitlines()) == 2
     if rehearsal.stages:
         assert (root / "reeval.jsonl").is_file()
+
+
+@pytest.mark.parametrize("change", ["encoder kwargs", "plan hash", "removed input hash"])
+def test_launch_plan_rejects_matching_yaml_and_record_edits(inputs, change):
+    record = derive.write("msi", **inputs)
+    config_path, record_path = derive.paths("msi", inputs["output_root"])
+    if change == "encoder kwargs":
+        phase = record["campaign_spec"]["design"]["phases"][0]
+        phase["runs"][0]["config"]["campaign_encoder_kwargs"]["empty_prob"] = 0.1
+    elif change == "plan hash":
+        record["plan_hash"] = "bad"
+    else:
+        del record["inputs"]["evodevo/evolution/samplers.py"]
+    write_json(record_path, record)
+    config_path.write_text(derive.render_yaml(record, record_path))
+    with pytest.raises(ValueError, match="canonical derivation"):
+        CampaignPlan.from_benchmark(BenchmarkConfig.from_yaml(str(config_path)), allow_test_record=True)
+
+
+def test_a3_finals_and_champions_rank_no_valid_below_all_valid_returns():
+    import pandas as pd
+    from evodevo.analysis.aggregate import best_fitness_curve, per_seed_finals
+    from evodevo.campaign.milestone import _best_row, _primary_summary, _stats
+
+    rows = pd.DataFrame([
+        {"encoder": "direct", "seed": 0, "eval_index": 0, "fitness": -10.0, "valid": False},
+        {"encoder": "direct_v", "seed": 0, "eval_index": 0, "fitness": -10.0, "valid": False},
+        {"encoder": "direct_v", "seed": 0, "eval_index": 1, "fitness": -20.0, "valid": True},
+        {"encoder": "direct_v", "seed": 0, "eval_index": 2, "fitness": -10.0, "valid": False},
+    ])
+    valid_run = rows[rows["encoder"] == "direct_v"]
+    assert best_fitness_curve(valid_run, valid_first=True).iloc[1:].tolist() == [-20.0, -20.0]
+    assert _best_row(valid_run, valid_first=True)["eval_index"] == 1
+    assert _best_row(rows[rows["encoder"] == "direct"], valid_first=True) is None
+    assert per_seed_finals(rows) == {"direct": [-10.0], "direct_v": [-10.0]}
+    finals = per_seed_finals(rows, valid_first=True)
+    assert finals == {"direct": [None], "direct_v": [-20.0]}
+    assert _stats(finals)[1][0]["a12"] == 0
+    assert _primary_summary(finals, "COMPLETE", 1, valid_first=True)[0]["n_no_valid"] == 1

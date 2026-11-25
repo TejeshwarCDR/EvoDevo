@@ -64,6 +64,7 @@ def test_incremental_rule_trajectory_and_cycles_equal_legacy_readout(size):
 
 def test_extended_rule_horizon_reaches_405_without_clipping():
     encoder = make_encoder("rule_based", 7, 405)
+    assert encoder.describe()["extended_horizon"] is True
     genome = encoder.random_genome(np.random.default_rng(5))
     assert len(encoder.develop_trajectory(genome)) == 406
     encoder.extended_horizon = False

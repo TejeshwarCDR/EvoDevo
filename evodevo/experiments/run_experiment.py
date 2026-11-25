@@ -76,6 +76,7 @@ def run_experiment(
     strategy: str = DEFAULT_STRATEGY,
     arm_id: Optional[str] = None,
     precomputed_git_state: Optional[Tuple[str, List[str]]] = None,
+    grid_decisions_path=None,
 ) -> str:
     """encoder_kwargs overrides/extends the encoder's own hyperparameters
     (e.g. {'dev_steps': 1} for the NCA encoder) without touching the encoder
@@ -130,6 +131,14 @@ def run_experiment(
     config_dict["seed"] = seed
     config_dict["grid_shape"] = tuple(config_dict["grid_shape"])
     config = ExperimentConfig(**config_dict)
+    if config.grid_size not in (None, 5):
+        from evodevo.experiments.grid_settings import grid_arm_kwargs, grid_gen0_sampler
+        arm = arm_id or config.encoder
+        expected = grid_arm_kwargs(config.grid_size, arm, config.encoder, grid_decisions_path)
+        if not encoder_kwargs or any(encoder_kwargs.get(k) != v for k, v in expected.items()):
+            raise ValueError(f"{arm}: encoder settings must match the {config.grid_size}x{config.grid_size} grid decision")
+        if config.sampler and config.sampler.get("gen0_sampler") != grid_gen0_sampler(config.grid_size, grid_decisions_path):
+            raise ValueError(f"{arm}: generation-0 sampler differs from the grid decision")
     # Fold strategy into the output-dir tag so the default (strategy="ea")
     # keeps its exact pre-existing output path -- only a non-default
     # strategy (random_search) disambiguates the path, keeping this a

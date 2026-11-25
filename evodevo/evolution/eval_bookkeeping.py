@@ -78,7 +78,7 @@ class Individual:
 class RunResult:
     population: List[Individual]
     evaluations_used: int
-    best_fitness: float
+    best_fitness: Optional[float]
     records: list = field(default_factory=list)
     cache_hit_rate: Optional[float] = None
     resolved_policy: dict = field(default_factory=dict)
@@ -97,7 +97,7 @@ class EvaluationTracker:
     identically regardless of who's calling."""
 
     def __init__(self, encoder, evaluator: Callable, config, cache: Optional[FitnessCache],
-                 logger: Optional[RunLogger]):
+                 logger: Optional[RunLogger], *, valid_first=False):
         self.encoder = encoder
         self.evaluator = evaluator
         self.config = config
@@ -112,7 +112,8 @@ class EvaluationTracker:
         self.next_genome_id = 0
         self.records: list = []
         self.generation_records: list = []
-        self.best_fitness = float("-inf")
+        self.valid_first = valid_first
+        self.best_fitness = None if valid_first else float("-inf")
 
         # Per-generation-only (non-cumulative) buffer, reset by
         # record_generation_summary() below -- backs the per-generation
@@ -192,7 +193,9 @@ class EvaluationTracker:
             self.invalid_reason_counts[reason_category] = self.invalid_reason_counts.get(reason_category, 0) + 1
         if cache_hit:
             self.evals_cache_hit_cumulative += 1
-        self.best_fitness = max(self.best_fitness, result.fitness)
+        if not self.valid_first or result.valid:
+            self.best_fitness = (result.fitness if self.best_fitness is None
+                                 else max(self.best_fitness, result.fitness))
 
         record = {
             "eval_index": self.evaluations_used - 1,

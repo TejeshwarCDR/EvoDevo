@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from . import units as unit_keys
-from evodevo.analysis.aggregate import per_seed_finals, three_way_table
+from evodevo.analysis.aggregate import best_fitness_curve, per_seed_finals, three_way_table
 from evodevo.analysis.budget_curves import plot_two_panel_comparison
 from evodevo.morphology.metrics import body_metrics
 from evodevo.visualization.morphology import plot_body
@@ -56,7 +56,8 @@ def floor_effect_rows(data, finals, task):
     extension tasks only; the original campaign's packages are unchanged."""
     gen0 = data[(data["generation"] == 0) & (data["valid"].astype(bool))]["fitness"].astype(float)
     q75 = float(np.quantile(gen0, 0.75)) if len(gen0) else float("nan")
-    medians = {arm: float(np.median(values)) for arm, values in finals.items() if values}
+    medians = {arm: float(np.median(numeric)) for arm, values in finals.items()
+               if (numeric := [v for v in values if v is not None])}
     limited = bool(medians) and len(gen0) > 0 and all(value <= q75 for value in medians.values())
     return [{"task": task, "arm": arm, "median_final_best": value, "q75_generation0_valid": q75,
              "n_generation0_valid": int(len(gen0)), "above_q75": value > q75,
@@ -177,6 +178,8 @@ def _mann_whitney(a, b):
 
 
 def _stats(finals):
+    # Only the rank tests see -infinity. Reports keep no-valid runs explicit.
+    finals = {arm: [float("-inf") if v is None else v for v in values] for arm, values in finals.items()}
     arms = sorted(finals)
     if len(arms) >= 2 and all(len(finals[a]) for a in arms):
         if len({float(value) for arm in arms for value in finals[arm]}) == 1:
@@ -208,17 +211,29 @@ def _run_dirs(root, task):
     return sorted(path.parent for path in (root / "runs").glob(f"*/{task}/seed_*/run_log.jsonl"))
 
 
-def _primary_summary(finals, status, fraction):
+def _primary_summary(finals, status, fraction, *, valid_first=False):
     rows = []
     for arm, values in sorted(finals.items()):
-        q25, median, q75 = np.quantile(values, [0.25, 0.5, 0.75])
-        rows.append({"arm": arm, "n_seeds": len(values), "median": float(median),
+        numeric = [v for v in values if v is not None]
+        q25, median, q75 = np.quantile(numeric, [0.25, 0.5, 0.75]) if numeric else (np.nan,) * 3
+        rows.append({"arm": arm, "n_seeds": len(values),
+                     **({"n_no_valid": len(values) - len(numeric)} if valid_first else {}),
+                     "median": float(median),
                      "q25": float(q25), "q75": float(q75), "iqr": float(q75 - q25),
                      "status": status, "completion_fraction": fraction})
     return rows
 
 
-def _secondary_tables(data, output, finals, status, fraction):
+def _best_row(group, *, valid_first):
+    if not valid_first:
+        return group.loc[group["fitness"].idxmax()]
+    valid = group[group["valid"]]
+    if valid.empty:
+        return None
+    return valid.sort_values(["fitness", "eval_index", "seed"], ascending=[False, True, True]).iloc[0]
+
+
+def _secondary_tables(data, output, finals, status, fraction, *, valid_first=False):
     generation_rows = []
     current_run_rows = []
     morphology_rows = []
@@ -238,18 +253,27 @@ def _secondary_tables(data, output, finals, status, fraction):
             "validity_rate": len(valid) / len(group), "unique_valid_bodies": distinct,
             "diversity_per_valid": distinct / len(valid) if len(valid) else 0,
             "status": status, "completion_fraction": fraction})
-        best = group.loc[group["fitness"].idxmax()]
-        body = np.asarray(best["body"], dtype=int)
-        metrics = body_metrics(body)
-        morphology_rows.append({"arm": arm, "seed": seed, "best_fitness": float(best["fitness"]),
-            "occupied_voxels": metrics["occupied_count"], "actuator_fraction": metrics["actuator_fraction"],
-            "horizontal_symmetry": metrics["horizontal_symmetry_score"],
-            "vertical_symmetry": metrics["vertical_symmetry_score"],
-            "distinct_materials": len(set(body.flat) - {0}), "status": status,
-            "completion_fraction": fraction})
-        threshold = 0.9 * float(np.median(finals[arm]))
-        reached = group[group["fitness"].cummax() >= threshold]
-        threshold_rows.append({"arm": arm, "seed": seed, "arm_final_median": float(np.median(finals[arm])),
+        best = _best_row(group, valid_first=valid_first)
+        morphology = {"arm": arm, "seed": seed, "best_fitness": None,
+                      "occupied_voxels": None, "actuator_fraction": None, "horizontal_symmetry": None,
+                      "vertical_symmetry": None, "distinct_materials": None, "status": status,
+                      "completion_fraction": fraction}
+        if valid_first:
+            morphology["has_valid"] = best is not None
+        if best is not None:
+            body = np.asarray(best["body"], dtype=int)
+            metrics = body_metrics(body)
+            morphology.update(best_fitness=float(best["fitness"]), occupied_voxels=metrics["occupied_count"],
+                              actuator_fraction=metrics["actuator_fraction"],
+                              horizontal_symmetry=metrics["horizontal_symmetry_score"],
+                              vertical_symmetry=metrics["vertical_symmetry_score"],
+                              distinct_materials=len(set(body.flat) - {0}))
+        morphology_rows.append(morphology)
+        numeric = [value for value in finals[arm] if value is not None]
+        median = float(np.median(numeric)) if numeric else np.nan
+        threshold = 0.9 * median
+        reached = group[best_fitness_curve(group, valid_first=valid_first) >= threshold]
+        threshold_rows.append({"arm": arm, "seed": seed, "arm_final_median": median,
             "threshold": threshold, "reached": not reached.empty,
             "evaluations_to_threshold": int(reached.iloc[0]["eval_index"]) + 1 if not reached.empty else "",
             "status": status, "completion_fraction": fraction})
@@ -283,6 +307,7 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
     root = Path(campaign_root).resolve()
     manifest = json.loads((root / "manifest.json").read_text()) if (root / "manifest.json").exists() else {}
     plan = manifest.get("plan", {})
+    a3 = plan.get("amendment3") is not None
     has_units = bool(plan.get("amendment2") or (plan.get("amendment3") or {}).get("design"))
     unit = unit_keys.unit_by_key(plan, task) if has_units else None
     if has_units and (unit is None or unit["kind"] != unit_keys.PHASE):
@@ -346,8 +371,8 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
         ordered = data.loc[indices].sort_values("eval_index")
         data.loc[ordered.index, "evals_spent"] = ordered["eval_index"].to_numpy() + 1
         data.loc[ordered.index, "evals_valid_cumulative"] = ordered["valid"].astype(int).cumsum().to_numpy()
-        data.loc[ordered.index, "best_fitness_so_far"] = ordered["fitness"].cummax().to_numpy()
-    finals = per_seed_finals(data)
+        data.loc[ordered.index, "best_fitness_so_far"] = best_fitness_curve(ordered, valid_first=a3).to_numpy()
+    finals = per_seed_finals(data, valid_first=a3)
     omnibus, pairwise = _stats(finals)
     if status == "PARTIAL":
         omnibus.update(status=status, completion_fraction=fraction,
@@ -377,13 +402,13 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
                     for r in contrast_pairs if {r["arm_a"], r["arm_b"]} == {"rule_based", "rule_based_monotone"}]
         fields = fields + ["seeds"] if "seeds" not in fields else fields
     _csv(output / "stats/rule_based_vs_monotone.csv", contrast, fields)
-    summary = three_way_table(data)
+    summary = three_way_table(data, valid_first=a3)
     if status == "PARTIAL":
         summary["status"] = status
         summary["completion_fraction"] = fraction
         summary["n_seeds"] = summary["encoder"].map({arm: len(values) for arm, values in finals.items()})
     summary.to_csv(output / "stats/summary.csv", index=False)
-    primary = pd.DataFrame(_primary_summary(finals, status, fraction))
+    primary = pd.DataFrame(_primary_summary(finals, status, fraction, valid_first=a3))
     if stamp:
         primary["artifact_stamp"] = stamp
     primary.to_csv(output / "stats/final_fitness_summary.csv", index=False)
@@ -393,10 +418,10 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
         markdown = primary.to_csv(index=False)
     _atomic_text(output / "stats/tables.md", (f"**{stamp}**\n\n" if stamp else "") + markdown + "\n")
     _atomic_text(output / "stats/tables.tex", primary.to_latex(index=False))
-    generation_rows = _secondary_tables(data, output, finals, status, fraction)
+    generation_rows = _secondary_tables(data, output, finals, status, fraction, valid_first=a3)
     if sources:
         from . import a2_report
-        a2_report.write_provenance_tables(data, output, sources)
+        a2_report.write_provenance_tables(data, output, sources, valid_first=a3)
     floor_rows = floor_effect_rows(data, finals, task) if task not in ORIGINAL_TASKS else []
     if floor_rows:
         _csv(output / "stats/floor_effect_check.csv", floor_rows, list(floor_rows[0]))
@@ -405,13 +430,21 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
     import matplotlib.pyplot as plt
     fig, ax = plt.subplots(figsize=(8, 5))
     for arm, group in data.groupby("encoder"):
-        curves = [run.sort_values("eval_index")["fitness"].cummax().to_numpy()
+        curves = [best_fitness_curve(run.sort_values("eval_index"), valid_first=a3).to_numpy()
                   for _, run in group.groupby("seed")]
         n = min(map(len, curves))
         matrix = np.stack([curve[:n] for curve in curves])
         x = np.arange(1, n + 1)
-        ax.plot(x, np.median(matrix, axis=0), label=arm)
-        ax.fill_between(x, np.quantile(matrix, .25, axis=0), np.quantile(matrix, .75, axis=0), alpha=.2)
+        if a3:
+            available = np.any(~np.isnan(matrix), axis=0)
+            x, matrix = x[available], matrix[:, available]
+            if len(x):
+                ax.plot(x, np.nanmedian(matrix, axis=0), label=arm)
+                ax.fill_between(x, np.nanquantile(matrix, .25, axis=0),
+                                np.nanquantile(matrix, .75, axis=0), alpha=.2)
+        else:
+            ax.plot(x, np.median(matrix, axis=0), label=arm)
+            ax.fill_between(x, np.quantile(matrix, .25, axis=0), np.quantile(matrix, .75, axis=0), alpha=.2)
     ax.set(xlabel="Genomes evaluated", ylabel="Median best fitness (IQR band)",
            title=f"{task}: evolutionary progress" + (f" — PARTIAL {fraction:.1%}" if status == "PARTIAL" and fraction is not None else "") + mark)
     ax.legend()
@@ -443,10 +476,14 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
     fig.savefig(output / "figures/validity_diversity.pdf", bbox_inches="tight")
     plt.close(fig)
     best_files = []
+    no_valid_arms = []
     video_notes = []
     visualization_green = None
     for arm, group in data.groupby("encoder"):
-        best = group.loc[group["fitness"].idxmax()]
+        best = _best_row(group, valid_first=a3)
+        if best is None:
+            no_valid_arms.append(arm)
+            continue
         body = np.asarray(best["body"], dtype=int)
         best_dir = output / "best_bodies"
         best_dir.mkdir(exist_ok=True)
@@ -495,16 +532,16 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
             lambda r: float(np.mean([v for v in (r["per_seed_fitness"] or []) if v is not None]))
             if isinstance(r["per_seed_fitness"], list) and any(v is not None for v in r["per_seed_fitness"])
             else r["fitness"], axis=1)
-        sensitivity = three_way_table(changed)
+        sensitivity = three_way_table(changed, valid_first=a3)
+        mean_finals = per_seed_finals(changed, valid_first=a3)
         if status == "PARTIAL":
             sensitivity["status"] = status
             sensitivity["completion_fraction"] = fraction
             sensitivity["n_seeds"] = sensitivity["encoder"].map(
-                {arm: len(values) for arm, values in per_seed_finals(changed).items()})
+                {arm: len(values) for arm, values in mean_finals.items()})
         sensitivity.to_csv(output / sensitivity_paths[0], index=False)
-        mean_omnibus, mean_pairwise = _stats(per_seed_finals(changed))
+        mean_omnibus, mean_pairwise = _stats(mean_finals)
         if status == "PARTIAL":
-            mean_finals = per_seed_finals(changed)
             mean_omnibus.update(status=status, completion_fraction=fraction,
                                 n_per_arm=json.dumps({arm: len(values) for arm, values in mean_finals.items()},
                                                      sort_keys=True))
@@ -513,7 +550,7 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
                            n_a=len(mean_finals[row["arm_a"]]), n_b=len(mean_finals[row["arm_b"]]))
         _csv(output / sensitivity_paths[1], [mean_omnibus], list(mean_omnibus))
         _csv(output / sensitivity_paths[2], mean_pairwise, fields)
-        pd.DataFrame(_primary_summary(per_seed_finals(changed), status, fraction)).to_csv(
+        pd.DataFrame(_primary_summary(mean_finals, status, fraction, valid_first=a3)).to_csv(
             output / sensitivity_paths[3], index=False)
     heading = f"{task} ({key})" if sources else task
     report = (f"# {heading} milestone report\n\n"
@@ -560,6 +597,9 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
     report += ("Pre-registered limitations: NCA development does not settle; the validity "
                "proxy assumes random fitness; planned n=5 seeds per arm per task.\n\n")
     report += "Figures and best-body files are listed in package_manifest.json. Videos require a green visualisation check.\n"
+    if a3:
+        report += ("Runs without a valid body receive the lowest rank in tests. Fitness summaries and curves "
+                   "use available valid returns. The tables count runs without valid bodies separately.\n\n")
     if video_notes:
         report += "\n" + "\n".join(video_notes) + "\n"
     if stamp:
@@ -570,6 +610,7 @@ def build(campaign_root, task, *, snapshot=False, timestamp=None):
                   "artifact_stamp": stamp,
                   "status": status,
                   "completion_fraction": fraction, "generated_at": time.time(),
+                  **({"no_valid_arms": no_valid_arms} if a3 else {}),
                   "files": files}, indent=2, sort_keys=True) + "\n")
     missing = [name for name in REQUIRED if not (output / name).is_file()]
     missing += [name for name in best_files if not (output / name).is_file()]
@@ -635,6 +676,8 @@ def run_subprocess(campaign_root, task, alert_manager=None, *, snapshot=False):
         else:
             arms = {directory.parents[1].name for directory in _run_dirs(Path(campaign_root), task)}
         k_seeds = phase_ppo_seeds(manifest, unit["task"] if unit is not None else task)
+    if plan.get("amendment3") is not None and package:
+        arms -= set(package.get("no_valid_arms", []))
     for arm in arms:
         missing += [name for name in (f"best_bodies/{arm}.npz", f"best_bodies/{arm}.png")
                     if not (output / name).is_file()]

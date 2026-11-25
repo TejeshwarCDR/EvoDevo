@@ -93,7 +93,7 @@ def check_versions(profile, installed=None, recorded=None):
         have = installed.get(name)
         if have == want:
             continue
-        if allowed.get(name) == have:
+        if name in allowed and allowed[name] == have:
             noted.append(f"{name} {have} (recorded macOS build; lab {want})")
         else:
             bad.append(f"{name}: recorded {want!r}, installed {have!r}")
@@ -103,9 +103,32 @@ def check_versions(profile, installed=None, recorded=None):
     return "PASS", text + (" except recorded " + "; ".join(noted) if noted else "")
 
 
+def production_environment(design, notifier):
+    """Return the launch refusal and observed environment for a registered machine."""
+    from .amend2 import installed_versions
+
+    machine_id = design["machine"]
+    arch = platform.machine().lower()
+    system = platform.system()
+    is_mac = machine_id == "mac"
+    installed = installed_versions(REPO_ROOT)
+    status, message = check_versions("macos" if is_mac else "linux", installed=installed)
+    problems = [message] if status != "PASS" else []
+    if is_mac:
+        compatible = system == "Darwin" and arch in {"arm64", "aarch64"}
+    else:
+        compatible = arch in {"x86_64", "amd64"} and system == "Linux"
+    if not compatible:
+        problems.append(f"A3 machine {machine_id!r} cannot run on {system} {arch}")
+    if notifier.get("machine_id") != machine_id:
+        problems.append(f"A3 plan machine {machine_id!r} differs from local machine_id {notifier.get('machine_id')!r}")
+    return problems, {"machine_id": machine_id, "system": system, "architecture": arch,
+                      "installed_versions": installed}
+
+
 def check_notifier(local_config, python):
     try:
-        result = subprocess.run([python, "-m", "evodevo.campaign.alerts", "--test", "--config", local_config],
+        result = subprocess.run([python, "-m", "evodevo.campaign.alerts", "--test", "--a3", "--config", local_config],
                                 cwd=REPO_ROOT, capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:
         return "FAIL", f"notifier test could not run: {exc}"

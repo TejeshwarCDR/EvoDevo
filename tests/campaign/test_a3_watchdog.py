@@ -361,3 +361,27 @@ def test_scheduler_killed_alone_is_gone_although_its_group_lives(tmp_path):
     assert dog.scheduler_alive() is True
     beat(state="exited_clean")
     assert dog.scheduler_alive() is True
+
+
+def test_two_watchdogs_share_daily_claim_even_with_separate_state_files(tmp_path):
+    clock = Clock(ist(2026, 11, 24, 9, 0))
+    first, sent = _dog(tmp_path, clock)
+    other = Watchdog(first.dir, first.config, state_path=tmp_path / "other.json", clock=clock,
+                     sender=lambda *args: sent.append(args), out=lambda line: None)
+    clock.now = ist(2026, 11, 24, 18, 0)
+    first.send_summary = lambda *a, **kw: sent.append(kw["for_date"]) or True
+    assert first.maybe_summary(clock.now)
+    assert not other.maybe_summary(clock.now)
+    assert sent == ["2026-11-24"]
+
+
+def test_watchdog_refuses_symlinked_state_inside_campaign(tmp_path):
+    campaign = tmp_path / "camp"
+    campaign.mkdir()
+    manifest = campaign / "manifest.json"
+    manifest.write_text("{}")
+    state = tmp_path / "outside.json"
+    state.symlink_to(manifest)
+    with pytest.raises(ValueError, match="outside the campaign"):
+        Watchdog(campaign, {}, state_path=state)
+    assert manifest.read_text() == "{}"

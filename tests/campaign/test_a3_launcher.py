@@ -125,3 +125,25 @@ def test_dry_run_prints_the_checklist_writes_nothing_and_starts_nothing(tmp_path
     assert len(sink.requests) == 1 and sink.requests[0]["headers"]["Title"].startswith("[mac] test notification")
     assert not out.exists()
     assert subprocess.run(["tmux", "has-session", "-t", "=dryrun-i5"], capture_output=True).returncode != 0
+
+
+def test_production_environment_enforces_pooling_identity_and_versions(monkeypatch):
+    from evodevo.campaign import amend2
+    import evodevo.campaign.a3_launch as launch
+
+    versions = dict(amend2.RECORDED_VERSIONS)
+    monkeypatch.setattr(amend2, "installed_versions", lambda _: versions)
+    monkeypatch.setattr(launch.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(launch.platform, "machine", lambda: "x86_64")
+    reasons, evidence = launch.production_environment({"machine": "msi"}, {"machine_id": "msi"})
+    assert not reasons and evidence["installed_versions"] == versions
+    versions["numpy"] = "0"
+    assert "numpy" in launch.production_environment({"machine": "msi"}, {"machine_id": "msi"})[0][0]
+    versions["numpy"] = None
+    assert "numpy" in launch.production_environment({"machine": "msi"}, {"machine_id": "msi"})[0][0]
+    versions.update(amend2.RECORDED_VERSIONS)
+    monkeypatch.setattr(launch.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(launch.platform, "machine", lambda: "arm64")
+    versions.update(launch.RECORDED_MACOS_BUILDS)
+    assert launch.production_environment({"machine": "msi"}, {"machine_id": "mac"})[0]
+    assert not launch.production_environment({"machine": "mac"}, {"machine_id": "mac"})[0]

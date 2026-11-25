@@ -156,6 +156,9 @@ def check_describe_is_json_serialisable_and_covers_constructor_params(encoder) -
 
     sig = inspect.signature(type(encoder).__init__)
     ctor_params = [p for p in sig.parameters if p != "self"]
+    # The pre-A3 rule-based descriptor represents the disabled default by omission.
+    if encoder.name == "rule_based" and encoder.extended_horizon is False:
+        ctor_params.remove("extended_horizon")
     missing = [p for p in ctor_params if p not in described]
     assert not missing, (
         f"[contract:describe_completeness] {encoder.name}.describe() is missing constructor "

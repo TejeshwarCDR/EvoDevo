@@ -380,12 +380,25 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test", action="store_true",
                         help="send one test notification; exit 0 only after verified delivery")
+    parser.add_argument("--a3", action="store_true", help="test Amendment 3 notification settings")
     parser.add_argument("--config", default=None,
                         help=f"notifier config (default ${NOTIFY_CONFIG_ENV} or {DEFAULT_NOTIFY_CONFIG})")
     args = parser.parse_args(argv)
     if not args.test:
         parser.error("use --test")
     config = load_local_config(args.config)
+    if not args.a3:
+        notifier = Notifier({key: config[key] for key in ("ntfy_topic_url", "shell_command") if key in config})
+        if not notifier.configured:
+            print(NO_NOTIFIER_MESSAGE)
+            return 2
+        try:
+            channels = notifier.send("[test] EvoDevo campaign notification")
+        except Exception as exc:
+            print(f"NOTIFICATION DELIVERY FAILED: {type(exc).__name__}: {exc}")
+            return 1
+        print(f"Test notification delivered via {', '.join(channels)}")
+        return 0
     try:
         settings = localcfg.normalize(config)
         zone = localcfg.zone(settings)

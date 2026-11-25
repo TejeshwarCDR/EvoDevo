@@ -282,7 +282,8 @@ def test_event_methods_never_raise(tmp_path, monkeypatch):
 @pytest.fixture
 def surrogate_world(tmp_path, monkeypatch):
     original = make_original(tmp_path / "orig")
-    plan = make_plan(original)
+    import dataclasses
+    plan = dataclasses.replace(make_plan(original), amendment3={})
     monkeypatch.setattr(scheduler_module, "run_subprocess",
                         lambda root, key, alerts=None, **kw: {"ok": True})
     monkeypatch.setattr(events_mod, "NOTIFY_BACKOFF_S", 0.01)
@@ -292,7 +293,7 @@ def surrogate_world(tmp_path, monkeypatch):
 
 def _run(tmp_path, plan, sink, name):
     local = tmp_path / f"{name}.yaml"
-    local.write_text(sink.config_text(machine="mac"))
+    local.write_text(sink.config_text(machine="mac", extra="disk_free_alert_gb: 0\n"))
     scheduler = CampaignScheduler(plan, name, output_root=tmp_path, workers=2, mode="surrogate",
                                   no_mirror=True, local_config=str(local))
     started = time.perf_counter()
@@ -359,7 +360,7 @@ def test_alerts_test_cli_shows_machine_id_and_time_zone(tmp_path):
     with NtfySink() as sink:
         config = tmp_path / "campaign.local.yaml"
         config.write_text(sink.config_text(machine="i7"))
-        result = subprocess.run([sys.executable, "-m", "evodevo.campaign.alerts", "--test", "--config", str(config)],
+        result = subprocess.run([sys.executable, "-m", "evodevo.campaign.alerts", "--test", "--a3", "--config", str(config)],
                                 cwd=REPO, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "machine_id i7" in result.stdout and "Asia/Kolkata" in result.stdout
@@ -388,6 +389,8 @@ def test_the_mirror_leaves_out_the_live_status_files_so_a_sync_still_verifies(tm
     (source / "runs" / "heartbeat.json").write_text("a nested file of the same name is an ordinary file")
     (tmp_path / "mirror").mkdir()
     stop = threading.Event()
+
+    (source / "manifest.json").write_text(json.dumps({"plan": {"amendment3": {}}}))
 
     def beat():  # the event thread rewrites the heartbeat while the copy runs
         count = 0
@@ -423,3 +426,23 @@ def test_a_fresh_launch_is_a_start_even_with_cli_mains_manifest_and_a_rerun_is_a
     assert [row["title"] for row in starts] == ["[lab] fresh: campaign start", "[lab] fresh: campaign resumed"]
     assert "commit c0ffee" in starts[0]["body"]
     assert all(not row["notify"] for row in starts)  # no ntfy target configured: journalled only
+
+
+def test_scheduler_event_submission_does_not_wait_for_event_journaling(surrogate_world):
+    import threading
+
+    tmp_path, plan = surrogate_world
+    scheduler = CampaignScheduler(plan, "blocked-events", output_root=tmp_path, workers=2,
+                                  mode="surrogate", no_mirror=True)
+    events = scheduler.events
+    events.start()
+    finished = threading.Event()
+    try:
+        with events._file_lock:
+            thread = threading.Thread(target=lambda: (scheduler._event("unit_start", "phase", "phase", "task"),
+                                                       finished.set()), daemon=True)
+            thread.start()
+            assert finished.wait(1)
+    finally:
+        events.close()
+    assert any(row["kind"] == "block_start" for row in _sent(tmp_path / "blocked-events"))

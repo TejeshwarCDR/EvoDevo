@@ -36,6 +36,7 @@ TASK = "Walker-v0"
 RECORD = {"format": GRID_DECISIONS_FORMAT, "grids": {"7": {
     "dev_steps": 100,
     "readout_window": {"nca": 50, "rule_based": 6},
+    "provenance": {"gen0_sampler": "rejection"},
     "mutation": {"direct": {"mutation_rate": 0.15353558}, "nca": {"mutation_sigma": 0.03045},
                  "rule_based": {"mutation_rate": 0.07785}}}}}
 

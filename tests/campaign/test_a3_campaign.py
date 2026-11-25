@@ -253,6 +253,8 @@ def test_a_legacy_plan_has_no_cutoff_and_writes_no_final_record(world):
     scheduler.run()
     root = tmp_path / "a3"
     assert scheduler.cutoff is None and not scheduler.drained
+    assert scheduler.events is None
+    assert not any((root / name).exists() for name in ("events.jsonl", "heartbeat.json", "progress.json"))
     assert json.loads((root / "manifest.json").read_text())["status"] == "complete"
     assert not list(root.glob("runs/*/*/seed_*/run_final.json"))
     # completeness falls back to the log and the plan's budget
@@ -274,3 +276,47 @@ def test_run_completeness_reads_the_final_record_first(tmp_path):
                                                  "evaluations_used": 4, "eval_budget": 4,
                                                  "source": "run_final.json"}
     assert complete_runs([str(run_dir)]) == []
+
+
+def test_refill_checks_cutoff_between_submissions(world):
+    from types import SimpleNamespace
+
+    tmp_path, plan, _ = world
+    built = _plan_with(plan, _no_rule())
+    now = [STOP_EPOCH - 1]
+    now_at_submit = []
+    scheduler = _scheduler(tmp_path, built, lambda: now[0])
+    scheduler.mode = "real"
+    phase = built.phases[0]
+    active = [(rp, *scheduler._make_run(rp)) for rp in phase.runs]
+
+    def submit(task, timeout_s):
+        now_at_submit.append(now[0])
+        now[0] = STOP_EPOCH
+
+    pool = SimpleNamespace(worker_pids=[], submit_ppo_task=submit, next_ppo_result=lambda **kw: None)
+    try:
+        scheduler._run_phase(active, pool, phase, {})
+    finally:
+        for ctx in active:
+            ctx[4].close()
+    assert now_at_submit == [STOP_EPOCH - 1]
+
+
+def test_resume_after_cutoff_writes_final_for_every_started_run(world):
+    tmp_path, plan, _ = world
+    built = _plan_with(plan, _no_rule())
+    _scheduler(tmp_path, built, CountingClock(STOP_EPOCH - 12)).run()
+    root = tmp_path / "a3"
+    # Model an older interrupted scheduler that never wrote final metadata.
+    for path in root.glob("runs/**/run_final.json"):
+        path.unlink()
+    logs = {p: p.read_bytes() for p in root.glob("runs/**/run_log.jsonl")}
+    _scheduler(tmp_path, built, lambda: STOP_EPOCH + 1).run()
+    phase = built.phases[0]
+    for rp in phase.runs:
+        directory = root / "runs" / rp.run_key
+        final = json.loads((directory / "run_final.json").read_text())
+        assert final["evaluations_used"] == len(_rows(directory / "run_log.jsonl"))
+        assert final["complete"] == (final["evaluations_used"] == EVALS)
+    assert {p: p.read_bytes() for p in logs} == logs

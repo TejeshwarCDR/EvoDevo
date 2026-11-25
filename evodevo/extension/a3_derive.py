@@ -333,6 +333,11 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
         _production(screen_record, str(screen_path), allow_test, spec)
         if screen_record.get("status") != "FINAL":
             raise ValueError("screen decisions must be FINAL")
+        if screen_record.get("label") == "PRODUCTION" and any(
+            settings.get("ceiling_timesteps") != settings["ppo_timesteps"]
+            for settings in screen_record["tasks"].values()
+        ):
+            raise ValueError("E3 screen must measure the CEILING gate at each task's chosen budget")
         if "mac" not in benches:
             raise ValueError("task assignment requires the mac benchmark")
         assignment_record = assignment(screen_record, benches["mac"])
@@ -445,9 +450,8 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
                                     "evodevo/experiments/configs/benchmark.yaml", "evodevo/experiments/configs/shared/base.yaml",
                                     "results/mutation/mutation_calibration_raw.json", "docs/campaign_prep/a3/AMENDMENT_3.md")]
     sources += [ROOT / f"evodevo/experiments/configs/{a}/walker.yaml" for a in ("direct", "nca", "rule_based")]
-    sources += list((ROOT / "evodevo/campaign").glob("*.py"))
-    sources += list((ROOT / "evodevo/encoders").rglob("*.py"))
-    sources += list((ROOT / "evodevo/core").glob("*.py"))
+    sources += list((ROOT / "evodevo").rglob("*.py"))
+    sources += [p for p in (ROOT / "scripts/campaign").iterdir() if p.suffix in {".py", ".sh"}]
     if spec:
         sources.append(resolve(rehearsal))
     test_input = any(v.get("label") != "PRODUCTION" for v in benches.values()) or (
@@ -493,8 +497,10 @@ def verify_record(benchmark, record, path, allow_test=False):
     for p, digest in record["inputs"].items():
         if not resolve(p).is_file() or sha256(resolve(p)) != digest:
             raise ValueError(f"A3 input changed: {p}")
-    if plan_lock(record["campaign_spec"]["design"]["phases"]) != record["lock_hash"]:
-        raise ValueError("A3 config lock hash differs")
+    fresh = derive(record["machine"], **record["arguments"],
+                   commit=record["commit"], allow_test=allow_test)
+    if fresh != record:
+        raise ValueError(f"{path}: A3 decision record differs from canonical derivation")
 
 
 def check(machine, *, output_root=ROOT, allow_test=False, rehearsal=False):

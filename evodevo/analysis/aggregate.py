@@ -87,7 +87,15 @@ def load_all_runs(root_dir: str) -> pd.DataFrame:
     return load_runs(discover_runs(root_dir))
 
 
-def per_seed_finals(df: pd.DataFrame) -> dict:
+def best_fitness_curve(run, *, valid_first=False):
+    """Cumulative fitness in evaluation order. A3 leaves pre-valid points missing."""
+    fitness = run["fitness"]
+    if not valid_first:
+        return fitness.cummax()
+    return fitness.where(run["valid"].astype(bool)).cummax().ffill()
+
+
+def per_seed_finals(df: pd.DataFrame, *, valid_first=False) -> dict:
     """{encoder: [final best-so-far fitness per seed, ...]}. Shared by
     three_way_table() and evodevo.analysis.statistics's pairwise
     comparisons, so both operate on exactly the same per-seed final-fitness
@@ -99,12 +107,14 @@ def per_seed_finals(df: pd.DataFrame) -> dict:
         finals = []
         for _seed, g in enc_df.groupby("seed"):
             g = g.sort_values("eval_index")
-            finals.append(float(g["fitness"].cummax().iloc[-1]))
+            best = best_fitness_curve(g, valid_first=valid_first).iloc[-1]
+            # The no-valid marker participates in ranks below every valid return.
+            finals.append(None if valid_first and pd.isna(best) else float(best))
         result[encoder] = finals
     return result
 
 
-def three_way_table(df: pd.DataFrame) -> pd.DataFrame:
+def three_way_table(df: pd.DataFrame, *, valid_first=False) -> pd.DataFrame:
     """Per-encoder summary for an N-way (not just two-way) comparison:
     final best fitness (mean +/- std across seeds), evaluations to reach
     50%/90% of the BEST ARM's final fitness (not a single hardcoded
@@ -115,17 +125,18 @@ def three_way_table(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return pd.DataFrame()
 
-    finals_by_encoder = per_seed_finals(df)
-    best_arm_final = max(float(np.mean(finals)) for finals in finals_by_encoder.values())
+    finals_by_encoder = per_seed_finals(df, valid_first=valid_first)
+    numeric = {arm: [v for v in values if v is not None] for arm, values in finals_by_encoder.items()}
+    best_arm_final = max((float(np.mean(values)) for values in numeric.values() if values), default=np.nan)
 
     rows = []
     for encoder, enc_df in df.groupby("encoder"):
-        finals = finals_by_encoder[encoder]
+        finals = numeric[encoder]
         evals_to_50, evals_to_90 = [], []
 
         for _seed, g in enc_df.groupby("seed"):
             g = g.sort_values("eval_index")
-            best_so_far = g["fitness"].cummax()
+            best_so_far = best_fitness_curve(g, valid_first=valid_first)
 
             for threshold, bucket in ((0.5 * best_arm_final, evals_to_50), (0.9 * best_arm_final, evals_to_90)):
                 hit = g.loc[(best_so_far >= threshold).values, "eval_index"]
@@ -135,8 +146,9 @@ def three_way_table(df: pd.DataFrame) -> pd.DataFrame:
             {
                 "encoder": encoder,
                 "n_seeds": int(enc_df["seed"].nunique()),
-                "final_best_fitness_mean": float(np.mean(finals)),
-                "final_best_fitness_std": float(np.std(finals)),
+                **({"n_no_valid": len(finals_by_encoder[encoder]) - len(finals)} if valid_first else {}),
+                "final_best_fitness_mean": float(np.mean(finals)) if finals else np.nan,
+                "final_best_fitness_std": float(np.std(finals)) if finals else np.nan,
                 "evaluations_to_50pct_of_best_arm_mean": _safe_nanmean(evals_to_50),
                 "evaluations_to_90pct_of_best_arm_mean": _safe_nanmean(evals_to_90),
                 "validity_rate": float(enc_df["valid"].mean()),

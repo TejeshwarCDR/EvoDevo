@@ -100,14 +100,18 @@ def _span(seeds) -> str:
     return f"{seeds[0]}-{seeds[-1]}" if seeds == list(range(seeds[0], seeds[-1] + 1)) else ",".join(map(str, seeds))
 
 
-def write_provenance_tables(data, output: Path, sources: dict) -> None:
+def write_provenance_tables(data, output: Path, sources: dict, *, valid_first=False) -> None:
     import pandas as pd
     rows = []
     for (arm, seed), group in data.groupby(["encoder", "seed"]):
         group = group.sort_values("eval_index")
-        best = group.loc[group["fitness"].idxmax()]
-        rows.append({"arm": arm, "seed": int(seed), "final_best_fitness": float(group["fitness"].cummax().iloc[-1]),
-                     "champion_eval_index": int(best["eval_index"]), "provenance": group["provenance"].iloc[0]})
+        from .milestone import _best_row
+        best = _best_row(group, valid_first=valid_first)
+        rows.append({"arm": arm, "seed": int(seed),
+                     "final_best_fitness": float(best["fitness"]) if best is not None else None,
+                     "champion_eval_index": int(best["eval_index"]) if best is not None else None,
+                     **({"has_valid": best is not None} if valid_first else {}),
+                     "provenance": group["provenance"].iloc[0]})
     pd.DataFrame(rows).to_csv(output / "stats/per_run_finals.csv", index=False)
     morphology = output / "stats/final_best_morphology.csv"
     if morphology.is_file():
@@ -148,11 +152,15 @@ def _champion_rows(rows: list) -> dict:
     return out
 
 
-def per_champion(rows: list) -> list:
+def per_champion(rows: list, *, valid_first=False) -> list:
     table = []
     for (arm, task, seed), items in sorted(_champion_rows(rows).items()):
         values = [float(r["fitness"]) for r in items]
+        no_valid = valid_first and str(items[0].get("reason") or "").startswith("invalid_champion:")
+        if no_valid:
+            values = [float("nan")] * len(items)
         table.append({"task": task, "arm": arm, "seed": seed, "provenance": _origin(items[0]),
+                      **({"has_valid": not no_valid} if valid_first else {}),
                       "champion_eval_index": items[0]["champion_eval_index"],
                       "champion_recorded_fitness": items[0]["champion_fitness"],
                       "n_trainings": len(values), "mean": float(np.mean(values)),
@@ -169,15 +177,18 @@ def per_arm(champions: list) -> list:
     table = []
     for arm in sorted({c["arm"] for c in champions}):
         mine = [c for c in champions if c["arm"] == arm]
-        means = [c["mean"] for c in mine]
+        numeric = [c for c in mine if c.get("has_valid", True)]
+        means = [c["mean"] for c in numeric]
         within = [c["sd"] for c in mine if c["sd"] == c["sd"]]
-        table.append({"arm": arm, "n_champions": len(mine), "mean_of_champion_means": float(np.mean(means)),
+        table.append({"arm": arm, "n_champions": len(mine),
+                      **({"n_no_valid": len(mine) - len(numeric)} if "has_valid" in mine[0] else {}),
+                      "mean_of_champion_means": float(np.mean(means)) if means else float("nan"),
                       "sd_between_champions": float(np.std(means, ddof=1)) if len(means) > 1 else float("nan"),
-                      "median_of_champion_means": float(np.median(means)),
+                      "median_of_champion_means": float(np.median(means)) if means else float("nan"),
                       "mean_within_champion_sd": float(np.mean(within)) if within else float("nan"),
-                      "mean_recorded_champion_fitness": float(np.mean([c["champion_recorded_fitness"] for c in mine])),
+                      "mean_recorded_champion_fitness": float(np.mean([c["champion_recorded_fitness"] for c in numeric])) if numeric else float("nan"),
                       "mean_shrinkage_vs_recorded": float(np.mean([c["champion_recorded_fitness"] - c["mean"]
-                                                                   for c in mine]))})
+                                                                   for c in numeric])) if numeric else float("nan")})
     return table
 
 
@@ -185,7 +196,7 @@ def _stats_of(champions: list):
     from .milestone import _stats
     by_arm = {}
     for c in champions:
-        by_arm.setdefault(c["arm"], []).append(c["mean"])
+        by_arm.setdefault(c["arm"], []).append(c["mean"] if c.get("has_valid", True) else None)
     return _stats(by_arm)
 
 
@@ -204,7 +215,7 @@ def _plot_by_arm(champions: list, rows: list, title: str, output: Path, name: st
     for index, arm in enumerate(arms):
         points = [float(r["fitness"]) for r in rows if r["arm"] == arm and r.get("completed")
                   and r.get("fitness") is not None]
-        means = [c["mean"] for c in champions if c["arm"] == arm]
+        means = [c["mean"] for c in champions if c["arm"] == arm and c.get("has_valid", True)]
         ax.scatter(np.full(len(points), index) + np.linspace(-0.18, 0.18, len(points) or 1)[:len(points)],
                    points, s=8, alpha=0.35, label="single trainings" if index == 0 else None)
         ax.boxplot([means], positions=[index], widths=0.35, showfliers=False)
@@ -277,7 +288,8 @@ def _build_reeval(root: Path, key: str, stage: dict, plan: dict, manifest: dict)
     fraction = len(rows) / planned if planned else None
     interim = _is_interim(plan, stage)
     status = "PARTIAL" if fraction is None or fraction < 1 else ("INTERIM" if interim else "COMPLETE")
-    champions = per_champion(rows)
+    a3 = plan.get("amendment3") is not None
+    champions = per_champion(rows, valid_first=a3)
     arms = per_arm(champions)
     omnibus, pairwise = _stats_of(champions)
     _csv(output / "stats/reeval_trainings.csv", rows)
@@ -312,6 +324,9 @@ def _build_reeval(root: Path, key: str, stage: dict, plan: dict, manifest: dict)
     if status == "INTERIM":
         report += ("INTERIM: first seed block only (5 seeds per arm). Committed unconditionally; it cannot stop "
                    "or change later phases.\n\n")
+    if a3:
+        report += ("Amendment 3 uses the highest valid fitness for the champion. Runs without a valid "
+                   "champion receive the lowest rank and are counted separately in the fitness summaries.\n\n")
     sources = sorted({_origin(r) for r in rows})
     report += "Champion sources: " + "; ".join(sources) + ".\n"
     return _finish(output, key, status, fraction, "", manifest, report)

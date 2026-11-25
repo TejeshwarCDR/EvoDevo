@@ -123,9 +123,10 @@ def write_run_final(directory: str, run_plan, run, status: str, now: float | Non
     used its full evaluation budget."""
     used = int(run.tracker.evaluations_used)
     budget = int(run.budget)
+    valid_fitness = [r["fitness"] for r in run.tracker.records if r["valid"]]
     record = {"run_key": run_plan.run_key, "arm": run_plan.arm, "task": run_plan.task, "seed": run_plan.seed,
               "eval_budget": budget, "evaluations_used": used, "complete": used >= budget,
-              "status": status, "best_fitness": run.tracker.best_fitness,
+              "status": status, "best_fitness": max(valid_fitness, default=None),
               "evals_valid_cumulative": int(run.tracker.evals_valid_cumulative),
               "evals_cache_hit_cumulative": int(run.tracker.evals_cache_hit_cumulative),
               "written_at": _iso(time.time() if now is None else now)}
@@ -149,6 +150,7 @@ def build_plan(benchmark):
     """I6b's explicitly opted-in design; earlier plans never enter here."""
     from .plan import CampaignPlan, PhasePlan, RunPlan, StagePlan
     from evodevo.experiments.fairness import assert_comparable
+    from evodevo.evolution.samplers import base_encoder, registered_sampler_problems
     from evodevo.core.config import ExperimentConfig
     spec = normalize_spec(benchmark.amendment3)
     design = spec["design"]
@@ -160,14 +162,21 @@ def build_plan(benchmark):
         for run in runs:
             raw = {k: v for k, v in run.config.items() if k != "campaign_encoder_kwargs"}
             cfg = ExperimentConfig(**raw)
-            if cfg.grid_size is None or cfg.task != run.task or cfg.seed != run.seed:
-                raise Amendment3Error("A3 runs require consistent grid, task and seed")
+            expected_encoder = base_encoder(run.arm) or run.arm
+            problems = registered_sampler_problems(run.arm, cfg.sampler)
+            if problems or cfg.encoder != expected_encoder:
+                raise Amendment3Error(f"invalid A3 arm {run.arm}: {problems or cfg.encoder}")
+            if (cfg.grid_size != phase["grid"] or cfg.task != run.task or run.task != phase["task"]
+                    or cfg.seed != run.seed or cfg.cache_enabled != spec["cache_enabled"]
+                    or cfg.eval_budget != phase["eval_budget"] or cfg.ppo_timesteps != phase["ppo_timesteps"]
+                    or cfg.ppo_seeds != phase["ppo_seeds"]):
+                raise Amendment3Error("A3 run metadata differs from its phase or cache policy")
             if run.run_key in keys:
                 raise Amendment3Error(f"duplicate run key: {run.run_key}")
             keys.add(run.run_key)
             if sample is not None:
-                assert_comparable(sample, cfg)
-            sample = cfg
+                assert_comparable(sample, cfg, arm_a=sample_arm, arm_b=run.arm)
+            sample, sample_arm = cfg, run.arm
         if sample is None:
             raise Amendment3Error("empty phase")
         phases.append(PhasePlan(phase["task"], runs, sample.ppo_timesteps, sample.ppo_seeds,

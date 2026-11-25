@@ -288,6 +288,7 @@ class EvaluationPool:
         max_tasks_per_child: Optional[int] = None,
         max_retries: int = 1,
         ignore_sigint: bool = False,
+        shutdown_empty_pool: bool = False,
     ):
         if n_workers < 1:
             raise ValueError(f"n_workers must be >= 1, got {n_workers}")
@@ -301,6 +302,7 @@ class EvaluationPool:
         self.max_tasks_per_child = max_tasks_per_child
         self.max_retries = max_retries
         self.ignore_sigint = ignore_sigint
+        self.shutdown_empty_pool = shutdown_empty_pool
 
         # Lazy import: safe here, this is parent-process-only code and never
         # runs inside a fresh worker's bootstrap (see module docstring).
@@ -683,7 +685,8 @@ class EvaluationPool:
     def shutdown(self, wait: bool = True) -> None:
         if self._executor is not None:
             executor = self._executor
-            if getattr(executor, "_executor_manager_thread", None) is None and executor._processes:
+            if (self.shutdown_empty_pool and executor._processes
+                    and getattr(executor, "_executor_manager_thread", None) is None):
                 # Workers spawned eagerly (ignore_sigint) but never given a
                 # task: ProcessPoolExecutor starts its manager thread, which
                 # sends each worker its exit sentinel, only on submit. Without

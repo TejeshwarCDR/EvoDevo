@@ -84,7 +84,7 @@ def test_raises_on_ppo_eval_episodes_mismatch():
 
 def test_raises_on_grid_shape_mismatch():
     config_a = _make_config(grid_shape=(5, 5))
-    config_b = _make_config(grid_shape=(6, 6))
+    config_b = _make_config(grid_shape=(7, 7), grid_size=7)
     with pytest.raises(FairnessViolation):
         assert_comparable(config_a, config_b)
 

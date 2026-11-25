@@ -87,10 +87,12 @@ def verify_decision_record(benchmark, allow_test_record: bool = False,
             verify_record(benchmark, record, path, allow_test_record)
         except DecisionRecordError:
             raise
-        except ValueError as exc:
+        except (ValueError, KeyError, TypeError, OSError) as exc:
             # A clean launcher refusal ("refusing to start: ..."), not a traceback.
             raise DecisionRecordError(f"decision record {path}: {exc}") from exc
         return record
+    if (benchmark.amendment3 or {}).get("design") is not None:
+        raise DecisionRecordError("generated Amendment 3 design requires an A3 decision record")
     if record.get("format") == "evodevo-a2-decisions-v1":
         return verify_a2_record(benchmark, record, path, allow_test_record)
     if record.get("status") != "FINAL":

@@ -31,9 +31,12 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import json
 import os
 import sys
+import tempfile
+from pathlib import Path
 import time
 
 from . import localcfg, machine, ntfy
@@ -93,7 +96,7 @@ def default_state_path(campaign_dir) -> str:
 class Watchdog:
     def __init__(self, campaign_dir, config: dict, *, legacy=False, state_path=None, clock=None, sender=None,
                  heat_reader=None, disk_reader=None, out=None):
-        self.dir = os.path.abspath(str(campaign_dir))
+        self.dir = str(Path(campaign_dir).resolve())
         self.config = localcfg.normalize(config)
         self.zone = localcfg.zone(self.config)
         self.machine = self.config["machine_id"]
@@ -104,27 +107,51 @@ class Watchdog:
         self.out = out or (lambda line: print(line, flush=True))
         self.target = localcfg.ntfy_target(self.config)
         self.sender = sender or self._publish
-        self.state_path = state_path or default_state_path(self.dir)
+        self.state_path = self._outside_campaign(state_path or default_state_path(self.dir))
+        self.summary_path = self._outside_campaign(default_state_path(self.dir) + ".daily")
+        self.summary_lock = self._outside_campaign(self.summary_path + ".lock")
+        if self.state_path in (self.summary_path, self.summary_lock):
+            raise ValueError("watchdog state file overlaps daily-summary bookkeeping")
         self.started_at = self.clock()
         self.state = self._load_state()
 
     # --- state and delivery -------------------------------------------------------------
 
+    def _outside_campaign(self, path):
+        resolved = Path(path).resolve()
+        if resolved.is_relative_to(self.dir) or resolved in Path(self.dir).parents:
+            raise ValueError("watchdog state must be outside the campaign directory")
+        return str(resolved)
+
     def _load_state(self) -> dict:
         state = progress_mod.read_json(self.state_path, None)
         if not isinstance(state, dict):
             state = {"initialized_at": self.clock(), "conditions": {}}
-            self._save_state(state)
+            try:
+                self._save_state(state)
+            except OSError as exc:
+                self.out(f"watchdog could not initialize state: {exc}")
         state.setdefault("conditions", {})
         return state
 
     def _save_state(self, state=None):
         state = self.state if state is None else state
-        os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
-        temporary = f"{self.state_path}.{os.getpid()}.tmp"
-        with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump(state, handle, indent=2, sort_keys=True)
-        os.replace(temporary, self.state_path)
+        self._write_state(self.state_path, state)
+
+    def _write_state(self, path, state):
+        path = self._outside_campaign(path)
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as handle:
+            temporary = handle.name
+            try:
+                json.dump(state, handle, indent=2, sort_keys=True)
+                handle.flush()
+                os.fsync(handle.fileno())
+                os.replace(temporary, path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
 
     @property
     def campaign_id(self) -> str:
@@ -358,14 +385,29 @@ class Watchdog:
         return self.notify("summary", text, [body], priority="low", tags=("bar_chart",))
 
     def maybe_summary(self, now) -> bool:
-        due = summary_due(now, self.state, self.zone, self.config["daily_summary_time"])
-        if due is None:
+        lock = self._outside_campaign(self.summary_lock)
+        os.makedirs(os.path.dirname(lock), exist_ok=True)
+        fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return False
+            state = progress_mod.read_json(self._outside_campaign(self.summary_path), {}) or {}
+            due = summary_due(now, {**self.state, **state}, self.zone, self.config["daily_summary_time"])
+            if due is None:
+                return False
+            claim = {"last_summary_date": due["date"], "last_summary_at": now}
+            # A crash after the claim can miss a send but cannot duplicate it.
+            # A reported delivery failure releases the claim for the next tick.
+            self._write_state(self.summary_path, claim)
+            if self.send_summary(now, late=due["late"], for_date=due["date"]):
+                self.state.update(claim)
+                return True
+            self._write_state(self.summary_path, state)
             return False
-        if self.send_summary(now, late=due["late"], for_date=due["date"]):
-            self.state["last_summary_date"] = due["date"]
-            self.state["last_summary_at"] = now
-            return True
-        return False
+        finally:
+            os.close(fd)
 
     # --- loop ---------------------------------------------------------------------------
 
@@ -384,7 +426,10 @@ class Watchdog:
             self.out(f"{self.when(now)} watchdog tick failed: {type(exc).__name__}: {exc}")
         finally:
             self.state["last_tick"] = now
-            self._save_state()
+            try:
+                self._save_state()
+            except (OSError, ValueError) as exc:
+                self.out(f"watchdog could not persist state: {exc}")
         return status
 
     def run(self, interval_s=INTERVAL_S, sleep=time.sleep):
