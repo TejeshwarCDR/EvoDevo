@@ -55,6 +55,14 @@ class _ExtendedLimit(ctypes.Structure):
                 ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
 
+class _MemoryStatusEx(ctypes.Structure):
+    _fields_ = [("dwLength", ctypes.c_uint32), ("dwMemoryLoad", ctypes.c_uint32),
+                ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+
 class _PowerStatus(ctypes.Structure):
     _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
                 ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
@@ -84,6 +92,7 @@ def _kernel32():
         "GetLogicalProcessorInformationEx": (BOOL, [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(DWORD)]),
         "SetThreadExecutionState": (DWORD, [DWORD]),
         "GetTickCount64": (ctypes.c_ulonglong, []),
+        "GlobalMemoryStatusEx": (BOOL, [ctypes.POINTER(_MemoryStatusEx)]),
     }
     for name, (restype, argtypes) in signatures.items():
         function = getattr(k, name)
@@ -227,3 +236,13 @@ def keep_system_awake() -> None:
 def uptime_seconds() -> float:
     """Seconds since boot (GetTickCount64; includes time asleep), for the boot time (F3)."""
     return _kernel32().GetTickCount64() / 1000.0
+
+
+def memory_status() -> dict:
+    """F4: GlobalMemoryStatusEx: total and available physical memory, in bytes."""
+    k = _kernel32()
+    status = _MemoryStatusEx()
+    status.dwLength = ctypes.sizeof(_MemoryStatusEx)
+    if not k.GlobalMemoryStatusEx(ctypes.byref(status)):
+        raise _error("GlobalMemoryStatusEx")
+    return {"total": int(status.ullTotalPhys), "available": int(status.ullAvailPhys)}

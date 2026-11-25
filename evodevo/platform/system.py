@@ -1,4 +1,4 @@
-"""Machine facts: free disk, physical cores, battery, process list (Amendment 3, F2). Stdlib only.
+"""Machine facts: free disk, physical cores, battery, free RAM, process list (Amendment 3, F2, F4). Stdlib only.
 
 ``disk_free_gb`` and the Linux/macOS branch of ``physical_cores`` are the I5
 implementations from ``evodevo.campaign.machine``, moved here unchanged;
@@ -132,6 +132,57 @@ def battery(kind=None, *, runner=subprocess.run, sysfs_root="/sys/class/power_su
     except (OSError, ValueError, subprocess.SubprocessError, base.PlatformError) as exc:
         return _no_battery(kind, f"{type(exc).__name__}: {exc}")
     return _no_battery(kind, f"unsupported platform {kind}")
+
+
+# --- memory (F4) ------------------------------------------------------------------------------
+
+def parse_meminfo(text: str) -> float | None:
+    """GB available from /proc/meminfo: MemAvailable, else MemFree + Buffers + Cached."""
+    values = {}
+    for line in (text or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0].endswith(":") and parts[1].isdigit():
+            values[parts[0][:-1]] = int(parts[1]) * 1024
+    if "MemAvailable" in values:
+        return values["MemAvailable"] / 1e9
+    if "MemFree" in values:
+        return (values["MemFree"] + values.get("Buffers", 0) + values.get("Cached", 0)) / 1e9
+    return None
+
+
+def parse_vm_stat(text: str) -> float | None:
+    """GB available from macOS ``vm_stat``: free + inactive + speculative + purgeable pages."""
+    size = re.search(r"page size of (\d+) bytes", text or "")
+    if not size:
+        return None
+    pages = 0
+    found = False
+    for name in ("Pages free", "Pages inactive", "Pages speculative", "Pages purgeable"):
+        match = re.search(rf"^{name}:\s+(\d+)\.?", text, re.MULTILINE)
+        if match:
+            pages += int(match.group(1))
+            found = True
+    return pages * int(size.group(1)) / 1e9 if found else None
+
+
+def memory_available_gb(kind=None, *, runner=subprocess.run, meminfo="/proc/meminfo") -> float | None:
+    """F4: physical memory available to new work, in GB (1e9 bytes); None when unknown. Never raises.
+
+    Windows: GlobalMemoryStatusEx ``ullAvailPhys``. Linux: MemAvailable.
+    macOS: free + inactive + speculative + purgeable pages from ``vm_stat``."""
+    kind = kind or base.kind()
+    try:
+        if kind == "windows":
+            return winapi.memory_status()["available"] / 1e9
+        if kind in ("linux", "wsl"):
+            with open(meminfo, encoding="ascii", errors="replace") as handle:
+                return parse_meminfo(handle.read())
+        if kind == "macos":
+            result = runner(["vm_stat"], capture_output=True, text=True, timeout=10)
+            return parse_vm_stat(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError, base.PlatformError):
+        return None
+    return None
 
 
 # --- processes --------------------------------------------------------------------------------

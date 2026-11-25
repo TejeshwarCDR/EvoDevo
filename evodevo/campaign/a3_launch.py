@@ -505,6 +505,7 @@ def status_lines(campaign_dir, campaign_id, *, now=None, launch=None) -> list:
                      f"{beat.get('machine_id')}, pid {beat.get('pid')}, in flight {beat.get('inflight')})")
     else:
         lines.append("Heartbeat: none yet")
+    lines += control_lines(campaign_dir)
     launch = launch if launch is not None else platform_files.read_json(platform_paths.launch_record(campaign_id), {})
     for role in ("scheduler", "watchdog"):
         pid = (launch or {}).get(role, {}).get("pid")
@@ -520,6 +521,21 @@ def status_lines(campaign_dir, campaign_id, *, now=None, launch=None) -> list:
         pass
     for row in rows:
         lines.append(f"  {time.strftime('%m-%d %H:%M', time.localtime(row['ts']))} [{row['priority']}] {row['title']}")
+    return lines
+
+
+def control_lines(campaign_dir) -> list:
+    """F4: what run control applied, every limit with its reason, and the governor's readings."""
+    from . import ctl, governor, intent
+    state = intent.read_control_state(campaign_dir)
+    if not state:
+        return []
+    lines = [f"Applied: {ctl.applied_words(state)}"]
+    lines += [f"  {line}" for line in governor.describe_limits(state.get("limits") or {}, state.get("workers") or 0,
+                                                              when=lambda epoch: time.strftime("%H:%M",
+                                                                                               time.localtime(epoch)))]
+    if "governor" in state:
+        lines.append(governor.summary_line(state["governor"]).replace("governor:", "Governor:", 1))
     return lines
 
 

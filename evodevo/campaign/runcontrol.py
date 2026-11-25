@@ -25,6 +25,13 @@ each dispatch, whether a new training may start (:meth:`RunControl.gate`).
   discarded training was journalled, so resume reruns it from its start with
   the same seeds (AMENDMENT_3_1 §6).
 
+F4: an optional :class:`~evodevo.campaign.governor.Governor` adds limits of
+its own (heat, rest, schedule, battery, ram). The owner's freeze is limit 0
+and ``light`` is limit N, both with reason "owner"; the smallest limit of all
+applies (0 = every worker frozen, as a freeze), and every change is reported
+with its reason. A drain keeps the governor's limits (heat safety) but drops
+the owner's; a stop or a stop signal releases everything, as before.
+
 Which training runs when changes; what any training computes does not.
 
 :class:`ActiveClock` measures *active* time: wall time while the campaign is
@@ -32,6 +39,7 @@ neither frozen nor asleep. Stall detection uses it (F3 item 5).
 """
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -42,6 +50,9 @@ from evodevo.platform import process as platform_process
 from . import intent as intent_mod
 
 POLL_S = 1.0
+# control_state.json is rewritten when what was applied changes, and at least
+# this often while a governor runs (its readings change every few seconds).
+GOVERNOR_PUBLISH_S = 15.0
 # A wall-clock step longer than this between two samples is a gap (host sleep,
 # lid closed, a suspended process): it counts as inactive.
 MAX_ACTIVE_STEP_S = 180.0
@@ -90,7 +101,8 @@ class ActiveClock:
 
 class RunControl:
     def __init__(self, campaign_dir, *, workers: int, clock=time.time, poll_s: float = POLL_S,
-                 suspend=None, resume=None, on_event=None, should_release=None, on_halt=None, pid=None):
+                 suspend=None, resume=None, on_event=None, should_release=None, on_halt=None, pid=None,
+                 governor=None):
         self.dir = os.fspath(campaign_dir)
         self.workers = int(workers)
         self.clock = clock
@@ -116,6 +128,11 @@ class RunControl:
         self._stop = threading.Event()
         self._thread = None
         self._last_state = None
+        self._last_publish = None
+        # F4
+        self.governor = governor
+        self.limits = {}        # reason -> limit applied now (0 = all frozen)
+        self.owner_cap = None   # the owner's worker cap (ctl light), kept while frozen
 
     # --- wiring -------------------------------------------------------------------
 
@@ -206,35 +223,103 @@ class RunControl:
                 # A stop signal (SIGINT/TERM, Windows stop.request): its grace
                 # period needs every worker running.
                 self.released = True
+            notes = []
             if self.intent in intent_mod.STOPS or self.abort:
                 halted = None if self.abort else "stop"
                 self.abort = True
                 self.frozen = False
+                self.limits = {}
                 self._release_all()
             elif self.released:
                 self.frozen = False
+                self.limits = {}
                 self._release_all()
-            elif self.intent == intent_mod.DRAINED_BY_OWNER and not self.drain:
-                halted = "drain"
-                self.drain = True
-                self.frozen = False
-                self._release_all()
-            elif self.halting:
-                self._release_all()  # a drain or stop already under way is not undone
-            elif self.intent == intent_mod.FROZEN:
-                self.frozen = True
-                self.cap = (record or {}).get("worker_cap")
-                self._freeze_all()
             else:
-                self.frozen = False
-                self.cap = (record or {}).get("worker_cap")
-                self._enforce_cap()
+                if self.intent == intent_mod.DRAINED_BY_OWNER and not self.drain:
+                    halted = "drain"
+                    self.drain = True
+                self.owner_cap = (record or {}).get("worker_cap")
+                owner = None
+                if not self.halting:  # a drain under way is not undone, and drops the owner's limits
+                    owner = 0 if self.intent == intent_mod.FROZEN else self.owner_cap
+                notes = self._apply_limits(now, owner)
             state = self._state(now)
             self._wake.notify_all()
         if halted:
             self.on_halt(halted)
+        for note in notes:
+            self._notify(note, state)
         self._publish(state)
         return state
+
+    # --- F4: limits -----------------------------------------------------------------------------
+
+    def _running(self) -> int:
+        return len([pid for pid, busy in self._activity() if busy and pid not in self.suspended])
+
+    def _effective(self, limits):
+        return min(limits.values()) if limits else None
+
+    def _apply_limits(self, now, owner) -> list:
+        """Combine the owner's limit with the governor's, apply the smallest; returns the governor's notes."""
+        limits = {} if owner is None else {"owner": int(owner)}
+        notes = []
+        if self.governor is not None:
+            try:
+                notes = self.governor.update(running=self._running(), limit=self._effective(self.limits), now=now)
+                limits.update(self.governor.limits)
+            except Exception as exc:  # noqa: BLE001 -- a governor fault must not stop run control
+                self.errors.append(f"governor: {type(exc).__name__}: {exc}")
+                limits.update(getattr(self.governor, "limits", {}) or {})
+        self.limits = limits
+        effective = self._effective(limits)
+        if effective == 0:
+            self.frozen = True
+            self.cap = None
+            self._freeze_all()
+        else:
+            self.frozen = False
+            self.cap = effective
+            self._enforce_cap()
+        return notes
+
+    def binding_reasons(self) -> list:
+        """The reasons whose limit is the one applied now."""
+        effective = self._effective(self.limits)
+        return [reason for reason, cap in self.limits.items() if cap == effective] if effective is not None else []
+
+    def _limit_words(self, state) -> str:
+        effective = self._effective(self.limits)
+        if self.halting and effective is None:
+            return "no limit (draining)" if self.drain and not self.abort else "released (stopping)"
+        if effective is None:
+            return f"no limit: all {self.workers} workers may run"
+        if effective == 0:
+            return f"all {self.workers} workers frozen ({', '.join(self.binding_reasons())})"
+        return (f"at most {effective} of {self.workers} workers ({', '.join(self.binding_reasons())}); "
+                f"{len(state.get('suspended_pids') or ())} suspended now")
+
+    def _notify(self, note, state) -> None:
+        reason, verb = note.get("reason"), note.get("verb")
+        if verb in ("freeze", "thaw"):
+            text = f"{verb} ({reason}): {note.get('text')}"
+            others = {r: c for r, c in self.limits.items() if r != reason}
+            lines = [f"applied: {self._limit_words(state)}",
+                     ("other limits: " + ", ".join(f"{r} {('all frozen' if c == 0 else c)}"
+                                                    for r, c in sorted(others.items()))) if others else None,
+                     *(note.get("lines") or ()),
+                     "no training is killed; frozen trainings continue unchanged"]
+            if note.get("until"):
+                lines.insert(1, f"until {intent_mod.when(note['until'], getattr(self.governor, 'zone', None))}")
+        else:
+            text, lines = note.get("text"), list(note.get("lines") or ())
+        details = {"reason": reason, "verb": verb, "limits": dict(self.limits),
+                   **({"old": note.get("old"), "new": note.get("new")} if "new" in note else {})}
+        try:
+            self.on_event(note.get("kind") or "governor", text, lines, notify=True,
+                          priority=note.get("priority") or "default", details=details)
+        except TypeError:  # an F3-style on_event without priority/details
+            self.on_event(note.get("kind") or "governor", text, lines, notify=True)
 
     def _activity(self):
         pool = self.pool
@@ -309,21 +394,38 @@ class RunControl:
             mode = "frozen"
         else:
             mode = "running"
-        return {"revision": self.revision, "intent": self.intent, "mode": mode,
-                "dispatch": "paused" if (self.frozen or self.halting or self.released) else
-                ("capped" if self.cap is not None else "open"),
-                "worker_cap": self.cap, "workers": self.workers, "worker_pids": [pid for pid, _ in activity],
-                "busy_pids": busy, "suspended_pids": sorted(self.suspended), "scheduler_pid": self.pid,
-                "errors": list(self.errors[-5:])}
+        state = {"revision": self.revision, "intent": self.intent, "mode": mode,
+                 "dispatch": "paused" if (self.frozen or self.halting or self.released) else
+                 ("capped" if self.cap is not None else "open"),
+                 "worker_cap": self.cap, "workers": self.workers, "worker_pids": [pid for pid, _ in activity],
+                 "busy_pids": busy, "suspended_pids": sorted(self.suspended), "scheduler_pid": self.pid,
+                 "errors": list(self.errors[-5:])}
+        if self.governor is not None or self.limits:
+            # F4: which limit applies, and why (owner, heat, rest, schedule, battery, ram).
+            texts = getattr(self.governor, "texts", {}) or {}
+            untils = getattr(self.governor, "until", {}) or {}
+            state["owner_cap"] = self.owner_cap
+            state["limits"] = {reason: {"cap": cap, "text": ("ctl freeze/light" if reason == "owner"
+                                                            else texts.get(reason)),
+                                        "until": untils.get(reason)} for reason, cap in self.limits.items()}
+            state["reasons"] = self.binding_reasons()
+            if self.governor is not None:
+                try:
+                    state["governor"] = self.governor.snapshot(now)
+                except Exception as exc:  # noqa: BLE001
+                    state["governor"] = {"error": f"{type(exc).__name__}: {exc}"}
+        return state
 
     def _publish(self, state: dict) -> None:
-        comparable = {k: v for k, v in state.items() if k != "errors"}
-        if comparable == self._last_state:
+        comparable = {k: v for k, v in state.items() if k not in ("errors", "governor")}
+        now = self.clock()
+        if comparable == self._last_state and not (
+                "governor" in state and (self._last_publish is None or now - self._last_publish >= GOVERNOR_PUBLISH_S)):
             return
         self._last_state = comparable
-        record = {**state, "applied_at": self.clock()}
+        self._last_publish = now
+        record = {**state, "applied_at": now}
         try:
-            import json
             platform_files.atomic_write_text(os.path.join(self.dir, intent_mod.CONTROL_STATE_FILE),
                                              json.dumps(record, indent=2, sort_keys=True) + "\n")
         except OSError as exc:

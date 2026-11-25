@@ -406,3 +406,111 @@ def zone(config: dict):
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise LocalConfigError(f"timezone {name!r} does not resolve: {exc}") from exc
+
+
+# --- F4: heat governor, rest breaks, day and night, battery, owner comfort -----------------
+
+GOVERNOR_KEY = "governor"
+GOVERNOR_DEFAULTS = {
+    "enabled": True,
+    # heat (°C, seconds): above heat_half_c for heat_half_for_s -> freeze half the
+    # active workers; above heat_all_c for heat_all_for_s -> freeze all and a HIGH
+    # "overheat" alert; one worker thawed per heat_thaw_after_s below heat_thaw_below_c.
+    "heat_half_c": 90.0, "heat_half_for_s": 30.0,
+    "heat_all_c": 95.0, "heat_all_for_s": 10.0,
+    "heat_thaw_below_c": 80.0, "heat_thaw_after_s": 120.0,
+    "sensor_sample_s": 5.0,          # how often the temperature is read
+    "sensor_max_age_s": 30.0,        # an older sensors.json reading counts as no reading (Windows)
+    "sensors_file": None,            # Windows default: %ProgramData%\EvoDevo\sensors.json
+    # no reading for no_reading_minutes -> one alert, then duty cycling at most workers_day
+    "no_reading_minutes": 5.0, "duty_on_minutes": 40.0, "duty_off_minutes": 10.0,
+    # rest breaks: after rest_every_minutes of active compute, freeze all for rest_minutes (0 = off)
+    "rest_every_minutes": 120.0, "rest_minutes": 10.0,
+    # day and night (in the top-level timezone)
+    "workers_day": 2, "workers_night": None,  # None: physical cores - 2
+    "day_start": "09:00", "day_end": "23:00",
+    # battery: freeze all after this long on battery (None = never); thaw when plugged in
+    "battery_pause_after_s": 120.0,
+    # RAM guard: below ram_free_min_gb free, freeze one more worker every ram_step_s (0 = off);
+    # thaw one per ram_thaw_after_s once at least ram_thaw_gb is free
+    "ram_free_min_gb": 2.0, "ram_step_s": 60.0, "ram_thaw_gb": 3.0, "ram_thaw_after_s": 120.0,
+    # worker process priority for Amendment 3 campaigns: low = BELOW_NORMAL (Windows), nice 10 (POSIX)
+    "worker_priority": "low",
+}
+_GOVERNOR_POSITIVE = ("heat_half_for_s", "heat_all_for_s", "heat_thaw_after_s", "sensor_sample_s",
+                      "sensor_max_age_s", "no_reading_minutes", "duty_on_minutes", "duty_off_minutes",
+                      "ram_step_s", "ram_thaw_after_s")
+_GOVERNOR_NONNEGATIVE = ("rest_every_minutes", "rest_minutes", "ram_free_min_gb", "ram_thaw_gb")
+
+
+def _clock_time(key: str, value) -> str:
+    """HH:MM (24 h); an unquoted 09:00 that PyYAML read as base-60 minutes is accepted."""
+    if isinstance(value, bool):
+        raise LocalConfigError(f"governor.{key} must be HH:MM, got {value!r}")
+    if isinstance(value, int):
+        if not 0 <= value < 24 * 60:
+            raise LocalConfigError(f"governor.{key} must be HH:MM, got {value!r}")
+        return f"{value // 60:02d}:{value % 60:02d}"
+    match = re.match(r"^([01]?[0-9]|2[0-3]):([0-5][0-9])$", str(value).strip())
+    if not match:
+        raise LocalConfigError(f"governor.{key} must be HH:MM (24 h), got {value!r}")
+    return f"{int(match.group(1)):02d}:{match.group(2)}"
+
+
+def governor_settings(raw: dict | None) -> dict:
+    """F4: the validated ``governor`` block of campaign.local.yaml with defaults filled in.
+
+    These settings decide only *when* trainings run, never what they compute
+    (AMENDMENT_3_1 §6), so they live in this git-ignored per-machine file and
+    never in a hash-locked campaign config. Unknown keys are refused, so a typo
+    cannot silently leave a default in force."""
+    block = (raw or {}).get(GOVERNOR_KEY)
+    if block is None:
+        block = {}
+    if not isinstance(block, dict):
+        raise LocalConfigError("governor must be a mapping of settings (see campaign.local.yaml.example)")
+    unknown = sorted(set(block) - set(GOVERNOR_DEFAULTS))
+    if unknown:
+        raise LocalConfigError(f"governor has unknown key(s) {unknown}; known: {sorted(GOVERNOR_DEFAULTS)}")
+    settings = dict(GOVERNOR_DEFAULTS)
+    for key, value in block.items():
+        if value is not None or key in ("workers_night", "sensors_file", "battery_pause_after_s"):
+            settings[key] = value
+    if not isinstance(settings["enabled"], bool):
+        raise LocalConfigError(f"governor.enabled must be true or false, got {settings['enabled']!r}")
+    for key in ("heat_half_c", "heat_all_c", "heat_thaw_below_c", *_GOVERNOR_POSITIVE, *_GOVERNOR_NONNEGATIVE):
+        value = settings[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise LocalConfigError(f"governor.{key} must be a number, got {value!r}")
+        if key in _GOVERNOR_POSITIVE and value <= 0:
+            raise LocalConfigError(f"governor.{key} must be greater than 0, got {value!r}")
+        if key in _GOVERNOR_NONNEGATIVE and value < 0:
+            raise LocalConfigError(f"governor.{key} must be at least 0, got {value!r}")
+        settings[key] = float(value)
+    if not settings["heat_thaw_below_c"] < settings["heat_half_c"] <= settings["heat_all_c"]:
+        raise LocalConfigError("governor heat thresholds must satisfy heat_thaw_below_c < heat_half_c <= heat_all_c, "
+                               f"got {settings['heat_thaw_below_c']:g} / {settings['heat_half_c']:g} / "
+                               f"{settings['heat_all_c']:g}")
+    if settings["rest_every_minutes"] > 0 and settings["rest_minutes"] <= 0:
+        raise LocalConfigError("governor.rest_minutes must be greater than 0 while rest_every_minutes is set")
+    if settings["ram_free_min_gb"] > 0 and settings["ram_thaw_gb"] < settings["ram_free_min_gb"]:
+        raise LocalConfigError("governor.ram_thaw_gb must be at least ram_free_min_gb")
+    for key in ("workers_day", "workers_night"):
+        value = settings[key]
+        if value is None and key == "workers_night":
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise LocalConfigError(f"governor.{key} must be a whole number of workers (at least 1), got {value!r}")
+    settings["day_start"] = _clock_time("day_start", settings["day_start"])
+    settings["day_end"] = _clock_time("day_end", settings["day_end"])
+    if settings["day_start"] == settings["day_end"]:
+        raise LocalConfigError("governor.day_start and day_end must differ")
+    battery = settings["battery_pause_after_s"]
+    if battery is not None and (isinstance(battery, bool) or not isinstance(battery, (int, float)) or battery < 0):
+        raise LocalConfigError(f"governor.battery_pause_after_s must be seconds (>= 0) or null, got {battery!r}")
+    settings["battery_pause_after_s"] = None if battery is None else float(battery)
+    if settings["worker_priority"] not in ("low", "normal"):
+        raise LocalConfigError(f"governor.worker_priority must be low or normal, got {settings['worker_priority']!r}")
+    if settings["sensors_file"] is not None and not isinstance(settings["sensors_file"], str):
+        raise LocalConfigError(f"governor.sensors_file must be a path, got {settings['sensors_file']!r}")
+    return settings

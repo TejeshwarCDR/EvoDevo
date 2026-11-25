@@ -98,6 +98,10 @@ def main(argv):
     output_root = world / "campaigns"
     root = output_root / args.campaign_id
     root.mkdir(parents=True, exist_ok=True)
+    # F4: this pre-governor test world runs with the governor off unless its
+    # campaign.local.yaml has a governor block (the F4 tests write one).
+    from evodevo.campaign import localcfg
+    localcfg.GOVERNOR_DEFAULTS["enabled"] = False
     local_config = world / "campaign.local.yaml"
     scheduler = CampaignScheduler(plan, args.campaign_id, output_root=str(output_root), workers=args.workers,
                                   mode=args.mode, no_mirror=True, local_config=str(local_config),

@@ -28,6 +28,50 @@
 # disk_free_alert_gb: 10
 # summary_include_fitness: false  # keeps outcome values out of routine messages
 
+# F4 governor: when trainings may run on THIS machine. Never changes a result
+# (AMENDMENT_3_1 §6), so it lives here and never in a hash-locked config. Every
+# freeze and thaw is reported with its reason (owner, heat, rest, schedule,
+# battery, ram). Defaults shown; unknown keys are refused.
+# governor:
+#   enabled: true
+#   # heat (°C, s): above 90 for 30 s -> freeze half the running workers (again after
+#   # each further 30 s); above 95 for 10 s -> freeze all + HIGH "overheat" alert;
+#   # thaw one worker per 2 min below 80.
+#   heat_half_c: 90
+#   heat_half_for_s: 30
+#   heat_all_c: 95
+#   heat_all_for_s: 10
+#   heat_thaw_below_c: 80
+#   heat_thaw_after_s: 120
+#   sensor_sample_s: 5
+#   sensor_max_age_s: 30          # Windows: an older sensors.json reading counts as none
+#   sensors_file: null            # Windows default %ProgramData%\EvoDevo\sensors.json
+#   # no reading for 5 min -> one alert, then duty cycling (40 min on, 10 min all frozen,
+#   # at most workers_day), until readings come back
+#   no_reading_minutes: 5
+#   duty_on_minutes: 40
+#   duty_off_minutes: 10
+#   # rest breaks: after 120 min of active compute, all frozen for 10 min (0 = off)
+#   rest_every_minutes: 120
+#   rest_minutes: 10
+#   # day and night, in `timezone` above (a day_start after day_end wraps midnight)
+#   workers_day: 2
+#   workers_night: null           # null = physical cores - 2
+#   day_start: "09:00"
+#   day_end: "23:00"
+#   # battery: all frozen after more than this many seconds on battery; thaw when plugged in (null = off)
+#   battery_pause_after_s: 120
+#   # RAM guard: below 2 GB free, freeze one more worker per minute; thaw one per 2 min at >= 3 GB (0 = off)
+#   ram_free_min_gb: 2
+#   ram_step_s: 60
+#   ram_thaw_gb: 3
+#   ram_thaw_after_s: 120
+#   # worker priority for Amendment 3 campaigns: low = BELOW_NORMAL (Windows) / nice 10 (POSIX)
+#   worker_priority: low
+#
+# The lab (a desktop with a validated worker count) usually wants the day count
+# equal to its worker count, e.g. `governor: {workers_day: 18}`, or `enabled: false`.
+
 # Earlier keys, still supported unchanged (the lab's current file needs no edit):
 # ntfy_topic_url: https://ntfy.example.org/your-private-topic   # used when there is no ntfy block
 # shell_command: ["/absolute/path/to/your-notifier", "--campaign", "evodevo"]

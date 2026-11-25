@@ -165,6 +165,8 @@ Copy `campaign.local.yaml.example` to `campaign.local.yaml`, then:
 
 `localcfg` currently accepts only lab, msi, i7 and mac (see F2 open questions), so acer and lenovo cannot set their own ID yet.
 
+**Governor (F4).** The heat governor, rest breaks, day and night worker counts, the battery pause and the RAM guard are set in the `governor:` block of the same file (all keys and defaults: `campaign.local.yaml.example`). They decide only when trainings run, never what they compute (AMENDMENT_3_1 §6), so they live only here and never in a hash-locked config. A malformed block refuses the launch. The defaults are for these laptops: 2 workers from 09:00 to 23:00, physical cores − 2 at night, workers at BELOW_NORMAL priority. Day and night follow `timezone`; this Python has no time-zone database on Windows unless the `tzdata` package is installed, and then day and night follow the laptop's own clock zone (`ctl status` says so).
+
 ## 7. Launch, status, stop
 
 All three subcommands work from any directory. The script finds the repository from its own location and uses `.venv\Scripts\python.exe` (override with `$env:EVODEVO_CAMPAIGN_PYTHON`).
@@ -264,3 +266,45 @@ Run these in order. Report to `results/a3/machine_reports/S2.md` (R8).
    - graceful stop, then `-Resume`;
    - `stop --kill`: no `python.exe` process of the campaign is left, then `-Resume`;
    - `Stop-Process -Id <scheduler pid> -Force`: the watchdog reports "scheduler process GONE" and the workers are gone.
+
+## 9. Temperature bridge (F4)
+
+The heat governor needs the CPU temperature, which Windows does not give a normal user. An elevated scheduled task, **"EvoDevo sensors"** (F7 installs it), runs `scripts\win\evodevo_sensors.ps1` in Windows PowerShell 5.1. Every 5 s it loads LibreHardwareMonitorLib, reads the CPU package temperature (Intel "CPU Package", AMD "Core (Tctl/Tdie)") and the hottest core, and writes them with a timestamp to `%ProgramData%\EvoDevo\sensors.json` (format `evodevo-sensors-v1`). If it cannot read a temperature (driver missing or blocked, unsupported CPU, library missing or not the pinned build) it writes `"status": "unavailable"` with the reason and keeps trying. The scheduler reads the file; a reading older than 30 s counts as none. After 5 minutes without a reading the governor sends one alert and falls back to duty cycling (40 min on, 10 min all frozen, at most the day worker count).
+
+**Pinned downloads** (both hashes checked against a download on 2026-11-26; GitHub reports the same digests):
+
+| What | URL | sha256 |
+|---|---|---|
+| LibreHardwareMonitor v0.9.6 (2026-02-14; uses PawnIO, not WinRing0) | https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/download/v0.9.6/LibreHardwareMonitor.zip | `086d9f1b5a99e643edc2cfaaac16051685b551e4c5ac0b32a57c58c0e529c001` |
+| `LibreHardwareMonitorLib.dll` inside that zip (.NET Framework 4.7.2 build; the script refuses any other) | (in the zip) | `6ebc194316536ba61af5be24508ad9fcbb2ecc685e716c12e787c79530f66bf0` |
+| PawnIO driver installer 2.1.0 (2026-02-12; LHM 0.9.6 contains the fix for this release) | https://github.com/namazso/PawnIO.Setup/releases/download/2.1.0/PawnIO_setup.exe | `a3a46226c5e2824f4cdd42be0eecbabfc672c86f7889710f5ab1e6ad385b47a0` |
+
+Do not use LibreHardwareMonitor 0.9.4 or earlier: they load the WinRing0 driver, which Windows Defender flags as vulnerable and blocks. `LibreHardwareMonitor.NET.10.zip` is a .NET 10 build and does not load in Windows PowerShell 5.1.
+
+**Install** (elevated PowerShell, from the repository):
+
+```powershell
+$dir = "$env:ProgramData\EvoDevo"
+New-Item -ItemType Directory -Force "$dir\LibreHardwareMonitor" | Out-Null
+Invoke-WebRequest https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/download/v0.9.6/LibreHardwareMonitor.zip -OutFile "$dir\LibreHardwareMonitor.zip"
+(Get-FileHash "$dir\LibreHardwareMonitor.zip" -Algorithm SHA256).Hash   # must be 086D9F1B...C001
+Expand-Archive "$dir\LibreHardwareMonitor.zip" "$dir\LibreHardwareMonitor" -Force
+Get-ChildItem "$dir\LibreHardwareMonitor" | Unblock-File
+Invoke-WebRequest https://github.com/namazso/PawnIO.Setup/releases/download/2.1.0/PawnIO_setup.exe -OutFile "$dir\PawnIO_setup.exe"
+(Get-FileHash "$dir\PawnIO_setup.exe" -Algorithm SHA256).Hash          # must be A3A46226...47A0
+& "$dir\PawnIO_setup.exe"                                               # installs the signed PawnIO driver
+```
+
+**Check by hand** (elevated): one reading, then look at it.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\win\evodevo_sensors.ps1 -Once
+Get-Content "$env:ProgramData\EvoDevo\sensors.json"      # "status": "ok", "package_c": ..., "hottest_core_c": ...
+```
+
+The scheduled task (F7) runs the same command without `-Once`, at startup, as an administrator ("Run with highest privileges"), restarting on failure. A named mutex keeps it to one copy. `ctl stop-oa` ends the task (`schtasks /End /TN "EvoDevo sensors"`) and `ctl resume-after-oa` starts it again (`schtasks /Run`); until F7 has installed it, both say "not configured". The PawnIO driver itself stays installed while the task is stopped. Whether the online-assessment proctoring software objects to an installed PawnIO driver is not known; check on the first laptop.
+
+**S2 additions:**
+- `-Once` gives `"status": "ok"` and a plausible temperature on each laptop (Intel msi and acer: "CPU Package"; AMD lenovo: "Core (Tctl/Tdie)");
+- `ctl status` of a running rehearsal shows `Governor: NN °C (sensors.json:CPU Package)`;
+- stop the task for 5 minutes: one "no temperature reading" alert arrives and duty cycling starts; start it again: "temperature readings back".

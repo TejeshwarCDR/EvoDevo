@@ -52,6 +52,7 @@ from . import events as campaign_events
 from . import intent as intent_mod
 from . import localcfg
 from .runcontrol import RunControl
+from .governor import Governor, resolve_zone
 from .plan import CampaignPlan, DecisionRecordError, PhasePlan
 from .production import PROFILE as PRODUCTION_CPU_PROFILE, WORKER_CPUS as PRODUCTION_WORKER_CPUS
 from .production import contract as production_contract
@@ -141,8 +142,19 @@ class CampaignScheduler:
     def __init__(self, plan, campaign_id: str, output_root="results/campaign", workers=DEFAULT_WORKERS,
                  mode="real", grace_s=120, mirror_dir=None, no_mirror=False,
                  allow_same_disk_mirror=False, prefetch=4, local_config=None,
-                 cpu_profile="standard", clock=None, override_cutoff=False, worker_priority="normal"):
+                 cpu_profile="standard", clock=None, override_cutoff=False, worker_priority=None):
         self.plan, self.campaign_id, self.mode, self.grace_s = plan, campaign_id, mode, grace_s
+        from .alerts import Notifier, load_local_config
+        local = load_local_config(local_config)
+        # F4: the governor block of campaign.local.yaml (Amendment 3 plans only).
+        # A malformed block refuses the launch rather than running ungoverned.
+        self.governor_settings = localcfg.governor_settings(local) if plan.amendment3 is not None else None
+        if worker_priority is None:
+            # F4: Amendment 3 workers run at low priority (BELOW_NORMAL / nice 10)
+            # unless governor.worker_priority says normal; every other plan, and
+            # an explicit --worker-priority, is unchanged.
+            worker_priority = (self.governor_settings["worker_priority"] if self.governor_settings is not None
+                               else "normal")
         if worker_priority not in platform_process.PRIORITIES:
             raise ValueError(f"unknown worker priority {worker_priority!r}")
         # F2: "low" lowers each worker's priority (nice 10 on POSIX, BELOW_NORMAL
@@ -152,8 +164,6 @@ class CampaignScheduler:
         self.allow_same_disk_mirror = allow_same_disk_mirror
         self.root = os.path.join(output_root, campaign_id)
         self.journal = ResultJournal(os.path.join(self.root, "journal.jsonl"))
-        from .alerts import Notifier, load_local_config
-        local = load_local_config(local_config)
         self.events = None
         if plan.amendment3 is not None:
             try:
@@ -184,18 +194,26 @@ class CampaignScheduler:
         # only. None for every other plan, and then nothing below changes.
         self._signal_stop = False
         self.control = None
+        self.governor = None
+        if plan.amendment3 is not None and self.governor_settings["enabled"]:
+            # The raw file, not localcfg.normalize: a machine_id normalize does not know must not stop the governor.
+            zone, zone_note = resolve_zone({"timezone": local.get("timezone")} if isinstance(local, dict) else {})
+            # Wall time, as the control thread: rest, battery and heat windows are real seconds.
+            self.governor = Governor(self.governor_settings, workers=self.affinity_plan.n_workers,
+                                     clock=time.time, zone=zone, zone_note=zone_note)
         if plan.amendment3 is not None:
             # Wall time, not self.clock: a freeze's ``until`` is a wall-clock instant,
             # and the injectable dispatch-cutoff clock must not be read by this thread.
             self.control = RunControl(self.root, workers=self.affinity_plan.n_workers, clock=time.time,
                                       on_event=self._control_event, should_release=lambda: self._signal_stop,
-                                      on_halt=self._control_halt)
+                                      on_halt=self._control_halt, governor=self.governor)
             if self.events is not None:
                 self.events.set_run_control(lambda: bool(self.control.frozen), self._control_summary)
 
-    def _control_event(self, kind, text, lines=(), notify=False):
+    def _control_event(self, kind, text, lines=(), notify=False, priority="default", details=None):
         if self.events is not None:
-            self.events.enqueue(self.events.control, kind, text, lines, notify=notify)
+            self.events.enqueue(self.events.control, kind, text, lines, notify=notify, priority=priority,
+                                details=details)
 
     def _control_halt(self, kind):
         """The control thread saw ``ctl stop`` (discard in-flight, exit) or ``ctl drain``."""
@@ -206,9 +224,13 @@ class CampaignScheduler:
         control = self.control
         if control is None:
             return None
-        return {"intent": control.intent, "frozen": bool(control.frozen), "worker_cap": control.cap,
-                "draining": bool(control.drain), "stopping": bool(control.abort),
-                "suspended": len(control.suspended)}
+        summary = {"intent": control.intent, "frozen": bool(control.frozen), "worker_cap": control.cap,
+                   "draining": bool(control.drain), "stopping": bool(control.abort),
+                   "suspended": len(control.suspended)}
+        if control.limits or control.governor is not None:
+            summary["limits"] = dict(control.limits)  # F4: reason -> limit
+            summary["reasons"] = control.binding_reasons()
+        return summary
 
     def _owner_halt(self) -> bool:
         """F3: a ``ctl drain`` or ``ctl stop`` is under way (False without run control)."""
@@ -1123,9 +1145,11 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
                         "(e.g. 2026-10-01T00:00); default now")
     parser.add_argument("--check-only", action="store_true",
                         help="run every launch refusal check, print the result, start nothing")
-    parser.add_argument("--worker-priority", choices=platform_process.PRIORITIES, default="normal",
+    parser.add_argument("--worker-priority", choices=platform_process.PRIORITIES, default=None,
                         help="F2: 'low' runs workers at nice 10 (POSIX) or BELOW_NORMAL (Windows); "
-                             "default 'normal' leaves them unchanged. Never result-affecting")
+                             "'normal' leaves them unchanged. Default: 'normal', except Amendment 3 "
+                             "plans, which follow governor.worker_priority in campaign.local.yaml "
+                             "(default low, F4). Never result-affecting")
     args = parser.parse_args(argv)
     # Direct invocation must not silently bypass the validated production
     # power contract.  The root production wrapper establishes these controls;
@@ -1213,6 +1237,15 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
     refusals += more
     if a2_record:
         launch_record["amendment2"] = a2_record
+    if plan.amendment3 is not None:
+        # F4: a malformed governor block in campaign.local.yaml refuses the launch.
+        try:
+            from .alerts import load_local_config
+            localcfg.governor_settings(load_local_config(args.local_config))
+        except localcfg.LocalConfigError as exc:
+            refusals.append(f"campaign.local.yaml: {exc}")
+        except Exception as exc:  # noqa: BLE001 -- unreadable YAML
+            refusals.append(f"campaign.local.yaml unreadable: {type(exc).__name__}: {exc}")
     a3_design = (plan.amendment3 or {}).get("design")
     if plan.amendment3 is not None and args.mode == "real" and not a3_design:
         refusals.append("real A3 launches require a derived machine plan")
@@ -1260,8 +1293,8 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         scheduler._manifest(artifact_stamp=stamp)
         with open(os.path.join(scheduler.root, "STAMP.txt"), "w", encoding="utf-8") as handle:
             handle.write(stamp + "\n")
-    if args.worker_priority != "normal":
-        scheduler._manifest(worker_priority=args.worker_priority)
+    if scheduler.worker_priority != "normal":
+        scheduler._manifest(worker_priority=scheduler.worker_priority)
     if platform_process.base.is_windows():
         # F2, Windows only: the scheduler and every worker it spawns live in one
         # kill-on-close Job Object; a stale stop request from an earlier segment

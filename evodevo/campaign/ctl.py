@@ -56,6 +56,7 @@ from evodevo.platform import process as platform_process
 from evodevo.platform import system as platform_system
 
 from . import intent as intent_mod
+from . import governor as governor_mod
 from . import localcfg, ntfy
 
 REPO_ROOT = platform_paths.REPO_ROOT
@@ -68,8 +69,11 @@ AUTORESUME_MAX_ATTEMPTS = 3   # relaunches within AUTORESUME_WINDOW_S before aut
 AUTORESUME_WINDOW_S = 2 * 3600.0
 AUTORESUME_FILE = "autoresume.json"
 BRIDGE_KEY = "temperature_bridge_command"
+# F4: on Windows the bridge is the elevated scheduled task F7 installs (scripts/win/evodevo_sensors.ps1).
+BRIDGE_TASK = "EvoDevo sensors"
 OUR_COMMAND = re.compile(r"(^|[\s\"'])-m\s+evodevo\.|evodevo\.ps1|(run|stop|status)_a3_campaign\.sh|"
-                         r"(run|stop|status)_campaign\.sh|with_cpu_power_cap\.sh|evodevo[._]temperature_bridge")
+                         r"(run|stop|status)_campaign\.sh|with_cpu_power_cap\.sh|evodevo[._]temperature_bridge|"
+                         r"evodevo_sensors\.ps1")
 MP_CHILD = re.compile(r"multiprocessing\.(spawn|resource_tracker|forkserver)|--multiprocessing-fork")
 WATCHDOG = re.compile(r"-m\s+evodevo\.campaign\.watchdog")
 TRANSCRIPT_TEE = re.compile(r"(^|/)tee\s.*transcript\.log")
@@ -446,15 +450,17 @@ def applied_words(state: dict | None) -> str:
     suspended = len(state.get("suspended_pids") or ())
     busy = len(state.get("busy_pids") or ())
     mode = state.get("mode")
+    reasons = state.get("reasons") or []
+    why = f" (reason: {', '.join(reasons)})" if reasons else ""
     if mode == "frozen":
-        return f"dispatch paused; {suspended} of {workers} worker processes suspended"
+        return f"dispatch paused; {suspended} of {workers} worker processes suspended{why}"
     if mode == "draining":
         return f"dispatching nothing new; {busy} training(s) finishing"
     if mode == "stopping":
         return "stopping: in-flight trainings are being discarded"
     cap = state.get("worker_cap")
     if cap is not None:
-        return (f"running with a worker cap of {cap} of {workers}; {busy - suspended} training(s) running"
+        return (f"running with a worker cap of {cap} of {workers}{why}; {busy - suspended} training(s) running"
                 + (f", {suspended} frozen until a running one finishes" if suspended else ""))
     return f"running on all {workers} workers ({busy} busy)"
 
@@ -560,9 +566,40 @@ def bridge_pid() -> int | None:
     return int(pid) if pid and platform_process.pid_alive(pid) else None
 
 
-def start_bridge(config_path, *, start=None) -> str:
+def bridge_task(action: str, *, run=subprocess.run, windows=None) -> str | None:
+    """F4, Windows: run or end the elevated "EvoDevo sensors" scheduled task.
+
+    Returns a line for the output, or None when this is not Windows or the task
+    does not exist (F7 installs it). A non-elevated user may run and end a task
+    its owner registered; the task itself holds the elevation."""
+    windows = platform_base.is_windows() if windows is None else windows
+    if not windows:
+        return None
+    try:
+        query = run(["schtasks", "/Query", "/TN", BRIDGE_TASK], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if query.returncode != 0:
+        return None
+    flag = {"run": "/Run", "end": "/End"}[action]
+    try:
+        result = run(["schtasks", flag, "/TN", BRIDGE_TASK], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"temperature bridge: scheduled task '{BRIDGE_TASK}' {action} FAILED ({type(exc).__name__}: {exc})"
+    verb = {"run": "started", "end": "stopped"}[action]
+    if result.returncode == 0:
+        return f"temperature bridge: scheduled task '{BRIDGE_TASK}' {verb}"
+    detail = (result.stderr or result.stdout or "").strip().splitlines()
+    return (f"temperature bridge: scheduled task '{BRIDGE_TASK}' {action} FAILED"
+            + (f" ({detail[-1]})" if detail else f" (exit {result.returncode})"))
+
+
+def start_bridge(config_path, *, start=None, run=subprocess.run) -> str:
     command = bridge_command(config_path)
     if not command:
+        task = bridge_task("run", run=run)
+        if task:
+            return task
         return f"temperature bridge: not configured on this machine ({BRIDGE_KEY} absent), nothing to start"
     running = bridge_pid()
     if running:
@@ -579,8 +616,10 @@ def start_bridge(config_path, *, start=None) -> str:
 
 class Controller:
     def __init__(self, args, *, out=print, publish=None, start=None, sleep=time.sleep, table=None,
-                 kill_tree=None, end=None, scope=None, clock=time.time, relaunch_wait_s=RELAUNCH_WAIT_S):
+                 kill_tree=None, end=None, scope=None, clock=time.time, relaunch_wait_s=RELAUNCH_WAIT_S,
+                 run=subprocess.run):
         self.args = args
+        self.run = run  # F4: schtasks for the Windows temperature bridge
         self.out = out
         self.publish = publish
         self.start = start
@@ -605,7 +644,7 @@ class Controller:
         state = intent_mod.describe(record, report.zone)
         self.out(f"{campaign.id}: {state}" + ("" if changed else " (unchanged)") + f" - {words}")
         report.event(campaign, f"{verb}: {record['intent'] if record else '?'}" + ("" if changed else " (no change)"),
-                     [f"state: {state}", words, *lines], by=intent_mod.who("ctl"),
+                     [f"state: {state}", words, *lines, "reason: owner"], by=intent_mod.who("ctl"),
                      reason=getattr(self.args, "reason", None))
         return 0
 
@@ -631,6 +670,16 @@ class Controller:
         if pid:
             self.out(f"Applied: {applied_words(state)}"
                      + (f" (revision {state.get('revision')})" if state else ""))
+            if state and state.get("limits"):
+                self.out("Limits (the smallest applies):")
+                for line in governor_mod.describe_limits(state["limits"], state.get("workers") or 0,
+                                                         when=report.when):
+                    self.out(f"  {line}")
+            if state and "governor" in state:
+                self.out(governor_mod.summary_line(state["governor"]).replace("governor:", "Governor:", 1))
+                note = ((state["governor"] or {}).get("schedule") or {}).get("zone_note")
+                if note:
+                    self.out(f"  time zone: {note}")
         if beat.get("ts"):
             self.out(f"Heartbeat: {now - float(beat['ts']):.0f} s ago ({beat.get('state')}, in flight "
                      f"{beat.get('inflight')})")
@@ -795,7 +844,8 @@ class Controller:
         mine = process_ancestors(table, os.getpid())
         found = our_processes(table, exclude=mine, groups=groups, extra_pids=extra, scope=self.scope)
         self.out(f"watchdog loops: {watchdog_count} stopped" if watchdog_count else "watchdog loops: none running")
-        self.out(f"temperature bridge: {'stopped (pid ' + str(extra[0]) + ')' if extra else 'not running'}")
+        task = bridge_task("end", run=self.run) if not extra else None
+        self.out(task or f"temperature bridge: {'stopped (pid ' + str(extra[0]) + ')' if extra else 'not running'}")
         if found:
             self.out(f"ending {len(found)} EvoDevo process(es): "
                      + "; ".join(f"{pid} ({why})" for pid, (_c, why) in sorted(found.items())))
@@ -821,7 +871,7 @@ class Controller:
 
     def resume_after_oa(self, campaigns) -> int:
         config_path = local_config_path(self.args, campaigns[0] if campaigns else None)
-        self.out(start_bridge(config_path, start=self.start))
+        self.out(start_bridge(config_path, start=self.start, run=self.run))
         code = 0
         for campaign in campaigns:
             record = intent_mod.read(campaign.dir)

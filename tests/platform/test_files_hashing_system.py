@@ -292,7 +292,9 @@ def test_machine_reexports_the_platform_layer():
     from evodevo.platform import process
     assert machine.pid_alive is process.pid_alive and machine.group_alive is process.group_alive
     assert machine.disk_free_gb is system.disk_free_gb and machine.physical_cores is system.physical_cores
-    assert machine.read_heat("windows") == {"available": False, "hot": False, "reason": "not available (Windows)"}
+    # F4: Windows heat comes from the temperature bridge's sensors.json; without one it is "no reading".
+    heat = machine.read_heat("windows", sensors_file=str(REPO / "does" / "not" / "exist" / "sensors.json"))
+    assert heat["available"] is False and heat["hot"] is False and "does not exist" in heat["reason"]
     assert machine.platform_kind() == base.kind()
     assert system.disk_free_gb(REPO / "does" / "not" / "exist") > 0
 

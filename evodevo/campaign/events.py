@@ -71,6 +71,8 @@ TAGS = {
     "run_complete": ["white_check_mark"], "progress": ["chart_with_upwards_trend"],
     "eta_shift": ["hourglass"], "infra_failure": ["warning"], "stall": ["rotating_light"],
     "control": ["joystick"], "freeze_ended": ["joystick"],
+    "governor_freeze": ["snowflake"], "governor_thaw": ["sunny"], "overheat": ["fire", "rotating_light"],
+    "no_temperature": ["thermometer", "warning"], "temperature_back": ["thermometer"],
     "disk_low": ["floppy_disk", "warning"], "heat": ["fire", "warning"],
     "block_skipped": ["fast_forward"], "drained": ["octagonal_sign"], "complete": ["tada"],
     "milestone_failure": ["warning"], "mirror_failure": ["warning"],
@@ -585,9 +587,13 @@ class CampaignEvents:
             self.notifier.close(max(0.0, self._close_deadline - time.monotonic()))
 
     @_guarded
-    def control(self, kind, text, lines=(), *, notify=False, details=None):
-        """F3 run-control notices from the scheduler (freeze applied, freeze ended...)."""
-        return self.emit(kind if kind in TAGS else "control", text, lines, priority="default",
+    def control(self, kind, text, lines=(), *, notify=False, details=None, priority="default"):
+        """F3 run-control notices from the scheduler (freeze applied, freeze ended...).
+
+        F4: governor freezes and thaws (kinds governor_freeze/governor_thaw,
+        overheat, no_temperature, temperature_back) carry their own priority
+        and their reason in ``details``."""
+        return self.emit(kind if kind in TAGS else "control", text, lines, priority=priority,
                          details=details, notify=notify)
 
     @_guarded
