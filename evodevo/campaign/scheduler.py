@@ -35,6 +35,8 @@ from evodevo.evolution.logging import RunLogger
 from evodevo.parallel.affinity import current_affinity, pin_current_process
 from evodevo.parallel.topology import AffinityPlan, allocation_order, cpu_slots, detect_topology
 from evodevo.parallel.worker_pool import EvaluationPool
+from evodevo.platform import files as platform_files
+from evodevo.platform import process as platform_process
 from evodevo.morphology.metrics import body_hash as compute_body_hash
 from evodevo.morphology.validate import validate_body, validation_kwargs
 
@@ -137,8 +139,14 @@ class CampaignScheduler:
     def __init__(self, plan, campaign_id: str, output_root="results/campaign", workers=DEFAULT_WORKERS,
                  mode="real", grace_s=120, mirror_dir=None, no_mirror=False,
                  allow_same_disk_mirror=False, prefetch=4, local_config=None,
-                 cpu_profile="standard", clock=None, override_cutoff=False):
+                 cpu_profile="standard", clock=None, override_cutoff=False, worker_priority="normal"):
         self.plan, self.campaign_id, self.mode, self.grace_s = plan, campaign_id, mode, grace_s
+        if worker_priority not in platform_process.PRIORITIES:
+            raise ValueError(f"unknown worker priority {worker_priority!r}")
+        # F2: "low" lowers each worker's priority (nice 10 on POSIX, BELOW_NORMAL
+        # on Windows); "normal" (the default, and every earlier launcher) leaves
+        # workers exactly as before.
+        self.worker_priority = worker_priority
         self.allow_same_disk_mirror = allow_same_disk_mirror
         self.root = os.path.join(output_root, campaign_id)
         self.journal = ResultJournal(os.path.join(self.root, "journal.jsonl"))
@@ -206,7 +214,7 @@ class CampaignScheduler:
         temporary = path + ".tmp"
         with open(temporary, "w") as handle:
             json.dump(current, handle, indent=2, sort_keys=True)
-        os.replace(temporary, path)
+        platform_files.replace(temporary, path)
 
     @staticmethod
     def _worker_rss_bytes(pids):
@@ -231,7 +239,7 @@ class CampaignScheduler:
                        "worker_pids": list(worker_pids),
                        "worker_rss_bytes": self._worker_rss_bytes(worker_pids),
                        "updated_at": time.time()}, handle)
-        os.replace(temporary, path)
+        platform_files.replace(temporary, path)
 
     def _make_run(self, run_plan):
         encoder, config = encoder_and_config_for(run_plan)
@@ -254,7 +262,7 @@ class CampaignScheduler:
                             handle.writelines(lines[:count])
                             handle.flush()
                             os.fsync(handle.fileno())
-                        os.replace(temporary, path)
+                        platform_files.replace(temporary, path)
         logger = RunLogger(directory, encoder=run_plan.arm, seed=run_plan.seed, append=state is not None)
         options = {"arm": run_plan.arm, "valid_first": self.plan.amendment3 is not None}
         run = (EvolutionRun.from_state(encoder, config, state, **options) if state is not None
@@ -543,7 +551,7 @@ class CampaignScheduler:
             json.dump(all_metrics, handle, indent=2, sort_keys=True)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, metrics_path)
+        platform_files.replace(temporary, metrics_path)
 
     def _core_kinds(self):
         return {core.logical_id: core.kind for core in self.topology.cores}
@@ -658,8 +666,10 @@ class CampaignScheduler:
         old_int, old_term = signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)
         signal.signal(signal.SIGINT, self._request_stop)
         signal.signal(signal.SIGTERM, self._request_stop)
+        pool_options = {"worker_priority": "low"} if self.worker_priority == "low" else {}
         pool = (EvaluationPool(self.affinity_plan.n_workers, self.affinity_plan, "real", max_retries=2,
-                               ignore_sigint=True, shutdown_empty_pool=self.plan.amendment3 is not None) if self.mode in {"real", "validation"} else None)
+                               ignore_sigint=True, shutdown_empty_pool=self.plan.amendment3 is not None,
+                               **pool_options) if self.mode in {"real", "validation"} else None)
         try:
             for unit in self.plan.units():  # D7 barrier: no phase interleaving.
                 if not self._execute_unit(unit, pool, phase_status, outputs):
@@ -974,6 +984,9 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
                         "(e.g. 2026-10-01T00:00); default now")
     parser.add_argument("--check-only", action="store_true",
                         help="run every launch refusal check, print the result, start nothing")
+    parser.add_argument("--worker-priority", choices=platform_process.PRIORITIES, default="normal",
+                        help="F2: 'low' runs workers at nice 10 (POSIX) or BELOW_NORMAL (Windows); "
+                             "default 'normal' leaves them unchanged. Never result-affecting")
     args = parser.parse_args(argv)
     # Direct invocation must not silently bypass the validated production
     # power contract.  The root production wrapper establishes these controls;
@@ -1080,7 +1093,7 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         args.mode, args.grace_s, args.mirror_dir, args.no_mirror,
         allow_same_disk_mirror=args.allow_same_disk_mirror, prefetch=args.prefetch,
         local_config=args.local_config, cpu_profile=args.cpu_profile,
-        override_cutoff=args.override_cutoff)
+        override_cutoff=args.override_cutoff, worker_priority=args.worker_priority)
     if args.override_cutoff:
         overrides = list(scheduler._read_manifest().get("cutoff_overrides", [])) if args.resume else []
         overrides.append({"at": time.time(), "stop_dispatch_at": (plan.amendment3 or {}).get("stop_dispatch_at")})
@@ -1108,8 +1121,19 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         scheduler._manifest(artifact_stamp=stamp)
         with open(os.path.join(scheduler.root, "STAMP.txt"), "w", encoding="utf-8") as handle:
             handle.write(stamp + "\n")
-    with open(os.path.join(scheduler.root, "scheduler.pgid"), "w", encoding="ascii") as handle:
-        handle.write(str(os.getpgrp()) + "\n")
+    if args.worker_priority != "normal":
+        scheduler._manifest(worker_priority=args.worker_priority)
+    if platform_process.base.is_windows():
+        # F2, Windows only: the scheduler and every worker it spawns live in one
+        # kill-on-close Job Object; a stale stop request from an earlier segment
+        # is cleared, a new one stops the run gracefully (there is no SIGINT for
+        # a detached process); idle sleep is blocked while the scheduler runs.
+        platform_process.clear_stop_request(scheduler.root)
+        scheduler._manifest(process_tree=platform_process.contain_process_tree(
+            platform_process.job_name(campaign_id)), sleep_inhibitor_held=platform_process.keep_awake())
+        platform_process.watch_stop_requests(scheduler.root, lambda: scheduler._request_stop(None, None))
+    platform_files.atomic_write_text(os.path.join(scheduler.root, "scheduler.pgid"),
+                                     str(platform_process.process_group_id()) + "\n")
     scheduler.run()
     if scheduler.stop_requested:
         print(f"Resume: {resume_command(args, campaign_id)}", flush=True)

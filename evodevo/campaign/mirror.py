@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -194,6 +193,8 @@ def sync(source, mirror_dir, *, alert_manager=None, location_policy=None):
                 raise ValueError("mirror location refused: " + "; ".join(refusals))
         # Phase-end and six-hour syncs can coincide. Lock the source
         # directory itself, leaving no extra campaign artifact behind.
+        import fcntl  # POSIX only; the rsync mirror is not offered on Windows (F2)
+
         lock_fd = os.open(source, os.O_RDONLY)
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
         target.mkdir(parents=True, exist_ok=True)

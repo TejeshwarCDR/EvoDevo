@@ -16,7 +16,10 @@ reason to fork the evaluation logic.
 from __future__ import annotations
 
 import os
-import resource
+try:
+    import resource
+except ImportError:  # Windows has no resource module (F2)
+    resource = None
 import signal
 import sys
 import tempfile
@@ -122,6 +125,16 @@ def _read_and_close(f) -> Optional[str]:
     data = f.read().decode("utf-8", errors="replace")
     f.close()
     return data
+
+
+def _peak_rss_mb_without_resource() -> float:
+    """Windows (F2): peak working set in MiB via psutil, 0.0 when psutil is missing."""
+    try:
+        import psutil
+        info = psutil.Process().memory_info()
+        return getattr(info, "peak_wset", info.rss) / (1024.0 * 1024.0)
+    except Exception:  # noqa: BLE001 -- telemetry only
+        return 0.0
 
 
 def run_task(task: EvaluationTask, mode: str, timeout_s: Optional[float]) -> WorkerResult:
@@ -253,7 +266,8 @@ def run_task(task: EvaluationTask, mode: str, timeout_s: Optional[float]) -> Wor
         stderr_text = _read_and_close(err_f)
 
     wall_clock_s = time.time() - start
-    peak_rss_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    peak_rss_mb = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0 if resource is not None
+                   else _peak_rss_mb_without_resource())
 
     is_failure = error is not None or timed_out
 

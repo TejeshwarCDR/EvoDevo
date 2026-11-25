@@ -34,6 +34,7 @@ from evodevo.encoders.registry import get_encoder
 from evodevo.experiments.benchmark import BenchmarkConfig, _resolved_arm_kwargs
 from evodevo.experiments.grid_settings import GRID_DECISIONS_FORMAT
 from evodevo.extension.a3_io import ROOT, provenance, sha256, write_json
+from evodevo.platform import files as platform_files
 from evodevo.morphology.metrics import body_metrics
 from evodevo.morphology.validate import validate_body
 
@@ -582,7 +583,7 @@ def run_study(sizes, n, seed, out, decisions, workers=1):
     record["provenance"]["raw_sha256"] = {
         f"grid_{r['size']}.json": sha256(out / f"grid_{r['size']}.json") for r in results}
     write_json(decisions, record)
-    decisions.with_suffix(".md").write_text(render_decisions(record))
+    platform_files.atomic_write_text(decisions.with_suffix(".md"), render_decisions(record))
     plots(results, out)
     print(f"grid-study: wrote {decisions}; full={settings['full']}", flush=True)
     return record

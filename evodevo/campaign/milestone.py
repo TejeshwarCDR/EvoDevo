@@ -66,9 +66,8 @@ def floor_effect_rows(data, finals, task):
 
 def _atomic_text(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
-    os.replace(temporary, path)
+    from evodevo.platform import files as platform_files  # F2: UTF-8, LF and a Windows-safe replace
+    platform_files.atomic_write_text(path, text, temporary=path.with_suffix(path.suffix + ".tmp"))
 
 
 def _csv(path, rows, fields):

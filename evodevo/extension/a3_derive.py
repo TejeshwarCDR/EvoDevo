@@ -17,7 +17,9 @@ from evodevo.core.config import ExperimentConfig
 from evodevo.evolution.samplers import arm_stream_entropy
 from evodevo.experiments.benchmark import BenchmarkConfig, _resolved_arm_kwargs, check_fairness, resolve_configs
 from evodevo.experiments.lock_hash import compute_lock_hash
-from .a3_io import ROOT, sha256, write_json
+from evodevo.platform import files as platform_files
+
+from .a3_io import ROOT, posix, posix_key, sha256, write_json
 from .a3_measure import DOCS, SCREEN, b18
 
 FORMAT = "evodevo-a3-machine-decisions-v1"
@@ -49,7 +51,7 @@ def dump(value):
 
 def rel(path):
     path = Path(path).resolve()
-    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+    return posix(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else posix(path)
 
 
 def resolve(path):
@@ -58,7 +60,7 @@ def resolve(path):
 
 
 def _load(path):
-    return json.loads(resolve(path).read_text())
+    return json.loads(resolve(path).read_text(encoding="utf-8"))
 
 
 def _production(value, name, allow_test, rehearsal=None):
@@ -345,7 +347,8 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
         for task in screen_record["selected"].values():
             if benches["mac"]["cells"][f"{task}|5"]["protocol_timesteps"] != budget(screen_record["tasks"][task]["ppo_timesteps"]):
                 raise ValueError("mac benchmark was extrapolated to a different screened budget")
-    cache = I2.read_text().startswith("STATUS: PASS") and "Cache equivalence" in I2.read_text()
+    i2_text = I2.read_text(encoding="utf-8")
+    cache = i2_text.startswith("STATUS: PASS") and "Cache equivalence" in i2_text
     if machine == "i7":
         if "i7" not in benches:
             raise ValueError("i7 derive requires the i7 benchmark")
@@ -460,7 +463,7 @@ def derive(machine, screen=None, grid=DEFAULT_GRID, bench=(), lab_estimate=DEFAU
     record = {"format": FORMAT, "status": "FINAL", "label": label,
               "machine": machine, "campaign_id": campaign_id, "workers": workers, "plan_start": start,
               "commit": commit or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-              "inputs": {rel(p): sha256(p) for p in sorted(set(sources))},
+              "inputs": {rel(p): sha256(p) for p in sorted(set(sources), key=posix_key)},
               "arguments": {"screen": rel(screen_path) if screen_record else None, "grid": rel(grid_path),
                             "bench": sorted(rel(p) for p in bench), "lab_estimate": rel(estimate_path),
                             **({"rehearsal": rel(resolve(rehearsal))} if spec else {})},
@@ -484,8 +487,8 @@ def write(machine, **kwargs):
     config_path, record_path = paths(machine, kwargs.get("output_root", ROOT), rehearsal)
     write_json(record_path, record)
     config_path.parent.mkdir(parents=True, exist_ok=True)
-    config_path.write_text(render_yaml(record, record_path))
-    record_path.with_suffix(".md").write_text(render_md(record))
+    platform_files.atomic_write_text(config_path, render_yaml(record, record_path))
+    platform_files.atomic_write_text(record_path.with_suffix(".md"), render_md(record))
     return record
 
 
@@ -515,7 +518,7 @@ def check(machine, *, output_root=ROOT, allow_test=False, rehearsal=False):
         expected = {record_path: dump(fresh), record_path.with_suffix(".md"): render_md(fresh),
                     config_path: render_yaml(fresh, record_path)}
         problems = [f"{p}: differs byte-for-byte from derivation (hand edit?)"
-                    for p, text in expected.items() if not p.is_file() or p.read_text() != text]
+                    for p, text in expected.items() if not p.is_file() or p.read_text(encoding="utf-8") != text]
         plan = CampaignPlan.from_benchmark(BenchmarkConfig.from_yaml(str(config_path)), allow_test_record=allow_test)
         if plan.config_hash != fresh["plan_hash"]:
             problems.append("A3 plan hash differs")

@@ -11,6 +11,12 @@ Heat, per platform (Amendment 3 I5 item 3):
 - macOS: ``pmset -g therm``; hot when it reports a ``CPU_Speed_Limit`` below 100.
   Apple silicon exposes no package temperature without root.
 - WSL: no sensors reach the guest; reported as "not available", never alerted.
+- Windows (F2): no package temperature without vendor drivers or admin WMI;
+  reported as "not available", never alerted.
+
+Liveness, disk, cores and the platform kind live in :mod:`evodevo.platform`
+(F2), which this module re-exports so the watchdog and the event stream keep
+their imports; their Linux and macOS behaviour is unchanged.
 """
 from __future__ import annotations
 
@@ -20,25 +26,17 @@ import os
 import re
 import shutil
 import subprocess
-import sys
+
+from evodevo.platform import base as _platform
+from evodevo.platform.process import group_alive, pid_alive  # noqa: F401 (re-exported)
+from evodevo.platform.system import disk_free_gb, physical_cores  # noqa: F401 (re-exported)
 
 HOT_C = 95.0
 
 
 def platform_kind() -> str:
-    """"macos", "wsl", "linux" or "other"."""
-    if sys.platform == "darwin":
-        return "macos"
-    if sys.platform.startswith("linux"):
-        for path in ("/proc/sys/kernel/osrelease", "/proc/version"):
-            try:
-                with open(path, encoding="ascii", errors="replace") as handle:
-                    if "microsoft" in handle.read().lower():
-                        return "wsl"
-            except OSError:
-                continue
-        return "linux"
-    return "other"
+    """"windows", "macos", "wsl", "linux" or "other"."""
+    return _platform.kind()
 
 
 def _hwmon_package_c(root="/sys/class/hwmon"):
@@ -95,6 +93,8 @@ def read_heat(kind=None, *, runner=subprocess.run, hwmon_root="/sys/class/hwmon"
     try:
         if kind == "wsl":
             return {"available": False, "hot": False, "reason": "not available (WSL)"}
+        if kind == "windows":
+            return {"available": False, "hot": False, "reason": "not available (Windows)"}
         if kind == "macos":
             result = runner(["pmset", "-g", "therm"], capture_output=True, text=True, timeout=10)
             limit = parse_pmset_therm(result.stdout)
@@ -118,81 +118,3 @@ def heat_text(heat: dict) -> str:
     if "cpu_speed_limit" in heat:
         return f"CPU speed limit {heat['cpu_speed_limit']}%"
     return "available"
-
-
-def disk_free_gb(path) -> float | None:
-    """Free space at ``path`` (or its nearest existing ancestor), in GB (1e9 bytes)."""
-    path = os.path.abspath(str(path))
-    while not os.path.exists(path):
-        parent = os.path.dirname(path)
-        if parent == path:
-            return None
-        path = parent
-    try:
-        return shutil.disk_usage(path).free / 1e9
-    except OSError:
-        return None
-
-
-def physical_cores(kind=None) -> int:
-    """Physical core count (falls back to the logical count)."""
-    kind = kind or platform_kind()
-    if kind == "macos":
-        try:
-            return int(subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True,
-                                      text=True, timeout=10).stdout.strip())
-        except (OSError, ValueError, subprocess.SubprocessError):
-            pass
-    if kind in ("linux", "wsl"):
-        cores, physical, core = set(), None, None
-        try:
-            with open("/proc/cpuinfo", encoding="ascii", errors="replace") as handle:
-                for line in handle:
-                    if line.startswith("physical id"):
-                        physical = line.split(":", 1)[1].strip()
-                    elif line.startswith("core id"):
-                        core = line.split(":", 1)[1].strip()
-                    elif not line.strip():
-                        if core is not None:
-                            cores.add((physical, core))
-                        physical = core = None
-            if core is not None:
-                cores.add((physical, core))
-        except OSError:
-            pass
-        if cores:
-            return len(cores)
-    return os.cpu_count() or 1
-
-
-def pid_alive(pid) -> bool | None:
-    """True/False, or None when ``pid`` is not a usable number."""
-    try:
-        pid = int(pid)
-    except (TypeError, ValueError):
-        return None
-    if pid <= 1:
-        return None
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
-def group_alive(pgid) -> bool | None:
-    try:
-        pgid = int(pgid)
-    except (TypeError, ValueError):
-        return None
-    if pgid <= 1:
-        return None
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True

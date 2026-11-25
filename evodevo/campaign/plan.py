@@ -48,7 +48,8 @@ def check_not_superseded(path: Path) -> None:
     except (OSError, ValueError):
         return
     same_path = path.resolve() == (REPO_ROOT / retired["superseded_path"]).resolve()
-    same_content = path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == retired["sha256"]
+    from evodevo.platform.hashing import file_sha256  # F2: line-ending independent, as derive
+    same_content = path.is_file() and file_sha256(path) == retired["sha256"]
     if same_path or same_content:
         raise DecisionRecordError(
             f"the 3-task extension campaign plan does not exist: decision record {path} is the preflight "

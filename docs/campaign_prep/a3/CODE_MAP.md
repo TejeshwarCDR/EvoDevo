@@ -160,3 +160,9 @@ CLI: `python -m evodevo.extension <preflight|derive|check|amend2 …>` (`__main_
   - `~/Academics/FYP/archive/STATE_SNAPSHOT_2026-10-15.md`: an older read-only code snapshot moved out of the repo on 2026-11-24.
   - A second, older clone `~/Academics/FYP_Trial/EvoGym_Project` (HEAD `7774f76`, the original campaign's commit, with extra untracked analysis packages). **Not touched and not used by Amendment 3.**
 - **Local-only, not used by Amendment 3:** git branches `backup/dropped-stash-smoke-test`, `backup/dropped-stash-wip`, `backup/pre-rewrite-local`, `main` (local copy), and the worktree `worktree-agent-a0a83c152ec67c94c` at `.claude/worktrees/agent-a0a83c152ec67c94c` (branch of the same name, HEAD `8399751`). Left exactly as they are.
+
+## q. Platform layer (added in F2, after the I0 snapshot)
+
+- `evodevo/platform/` (stdlib only) is the one place for OS differences: `process` (spawn context, `scheduler.pgid` value, liveness, Windows Job Objects, `terminate_tree`, psutil suspend/resume, priority, CPU time, detached start, `stop.request`), `files` (temp file + `os.replace` with Windows retries, retrying reads, `try_lock_exclusive`/`locked`), `hashing` (CRLF-normalised file hashes; `tracked_crlf_files`), `system` (disk, physical cores, battery, process list), `paths` (state/heartbeat/log file names; launcher logs in `results/a3/logs/<id>/`), `winapi` (kernel32 via ctypes, Windows only). `python -m evodevo.platform stop|alive` is the interim stop CLI.
+- Users: scheduler (`cli_main` Windows block, `--worker-priority`), `parallel/worker_pool.py` (spawn context, `worker_priority`), `campaign/{events,watchdog,alerts,machine,a3_launch}.py`, `extension/{a3_io,a3_derive,a3_measure,amend2}.py`, `campaign/{amend2,plan}.py` (hashes).
+- Windows launcher: `scripts/win/evodevo.ps1` (launch / status / ctl) over `python -m evodevo.campaign.a3_launch launch-windows|status|checklist --profile windows`. Setup: `docs/campaign_prep/a3/WINDOWS_SETUP.md`.

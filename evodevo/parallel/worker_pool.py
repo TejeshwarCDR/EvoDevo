@@ -14,8 +14,9 @@ process happened to have imported/initialized before the fork. `spawn`
 starts each worker as a brand-new Python interpreter that imports only what
 it explicitly needs, in an order this module controls -- slower to start
 than fork, but the only mode that is actually safe here. See
-`multiprocessing.get_context("spawn")` below; this is not configurable per
-call, deliberately.
+`spawn_context()` below (evodevo.platform.process, which returns
+`multiprocessing.get_context("spawn")` on every platform, Windows included);
+this is not configurable per call, deliberately.
 
 WHY one thread per worker: PyTorch, NumPy's BLAS backend, and OpenMP all
 default to using every logical CPU for their own internal thread pool. If
@@ -59,6 +60,7 @@ from typing import Any, Iterable, Iterator, Optional
 from evodevo.parallel.affinity import pin_current_process
 from evodevo.parallel.threading_control import configure_threading
 from evodevo.parallel.topology import AffinityPlan
+from evodevo.platform.process import spawn_context
 
 # Populated once per worker process by _worker_initializer, read by
 # evodevo.parallel.evaluator_entry.run_task. Lives here (not in
@@ -136,7 +138,7 @@ def _run_ppo_task(task, timeout_s, attempt_token=0):
 
 
 def _worker_initializer(slot_queue, slots: tuple, ignore_sigint: bool = False,
-                        active_tokens=None, worker_pids=None) -> None:
+                        active_tokens=None, worker_pids=None, worker_priority=None) -> None:
     """Runs once, in a fresh spawned worker process, before that worker
     processes any task. Order is load-bearing -- see module docstring."""
     # (1) Pin thread counts BEFORE any heavy import. This is the entire
@@ -158,6 +160,15 @@ def _worker_initializer(slot_queue, slots: tuple, ignore_sigint: bool = False,
         # inherited mask; subsequent group SIGINTs are ignored normally.
         if hasattr(signal, "pthread_sigmask"):
             signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGINT})
+
+    # (1c) F2: an explicitly requested lower priority (nice 10 on POSIX,
+    # BELOW_NORMAL on Windows). None -- every pool that does not ask -- leaves
+    # the worker exactly as before. Changes only when it runs, never what.
+    priority_result = None
+    if worker_priority is not None:
+        from evodevo.platform.process import apply_priority
+
+        priority_result = apply_priority(worker_priority)
 
     # (2) Claim this worker's slot index (0..n_workers-1) from the shared
     # queue -- whichever worker asks first gets slot 0, etc. Order across
@@ -194,6 +205,8 @@ def _worker_initializer(slot_queue, slots: tuple, ignore_sigint: bool = False,
             "active_tokens": active_tokens,
         }
     )
+    if priority_result is not None:
+        _WORKER_STATE["priority_result"] = priority_result
 
 
 @dataclass(frozen=True)
@@ -289,6 +302,7 @@ class EvaluationPool:
         max_retries: int = 1,
         ignore_sigint: bool = False,
         shutdown_empty_pool: bool = False,
+        worker_priority: Optional[str] = None,
     ):
         if n_workers < 1:
             raise ValueError(f"n_workers must be >= 1, got {n_workers}")
@@ -303,6 +317,7 @@ class EvaluationPool:
         self.max_retries = max_retries
         self.ignore_sigint = ignore_sigint
         self.shutdown_empty_pool = shutdown_empty_pool
+        self.worker_priority = worker_priority
 
         # Lazy import: safe here, this is parent-process-only code and never
         # runs inside a fresh worker's bootstrap (see module docstring).
@@ -310,7 +325,7 @@ class EvaluationPool:
 
         self._run_task = run_task
 
-        self._ctx = multiprocessing.get_context("spawn")
+        self._ctx = spawn_context()
         self._executor: Optional[ProcessPoolExecutor] = None
         self._ppo_inflight = 0  # read-only operational telemetry for campaign dashboard
         self._ppo_futures: dict = {}
@@ -357,7 +372,8 @@ class EvaluationPool:
                 mp_context=self._ctx,
                 initializer=_worker_initializer,
                 initargs=(slot_queue, self.plan.slots, self.ignore_sigint,
-                          self._ppo_active_tokens, self._ppo_worker_pids),
+                          self._ppo_active_tokens, self._ppo_worker_pids)
+                + ((self.worker_priority,) if self.worker_priority is not None else ()),
             )
             if self.ignore_sigint:
                 # ProcessPoolExecutor normally spawns lazily on submit. A

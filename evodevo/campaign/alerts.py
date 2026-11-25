@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import fcntl
 import json
 import os
 import shlex
@@ -17,6 +16,8 @@ from pathlib import Path
 import yaml
 
 from evodevo.preflight.telemetry import thermal_throttle_is_genuine
+
+from evodevo.platform import files as platform_files
 
 from . import localcfg, ntfy
 
@@ -151,10 +152,9 @@ class AlertManager:
 
     def _restore(self):
         """Keep six-hour deduplication and heartbeat timing across restarts."""
-        with open(self.path, "a+", encoding="utf-8") as handle:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        with open(self.path, "a+", encoding="utf-8") as handle, \
+                platform_files.locked(handle.fileno(), sidecar=self.path + ".lock"):
             self._refresh_locked(handle, restore_timers=True)
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
     def _consume(self, row, *, restore_timers=False):
         cutoff = self.now() - HEARTBEAT_S
@@ -218,8 +218,8 @@ class AlertManager:
     def evaluate(self, name: str, triggered: bool, details=None, *, informational=False,
                  status=None, force=False):
         """Journal every check; notify first, every 6 h, and once on clear."""
-        with open(self.path, "a+", encoding="utf-8") as handle:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        with open(self.path, "a+", encoding="utf-8") as handle, \
+                platform_files.locked(handle.fileno(), sidecar=self.path + ".lock"):
             self._refresh_locked(handle)
             stamp = self.now()
             previous = self._active.get(name, False)
@@ -248,7 +248,6 @@ class AlertManager:
             os.fsync(handle.fileno())
             self._journal_offset = handle.tell()
             self._consume(event)
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
             return event
 
     def inspect(self, snapshot: dict, *, p95_ecore_s: float, mirror_ok=True, status=None):
@@ -360,7 +359,7 @@ class AlertManager:
                 break
             if attempt < 3:
                 self.sleep(10 * (2 ** (attempt - 1)))
-        Path(marker_path).write_text(details["marker_text"], encoding="utf-8")
+        platform_files.atomic_write_text(marker_path, details["marker_text"])
         return event
 
     def drained(self, details):

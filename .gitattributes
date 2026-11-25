@@ -1,0 +1,9 @@
+# Amendment 3 (F2): LF in the working tree on every platform, whatever
+# core.autocrlf says, so a Windows checkout hashes like Linux (derive, check
+# and lock hash file contents) and the launch check never meets CRLF.
+*.py   text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.sh   text eol=lf
+*.ps1  text eol=lf

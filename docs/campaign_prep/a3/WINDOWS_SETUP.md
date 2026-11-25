@@ -1,0 +1,250 @@
+# Windows-native setup for Amendment 3 run machines (F2)
+
+For msi, acer and lenovo ([AMENDMENT_3_1.md](AMENDMENT_3_1.md) change 4): Windows 11, **native**. No WSL2 and no Hyper-V, because online-assessment proctoring flags the hypervisor. Nothing below needs bash, tmux or WSL at run time.
+
+Every command runs in **Windows PowerShell 5.1 or later**, from the repository root unless it says otherwise. Paths assume the repository at `C:\evodevo\EvoGym_Project`; any path without spaces works.
+
+The first laptop to follow this document (S2) is also the first place the Windows code paths run for real. Section 8 says what to check there. [reports/F2.md](reports/F2.md) lists what this Mac could and could not verify.
+
+---
+
+## 1. Tools
+
+| Tool | Version | Why |
+|---|---|---|
+| Git for Windows | any current | `git` itself, which the launch checks and the scheduler call. Its bundled bash is **not** used. |
+| Visual Studio 2022 Build Tools | 17.x, workload **"Desktop development with C++"** (MSVC v143 and a Windows 11 SDK) | compiles EvoGym's C++ simulator (`evogym.simulator_cpp`) |
+| CMake | 3.x, or 4.x with the variable in section 4 | EvoGym's `setup.py` calls `cmake` |
+| uv | any current | installs Python 3.10.20 and creates the venv |
+
+```powershell
+winget install --id Git.Git -e
+winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install --id Kitware.CMake -e
+winget install --id astral-sh.uv -e
+```
+
+Open a new PowerShell window afterwards, so `git`, `cmake` and `uv` are on `PATH`. Then check them:
+
+```powershell
+git --version; cmake --version; uv --version
+```
+
+PowerShell runs no local scripts by default. Allow scripts for your user once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+Or call the launcher as `powershell -ExecutionPolicy Bypass -File scripts\win\evodevo.ps1 ...`.
+
+## 2. This repository
+
+```powershell
+git clone -c core.autocrlf=false <repository URL> C:\evodevo\EvoGym_Project
+cd C:\evodevo\EvoGym_Project
+git checkout amend3
+```
+
+- **Line endings.** [.gitattributes](../../../.gitattributes) forces LF for `*.py`, `*.yaml`, `*.json`, `*.md`, `*.sh` and `*.ps1`, whatever `core.autocrlf` says. `core.autocrlf=false` keeps every other file LF too.
+- **Hashes.** Derive, check and lock hash content with CRLF normalised to LF. A CRLF checkout would therefore still hash like Linux. However, the launch check refuses a tracked text file or a launch config that contains CRLF, so a CRLF checkout cannot launch.
+- **Repairing a CRLF checkout.** If an earlier clone was made with `autocrlf=true`, re-checkout once:
+
+  ```powershell
+  git rm --cached -r -q .
+  git reset --hard
+  ```
+
+  Do this only with a clean tree; it discards uncommitted edits.
+
+## 3. EvoGym source: `external/evogym`
+
+**`external/evogym` is not a git submodule of this repository.** This repository has no `.gitmodules`, and `.gitignore` excludes `external/evogym/`. It is a **separate clone** of the upstream repository, with its own git history, kept at commit **`f63c649c688adda1accad5f86731aad96606388a`** (R10). The launch gate reads that commit with `git -C external/evogym rev-parse HEAD`. EvoGym itself does have submodules; the simulator needs three of them.
+
+```powershell
+git clone -c core.autocrlf=false https://github.com/EvolutionGym/evogym.git external\evogym
+git -C external\evogym checkout f63c649c688adda1accad5f86731aad96606388a
+git -C external\evogym submodule update --init evogym/simulator/externals/pybind11 evogym/simulator/externals/glfw evogym/simulator/externals/glew
+git -C external\evogym rev-parse HEAD
+git -C external\evogym submodule status
+```
+
+| Submodule | Commit at f63c649c | Needed |
+|---|---|---|
+| `evogym/simulator/externals/pybind11` | `bcb6d63c` | yes |
+| `evogym/simulator/externals/glfw` | `df8d7bc8` | yes |
+| `evogym/simulator/externals/glew` (glew-cmake) | `7c2b7514` | yes |
+| `examples/externals/PyTorch-NEAT`, `examples/externals/pytorch_a2c_ppo_acktr_gail` | n/a | no (examples only) |
+
+- `rev-parse HEAD` must print `f63c649c688adda1accad5f86731aad96606388a`.
+- `submodule status` must show the three commits above, each without a leading `+` or `-`.
+- Eigen is vendored in the EvoGym tree, not a submodule.
+- **Do not edit anything in `external/evogym`.** The build in section 4 writes only `build/` and `*.egg-info`, which EvoGym's own `.gitignore` ignores. `git -C external\evogym status --short` must still print nothing afterwards.
+
+## 4. Python 3.10.20, the venv and the libraries
+
+```powershell
+uv python install 3.10.20
+uv venv --python 3.10.20 --seed .venv
+.venv\Scripts\python.exe --version
+```
+
+`--seed` puts pip into the venv. The EvoGym build below uses pip, like the Mac and lab builds.
+
+**Libraries (R10).** Install them at exactly the lab's versions. torch comes from the PyTorch CPU index, so its version string is `2.14.0+cpu`, as on the lab. The default PyPI wheel reports a different version string, which the launch gate refuses on x86.
+
+```powershell
+.venv\Scripts\python.exe -m pip install "setuptools<81"
+.venv\Scripts\python.exe -m pip install torch==2.14.0+cpu --index-url https://download.pytorch.org/whl/cpu
+.venv\Scripts\python.exe -m pip install numpy==1.26.4 gymnasium==1.3.0 stable-baselines3==2.9.0 cloudpickle==3.1.2 psutil==7.2.2
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+`psutil` is needed on Windows to suspend and resume a campaign. The Windows launch checklist fails without it.
+
+**EvoGym 2.0.0 from `external/evogym`.** Build in a **Developer PowerShell for VS 2022** (Start menu), or load the build environment into the current window first:
+
+```powershell
+& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64
+cd C:\evodevo\EvoGym_Project
+```
+
+```powershell
+# CMAKE_POLICY_VERSION_MINIMUM=3.5, only when `cmake --version` reports 4.x. CMake 4 rejects EvoGym's old cmake_minimum_required
+# ("Compatibility with CMake < 3.5 has been removed"); this is CMake's documented opt-out, no source change.
+$env:CMAKE_POLICY_VERSION_MINIMUM = "3.5"
+
+New-Item -ItemType Directory -Force C:\evodevo\wheels | Out-Null
+.venv\Scripts\python.exe -m pip wheel --no-deps -w C:\evodevo\wheels .\external\evogym
+.venv\Scripts\python.exe -m pip install --no-deps --force-reinstall (Get-ChildItem C:\evodevo\wheels\evogym-2.0.0-cp310-cp310-win_amd64.whl).FullName
+Remove-Item Env:CMAKE_POLICY_VERSION_MINIMUM -ErrorAction SilentlyContinue
+```
+
+On Windows, EvoGym's `setup.py` configures CMake with `-A x64` and builds `--config Release -- /m`. With Visual Studio 2022 installed, CMake chooses the "Visual Studio 17 2022" generator. On Windows the simulator links `opengl32`, `gdi32`, `user32`, `shell32` and `kernel32`, and builds GLEW and GLFW from the submodules. No system OpenGL development package is needed.
+
+Record the build, as ENV_MAC.md does for the Mac, in `results/a3/machine_reports/` (never committed, R8):
+
+```powershell
+Get-FileHash C:\evodevo\wheels\evogym-2.0.0-*.whl -Algorithm SHA256
+cmake --version
+.venv\Scripts\python.exe -m pip freeze
+```
+
+The record should give:
+- the wheel name and its sha256;
+- the CMake and MSVC versions (the `cl` banner in the Developer PowerShell);
+- whether `CMAKE_POLICY_VERSION_MINIMUM` was set;
+- the output of `pip freeze`.
+
+**Smoke test:**
+
+```powershell
+.venv\Scripts\python.exe -c "import evogym, evogym.envs, gymnasium as gym, numpy as np; from evogym import sample_robot; body, conn = sample_robot((5, 5)); env = gym.make('Walker-v0', body=body); env.reset(seed=0); [env.step(env.action_space.sample()) for _ in range(100)]; print('evogym OK', evogym.__file__)"
+.venv\Scripts\python.exe -c "import torch, numpy; print(torch.__version__, torch.get_num_threads(), numpy.__version__)"
+```
+
+## 5. Power settings (laptops)
+
+The scheduler blocks *idle* sleep while it runs (`SetThreadExecutionState`). Closing the lid, the power button and a flat battery still follow the power plan. For a campaign, set the following on AC power:
+
+```powershell
+powercfg /change standby-timeout-ac 0
+powercfg /change hibernate-timeout-ac 0
+powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0   # lid close: do nothing (on AC)
+powercfg /setactive SCHEME_CURRENT
+```
+
+Keep the laptop plugged in. Windows Update may restart the machine: set active hours, or pause updates for the campaign window. A restart kills the campaign (resume it with `-Resume`).
+
+## 6. Local config
+
+Copy `campaign.local.yaml.example` to `campaign.local.yaml`, then:
+- set `machine_id`;
+- set the machine's own ntfy topic;
+- set `timezone: Asia/Kolkata`.
+
+`localcfg` currently accepts only lab, msi, i7 and mac (see F2 open questions), so acer and lenovo cannot set their own ID yet.
+
+## 7. Launch, status, stop
+
+All three subcommands work from any directory. The script finds the repository from its own location and uses `.venv\Scripts\python.exe` (override with `$env:EVODEVO_CAMPAIGN_PYTHON`).
+
+```powershell
+# Checklist only: one line per check, ending in "LAUNCH CHECKS: PASS" or "LAUNCH CHECKS: FAIL"; starts nothing.
+# It sends one ntfy test message.
+scripts\win\evodevo.ps1 launch -DryRun -CampaignId ID -Config <plan.yaml> -LocalConfig campaign.local.yaml
+
+# Start: scheduler, then watchdog, as detached background processes. Closing the window does not stop them.
+scripts\win\evodevo.ps1 launch -CampaignId ID -Config <plan.yaml> -LocalConfig campaign.local.yaml
+#   options: -Workers N (default: physical cores - 2), -OutputRoot DIR (default results/campaign),
+#            -GraceS SEC (default 120), -Resume, -Rehearsal
+
+# Status view, refreshed every 30 s (-Watch SEC; -Watch 0 prints once). Ctrl+C leaves it; the campaign keeps running.
+scripts\win\evodevo.ps1 status -CampaignId ID
+
+# Control CLI (F3), passed through unchanged:
+scripts\win\evodevo.ps1 ctl <arguments>
+```
+
+**Logs** are under `results\a3\logs\ID\`:
+- `scheduler.log`: the scheduler's console output;
+- `watchdog.log`;
+- `launch.json`: pids, command lines, start time.
+
+The campaign directory itself is unchanged: `results\campaign\ID\` holds `manifest.json`, `heartbeat.json`, `progress.json`, `events.jsonl` and `scheduler.pgid`, which on Windows holds the scheduler's pid.
+
+**Stopping**, until F3's `ctl` exists:
+
+```powershell
+# Graceful: in-flight trainings finish within --grace-s, then the scheduler exits (the SIGINT path on Linux).
+.venv\Scripts\python.exe -m evodevo.platform stop --campaign-dir results\campaign\ID --wait-s 600 --kill-after
+# Immediate: kill the whole tree now. Interrupted trainings rerun from their start on resume (AMENDMENT_3_1 change 6).
+.venv\Scripts\python.exe -m evodevo.platform stop --campaign-dir results\campaign\ID --kill
+```
+
+The scheduler and every worker run in one Windows Job Object with kill-on-close. If the scheduler dies or is killed, Windows ends all its workers, so no orphan processes are left. The watchdog is outside the job, so it can report the death.
+
+**The "windows" profile:**
+- no CPU pinning (CPU profile `unpinned`);
+- no power caps;
+- one thread per worker (OMP, MKL, OpenBLAS, NumExpr, vecLib and torch, enforced by `configure_threading` before numpy or torch load);
+- the scheduler, every worker and the watchdog at BELOW_NORMAL priority;
+- UTF-8 mode (`PYTHONUTF8=1`) for every process.
+
+## 8. First-laptop verification (S2)
+
+Run these in order. Report to `results/a3/machine_reports/S2.md` (R8).
+
+1. Sections 1–4: tool versions, EvoGym commit and submodules, wheel sha256, `pip freeze`, and the output of the smoke test.
+2. **Unit tests:**
+
+   ```powershell
+   .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider tests\platform tests\campaign\test_f2_windows_runtime.py tests\extension\test_f2_line_endings.py
+   ```
+
+   On Windows these tests run the real kernel32 paths where they are not mocked.
+3. **Full suite:**
+
+   ```powershell
+   .venv\Scripts\python.exe -m pytest -q -p no:cacheprovider -rsfE
+   ```
+
+   Record the failures. Many POSIX-only tests (tmux, bash scripts, process groups) are expected to fail or skip on Windows. List them; do not fix them on the laptop.
+4. **Hashes match the Mac and the lab:**
+
+   ```powershell
+   .venv\Scripts\python.exe -m evodevo.extension amend3 check --machine <id>
+   ```
+
+   Also compare `lock_hash` and `config_hash` of the committed configs with the table in reports/F2.md.
+5. `launch -DryRun` on a rehearsal plan (`amend3 derive --rehearsal`). The result should be `LAUNCH CHECKS: PASS`.
+6. A tiny `-Rehearsal` launch to completion. Check:
+   - the scheduler and its workers appear in Task Manager at "Below normal" priority;
+   - no console windows pop up;
+   - closing the PowerShell window does not stop the campaign;
+   - `status` refreshes;
+   - ntfy messages arrive.
+7. **Drills:**
+   - graceful stop, then `-Resume`;
+   - `stop --kill`: no `python.exe` process of the campaign is left, then `-Resume`;
+   - `Stop-Process -Id <scheduler pid> -Force`: the watchdog reports "scheduler process GONE" and the workers are gone.

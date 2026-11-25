@@ -13,7 +13,9 @@ import statistics
 import numpy as np
 
 from . import preflight, rules, spec
-from .a3_io import ROOT, sha256, write_json
+from evodevo.platform import files as platform_files
+
+from .a3_io import ROOT, posix_key, sha256, write_json
 from .replay_check import machine_info
 
 DOCS = ROOT / "docs/campaign_prep/a3"
@@ -77,14 +79,14 @@ def _close_pool(pool):
 
 def _guard_resume(out, design):
     path = out / "measurement_design.json"
-    if path.exists() and json.loads(path.read_text()) != design:
+    if path.exists() and json.loads(path.read_text(encoding="utf-8")) != design:
         raise ValueError(f"{out}: measurement inputs changed; use a new output directory")
     write_json(path, design)
 
 
 def _measurement_identity():
     return {"hostname": platform.node(), "machine": machine_info(),
-            "source_sha256": {str(p): sha256(p) for p in (Path(__file__), Path(preflight.__file__), Path(rules.__file__))}}
+            "source_sha256": {Path(p).as_posix(): sha256(p) for p in (Path(__file__), Path(preflight.__file__), Path(rules.__file__))}}
 
 
 def _with_signals(work):
@@ -108,7 +110,7 @@ def _budget(task, screen):
     known = {"Walker-v0": 1_000_000, "UpStepper-v0": 1_200_000}
     if task in known:
         return known[task]
-    record = json.loads(Path(screen).read_text())
+    record = json.loads(Path(screen).read_text(encoding="utf-8"))
     if record.get("label") != "PRODUCTION" or record.get("status") != "FINAL":
         raise ValueError("bench needs completed production screen decisions for new tasks")
     return int(record["tasks"][task]["ppo_timesteps"])
@@ -198,7 +200,7 @@ def bench(tasks, grids, workers, trainings, out, screen=SCREEN, machine=None):
 def input_provenance(paths):
     import subprocess
     return {"commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-            "inputs": {str(Path(p).resolve()): sha256(p) for p in sorted(map(Path, paths))}}
+            "inputs": {Path(p).resolve().as_posix(): sha256(p) for p in sorted(map(Path, paths), key=posix_key)}}
 
 
 def measurement_sources(bodies):
@@ -273,7 +275,7 @@ def screen(tasks, fallbacks, workers, out, decisions=SCREEN):
     random_path = out / "random_bodies.json"
     if not random_path.exists():
         write_json(random_path, random_screen_bodies())
-    random_bodies = json.loads(random_path.read_text())
+    random_bodies = json.loads(random_path.read_text(encoding="utf-8"))
     _guard_resume(out, {"tasks": tasks, "fallbacks": fallbacks, "workers": workers,
                         "identity": _measurement_identity(), "bodies_sha256": sha256(out / "bodies.json"),
                         "random_bodies_sha256": sha256(random_path)})
@@ -315,7 +317,7 @@ def screen(tasks, fallbacks, workers, out, decisions=SCREEN):
                                                                           "curves.jsonl", "noise.jsonl", "random.jsonl",
                                                                           "measurement_design.json")] + measurement_sources(bodies))}
         write_json(decisions, record)
-        decisions.with_suffix(".md").write_text("# Amendment 3 screen decisions\n\nGENERATED; do not edit.\n\n" +
+        platform_files.atomic_write_text(decisions.with_suffix(".md"), "# Amendment 3 screen decisions\n\nGENERATED; do not edit.\n\n" +
                                                "```json\n" + json.dumps(record, indent=2, sort_keys=True) + "\n```\n")
         return record
     return _with_signals(execute)

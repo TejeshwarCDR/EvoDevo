@@ -63,7 +63,9 @@ def retrain_seed(base: int, k: int) -> int:
 
 
 def sha256_file(path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    # F2: CRLF -> LF for text files; identical to the raw-byte hash for LF files.
+    from evodevo.platform.hashing import file_sha256
+    return file_sha256(path)
 
 
 # --- champions ---------------------------------------------------------------

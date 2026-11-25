@@ -28,6 +28,8 @@ import json
 import os
 import time
 
+from evodevo.platform import files as platform_files
+
 FIELDS = ("cache_enabled", "stop_dispatch_at", "block_start_rule")
 BLOCK_START_RULES = frozenset({"p95_finish_before_stop"})
 DRAINED = "DRAINED"
@@ -142,7 +144,7 @@ def write_run_final(directory: str, run_plan, run, status: str, now: float | Non
         json.dump(record, handle, indent=2, sort_keys=True)
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    platform_files.replace(temporary, path)
     return record
 
 

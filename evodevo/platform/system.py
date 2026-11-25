@@ -1,0 +1,177 @@
+"""Machine facts: free disk, physical cores, battery, process list (Amendment 3, F2). Stdlib only.
+
+``disk_free_gb`` and the Linux/macOS branch of ``physical_cores`` are the I5
+implementations from ``evodevo.campaign.machine``, moved here unchanged;
+``machine`` re-exports them.
+"""
+from __future__ import annotations
+
+import glob
+import os
+import re
+import shutil
+import subprocess
+
+from . import base, winapi
+
+
+def disk_free_gb(path) -> float | None:
+    """Free space at ``path`` (or its nearest existing ancestor), in GB (1e9 bytes)."""
+    path = os.path.abspath(str(path))
+    while not os.path.exists(path):
+        parent = os.path.dirname(path)
+        if parent == path:
+            return None
+        path = parent
+    try:
+        return shutil.disk_usage(path).free / 1e9
+    except OSError:
+        return None
+
+
+def physical_cores(kind=None) -> int:
+    """Physical core count (falls back to the logical count)."""
+    kind = kind or base.kind()
+    if kind == "windows":
+        try:
+            count = winapi.physical_core_count()
+            if count > 0:
+                return count
+        except (OSError, base.PlatformError):
+            pass
+    if kind == "macos":
+        try:
+            return int(subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True,
+                                      text=True, timeout=10).stdout.strip())
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    if kind in ("linux", "wsl"):
+        cores, physical, core = set(), None, None
+        try:
+            with open("/proc/cpuinfo", encoding="ascii", errors="replace") as handle:
+                for line in handle:
+                    if line.startswith("physical id"):
+                        physical = line.split(":", 1)[1].strip()
+                    elif line.startswith("core id"):
+                        core = line.split(":", 1)[1].strip()
+                    elif not line.strip():
+                        if core is not None:
+                            cores.add((physical, core))
+                        physical = core = None
+            if core is not None:
+                cores.add((physical, core))
+        except OSError:
+            pass
+        if cores:
+            return len(cores)
+    return os.cpu_count() or 1
+
+
+# --- battery ----------------------------------------------------------------------------------
+
+def _no_battery(source, reason="no battery"):
+    return {"present": False, "percent": None, "plugged": None, "seconds_left": None,
+            "source": source, "reason": reason}
+
+
+def battery_from_windows(status: dict) -> dict:
+    if status.get("battery_flag") in (128, 255) and status.get("percent") == 255:
+        return _no_battery("GetSystemPowerStatus")
+    percent = status.get("percent")
+    ac_line = status.get("ac_line")
+    return {"present": status.get("battery_flag") != 128,
+            "percent": None if percent in (None, 255) else float(percent),
+            "plugged": None if ac_line not in (0, 1) else bool(ac_line),
+            "seconds_left": status.get("seconds_left"), "source": "GetSystemPowerStatus"}
+
+
+def battery_from_sysfs(root="/sys/class/power_supply") -> dict:
+    def read(path):
+        try:
+            with open(path, encoding="ascii", errors="replace") as handle:
+                return handle.read().strip()
+        except OSError:
+            return None
+    batteries = [d for d in sorted(glob.glob(os.path.join(root, "*")))
+                 if read(os.path.join(d, "type")) == "Battery"]
+    if not batteries:
+        return _no_battery("sysfs")
+    capacity = read(os.path.join(batteries[0], "capacity"))
+    plugged = None
+    for supply in sorted(glob.glob(os.path.join(root, "*"))):
+        if read(os.path.join(supply, "type")) == "Mains":
+            online = read(os.path.join(supply, "online"))
+            if online in ("0", "1"):
+                plugged = bool(plugged) or online == "1"
+    if plugged is None:
+        status = read(os.path.join(batteries[0], "status"))
+        plugged = None if status is None else status in ("Charging", "Full", "Not charging")
+    return {"present": True, "percent": float(capacity) if capacity and capacity.isdigit() else None,
+            "plugged": plugged, "seconds_left": None, "source": "sysfs"}
+
+
+def parse_pmset_batt(text: str) -> dict:
+    if not text or "InternalBattery" not in text:
+        return _no_battery("pmset -g batt")
+    percent = re.search(r"(\d+)%", text)
+    return {"present": True, "percent": float(percent.group(1)) if percent else None,
+            "plugged": "AC Power" in text, "seconds_left": None, "source": "pmset -g batt"}
+
+
+def battery(kind=None, *, runner=subprocess.run, sysfs_root="/sys/class/power_supply") -> dict:
+    """{"present", "percent", "plugged", "seconds_left", "source"[, "reason"]}. Never raises."""
+    kind = kind or base.kind()
+    try:
+        if kind == "windows":
+            return battery_from_windows(winapi.power_status())
+        if kind in ("linux", "wsl"):
+            return battery_from_sysfs(sysfs_root)
+        if kind == "macos":
+            result = runner(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=10)
+            return parse_pmset_batt(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError, base.PlatformError) as exc:
+        return _no_battery(kind, f"{type(exc).__name__}: {exc}")
+    return _no_battery(kind, f"unsupported platform {kind}")
+
+
+# --- processes --------------------------------------------------------------------------------
+
+def list_processes(*, runner=subprocess.run) -> list[tuple[int, str]] | None:
+    """[(pid, command line)] of every process, or None when they cannot be listed.
+
+    POSIX: ``ps -axo pid=,args=`` (as I5). Windows: psutil when installed, else
+    PowerShell's Win32_Process (no bash, no ps)."""
+    if not base.is_windows():
+        try:
+            output = runner(["ps", "-axo", "pid=,args="], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return _parse_pid_lines(output)
+    try:
+        import psutil  # noqa: PLC0415 -- optional
+    except ImportError:
+        psutil = None
+    if psutil is not None:
+        rows = []
+        for process in psutil.process_iter(["pid", "cmdline"]):
+            try:
+                rows.append((int(process.info["pid"]), " ".join(process.info["cmdline"] or [])))
+            except (psutil.Error, TypeError):
+                continue
+        return rows
+    command = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+               "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"]
+    try:
+        output = runner(command, capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return _parse_pid_lines(output)
+
+
+def _parse_pid_lines(output: str) -> list[tuple[int, str]]:
+    rows = []
+    for line in (output or "").splitlines():
+        parts = line.strip().split(None, 1)
+        if parts and parts[0].isdigit():
+            rows.append((int(parts[0]), parts[1] if len(parts) > 1 else ""))
+    return rows

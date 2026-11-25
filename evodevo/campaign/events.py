@@ -33,6 +33,9 @@ import time
 import uuid
 from collections import deque
 
+from evodevo.platform import files as platform_files
+from evodevo.platform import process as platform_process
+
 from . import localcfg, machine, ntfy
 from . import progress as progress_mod
 
@@ -160,7 +163,7 @@ class CampaignEvents:
         temporary = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
         with open(temporary, "w", encoding="utf-8") as handle:
             json.dump(data, handle, indent=2, sort_keys=True, default=str)
-        os.replace(temporary, path)
+        platform_files.replace(temporary, path)
 
     def emit(self, kind: str, text: str, lines=(), *, priority: str = "low", details=None, notify=True) -> dict:
         now = self.clock()
@@ -496,7 +499,7 @@ class CampaignEvents:
     def _heartbeat(self, state="running"):
         try:
             self._write_json(HEARTBEAT_FILE, {
-                "ts": self.clock(), "pid": os.getpid(), "pgid": os.getpgrp(), "state": state,
+                "ts": self.clock(), "pid": os.getpid(), "pgid": platform_process.process_group_id(), "state": state,
                 "campaign_id": self.campaign_id, "machine_id": self.machine, "started_at": self._started_at,
                 "unit": self._unit_key, "inflight": self._inflight,
                 "last_training_finished_at": self._last_finish})

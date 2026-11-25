@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 
+from evodevo.platform import files as platform_files
+
 
 def write_checkpoint(run, directory: str) -> str:
     state = run.get_state()
@@ -15,7 +17,7 @@ def write_checkpoint(run, directory: str) -> str:
         json.dump(state, handle, sort_keys=True)
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(temporary, destination)
+    platform_files.replace(temporary, destination)
     return destination
 
 

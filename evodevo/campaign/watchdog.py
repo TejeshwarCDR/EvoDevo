@@ -31,13 +31,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import fcntl
 import json
 import os
 import sys
 import tempfile
 from pathlib import Path
 import time
+
+from evodevo.platform import files as platform_files
 
 from . import localcfg, machine, ntfy
 from . import progress as progress_mod
@@ -148,7 +149,7 @@ class Watchdog:
                 json.dump(state, handle, indent=2, sort_keys=True)
                 handle.flush()
                 os.fsync(handle.fileno())
-                os.replace(temporary, path)
+                platform_files.replace(temporary, path)
             finally:
                 if os.path.exists(temporary):
                     os.unlink(temporary)
@@ -387,11 +388,9 @@ class Watchdog:
     def maybe_summary(self, now) -> bool:
         lock = self._outside_campaign(self.summary_lock)
         os.makedirs(os.path.dirname(lock), exist_ok=True)
-        fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fd = os.open(lock, os.O_WRONLY | os.O_CREAT | platform_files.O_NOFOLLOW, 0o600)
         try:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+            if not platform_files.try_lock_exclusive(fd):
                 return False
             state = progress_mod.read_json(self._outside_campaign(self.summary_path), {}) or {}
             due = summary_due(now, {**self.state, **state}, self.zone, self.config["daily_summary_time"])

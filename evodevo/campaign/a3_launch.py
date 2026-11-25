@@ -1,8 +1,11 @@
 """Helpers for scripts/campaign/run_a3_campaign.sh (Amendment 3, I5).
 
-    python -m evodevo.campaign.a3_launch defaults --profile lab|wsl|linux|macos
+    python -m evodevo.campaign.a3_launch defaults --profile lab|wsl|linux|macos|windows
     python -m evodevo.campaign.a3_launch checklist --profile P --campaign-id ID --config YAML
         --local-config FILE --workers N --cpu-profile CP [--output-root DIR] [--mirror-dir DIR] [--resume]
+    python -m evodevo.campaign.a3_launch launch-windows --campaign-id ID --config YAML --local-config FILE
+        [--workers N] [--output-root DIR] [--resume] [--rehearsal] [--grace-s SEC]
+    python -m evodevo.campaign.a3_launch status --campaign-id ID [--output-root DIR]
 
 ``checklist`` is the launcher's ``--dry-run``: it starts nothing and writes
 nothing (it does send one ntfy test message), prints one line per check and
@@ -11,11 +14,20 @@ ends with ``LAUNCH CHECKS: PASS`` or ``LAUNCH CHECKS: FAIL`` (exit 0 / 1).
 Profiles: ``lab`` is the production machine (18 workers, the thermal-validated
 pinning and the root-held power caps of run_production_campaign.sh); ``wsl`` and
 ``linux`` run unpinned by default; ``macos`` runs unpinned under caffeinate.
+
+``windows`` (F2) is native Windows, driven by scripts/win/evodevo.ps1 instead
+of bash and tmux: no pinning, no power caps, one thread per worker, workers
+and scheduler at BELOW_NORMAL priority, scheduler and watchdog started as
+detached background processes (``launch-windows``) with their output under
+results/a3/logs/<campaign id>/. Its checklist adds the line-ending check
+(no tracked text file and no launch config with CRLF) and replaces the tmux
+check with the Windows runtime check.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import os
 import platform
 import subprocess
@@ -23,10 +35,20 @@ import sys
 import time
 from pathlib import Path
 
+from evodevo.platform import base as platform_base
+from evodevo.platform import files as platform_files
+from evodevo.platform import hashing as platform_hashing
+from evodevo.platform import paths as platform_paths
+from evodevo.platform import process as platform_process
+from evodevo.platform import system as platform_system
+
 from . import localcfg, machine
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PROFILES = ("lab", "wsl", "linux", "macos")
+PROFILES = ("lab", "wsl", "linux", "macos", "windows")
+WINDOWS_PROFILE = "windows"
+WINDOWS_CPU_PROFILE = "unpinned"
+CAMPAIGN_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
 LAB_WORKERS = 18
 BRANCH = "amend3"
 # Machine-specific builds recorded in docs/campaign_prep/a3/ENV_MAC.md (R10
@@ -70,6 +92,8 @@ def check_config(args, python):
     command += ["--mirror-dir", args.mirror_dir] if args.mirror_dir else ["--no-mirror"]
     if getattr(args, "rehearsal", False):
         command.append("--rehearsal")
+    if args.profile == WINDOWS_PROFILE:
+        command += ["--worker-priority", "low"]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     try:
         result = subprocess.run(command, cwd=REPO_ROOT, capture_output=True, text=True, timeout=600, env=env)
@@ -157,6 +181,11 @@ def check_disk(output_root, config):
 
 
 def other_evodevo_processes(ps_output=None, own=None):
+    if ps_output is None and platform_base.is_windows():
+        rows = platform_system.list_processes()
+        if rows is None:
+            return None
+        ps_output = "\n".join(f"{pid} {args}" for pid, args in rows)
     if ps_output is None:
         try:
             ps_output = subprocess.run(["ps", "-axo", "pid=,args="], capture_output=True, text=True,
@@ -199,6 +228,62 @@ def check_tools(profile, campaign_id):
     if problems:
         return "FAIL", "tools: " + "; ".join(problems)
     return "PASS", "tools: tmux" + (" and caffeinate" if profile == "macos" else "") + " present; no session " + campaign_id
+
+
+def check_line_endings(config_path, repo=REPO_ROOT):
+    """F2: refuse CRLF in the launch config or in any tracked text file .gitattributes forces to LF."""
+    problems = []
+    try:
+        if platform_hashing.has_crlf(config_path):
+            problems.append(f"launch config {config_path} has CRLF line endings")
+    except OSError as exc:
+        return "FAIL", f"line endings: cannot read {config_path}: {exc}"
+    try:
+        tracked = platform_hashing.tracked_crlf_files(repo)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return "FAIL", f"line endings: git cannot list tracked files: {exc}"
+    if tracked:
+        problems.append(f"{len(tracked)} tracked file(s) with CRLF: " + ", ".join(tracked[:5]))
+    if problems:
+        return "FAIL", ("line endings: " + "; ".join(problems)
+                        + " (re-checkout with .gitattributes: git rm --cached -r . && git reset --hard)")
+    return "PASS", "line endings: LF in the launch config and in every tracked " + "/".join(
+        p[2:] for p in platform_hashing.LF_FORCED_PATTERNS) + " file"
+
+
+def live_scheduler(output_root, campaign_id):
+    """The pid/pgid in ``scheduler.pgid`` when that scheduler still runs, else None."""
+    path = platform_paths.CampaignFiles.at(output_root, campaign_id).scheduler_pgid
+    try:
+        ident = int(path.read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return None
+    return ident if platform_process.group_alive(ident) else None
+
+
+def check_windows_runtime(args, *, psutil_present=None):
+    """F2: what the Windows profile needs instead of tmux and caffeinate."""
+    problems = []
+    if getattr(args, "mirror_dir", None):
+        problems.append("--mirror-dir is not available on Windows (the mirror uses rsync); use no mirror")
+    if args.cpu_profile != WINDOWS_CPU_PROFILE:
+        problems.append(f"the windows profile runs cpu profile {WINDOWS_CPU_PROFILE!r}, not {args.cpu_profile!r}")
+    if psutil_present is None:
+        try:
+            import psutil  # noqa: F401,PLC0415
+            psutil_present = True
+        except ImportError:
+            psutil_present = False
+    if not psutil_present:
+        problems.append("psutil is not installed (needed to suspend and resume a campaign): "
+                        "pip install psutil==7.2.2")
+    running = live_scheduler(args.output_root, args.campaign_id)
+    if running:
+        problems.append(f"campaign {args.campaign_id} already has a running scheduler ({running})")
+    if problems:
+        return "FAIL", "windows runtime: " + "; ".join(problems)
+    return "PASS", ("windows runtime: psutil present; no running scheduler for " + args.campaign_id
+                    + "; no mirror; logs under " + (platform_paths.LOG_ROOT / args.campaign_id).as_posix())
 
 
 def check_schedule(config_path, zone, now=None, rehearsal=False):
@@ -262,9 +347,12 @@ def run_checklist(args, *, python=None, checks=None, out=print) -> int:
             lambda: check_timezone(config),
             lambda: check_disk(args.output_root, config),
             lambda: check_processes(),
-            lambda: check_tools(args.profile, args.campaign_id),
+            (lambda: check_windows_runtime(args)) if args.profile == WINDOWS_PROFILE else
+            (lambda: check_tools(args.profile, args.campaign_id)),
             lambda: check_schedule(args.config, _zone_or_utc(config), rehearsal=getattr(args, "rehearsal", False)),
         ]
+        if args.profile == WINDOWS_PROFILE:
+            checks.insert(1, lambda: check_line_endings(args.config))
     out(f"A3 LAUNCH CHECKLIST: campaign {args.campaign_id}, profile {args.profile}, workers {args.workers}, "
         f"cpu profile {args.cpu_profile}" + (", resume" if getattr(args, "resume", False) else "")
         + (", REHEARSAL" if getattr(args, "rehearsal", False) else ""))
@@ -278,6 +366,179 @@ def run_checklist(args, *, python=None, checks=None, out=print) -> int:
         out(f"[{status}] {text}")
     out(f"LAUNCH CHECKS: {'FAIL' if failed else 'PASS'}")
     return 1 if failed else 0
+
+
+# --- Windows launch (F2) -----------------------------------------------------------------------
+
+def windows_environment(local_config, base=None) -> dict:
+    """Environment of the detached scheduler and watchdog: one thread per worker, UTF-8 mode."""
+    from evodevo.parallel.threading_control import _DYNAMIC_FLAG_VARS, _NUMERIC_THREAD_VARS
+    env = dict(os.environ if base is None else base)
+    env.update({var: "1" for var in _NUMERIC_THREAD_VARS})
+    env.update({var: "FALSE" for var in _DYNAMIC_FLAG_VARS})
+    env.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "EVODEVO_NOTIFY_CONFIG": str(local_config),
+                "EVODEVO_SLEEP_INHIBITOR": "SetThreadExecutionState" if platform_base.is_windows() else "none"})
+    return env
+
+
+def windows_scheduler_command(args, python) -> list:
+    command = [python, "-m", "evodevo.campaign", "--config", str(args.config), "--output-root", str(args.output_root),
+               "--workers", str(args.workers), "--cpu-profile", WINDOWS_CPU_PROFILE, "--mode", "real",
+               "--grace-s", str(args.grace_s), "--local-config", str(args.local_config), "--worker-priority", "low",
+               "--no-mirror"]
+    command += ["--resume", args.campaign_id] if args.resume else ["--campaign-id", args.campaign_id]
+    if args.rehearsal:
+        command.append("--rehearsal")
+    return command
+
+
+def running_watchdog(campaign_id, campaign_dir, *, listing=None):
+    """The pid of this campaign's watchdog from an earlier launch, if it still runs.
+
+    Checked by command line, not by pid alone, so a recycled pid is not mistaken for it."""
+    record = platform_files.read_json(platform_paths.launch_record(campaign_id), {}) or {}
+    pid = (record.get("watchdog") or {}).get("pid")
+    if not pid or not platform_process.pid_alive(pid):
+        return None
+    rows = platform_system.list_processes() if listing is None else listing
+    for row_pid, command in rows or ():
+        if row_pid == pid and "evodevo.campaign.watchdog" in command and str(campaign_dir) in command:
+            return pid
+    return None
+
+
+def launch_windows(args, *, python=None, start=None, run=subprocess.run, out=print, sleep=time.sleep,
+                   start_timeout_s=120.0, monotonic=time.monotonic) -> int:
+    """Start the scheduler, then the watchdog, as detached background processes (Windows profile).
+
+    Every refusal is decided before anything starts. Exit 0 once the
+    scheduler has acknowledged (scheduler.pgid names a live process) and the
+    watchdog is running; 1 on a refusal or a failed start."""
+    import re
+    python = python or sys.executable
+    start = start or platform_process.start_detached
+    refusals = []
+    if not re.match(CAMPAIGN_ID_PATTERN, args.campaign_id or ""):
+        refusals.append("campaign ID may hold only letters, digits, '.', '_' and '-'")
+    for name in ("config", "local_config"):
+        if not os.path.isfile(getattr(args, name)):
+            refusals.append(f"--{name.replace('_', '-')} {getattr(args, name)} does not exist")
+    if args.workers < 1:
+        refusals.append("--workers must be a positive integer")
+    if getattr(args, "mirror_dir", None):
+        refusals.append("--mirror-dir is not available on Windows (the mirror uses rsync)")
+    if not refusals:
+        status, text = check_line_endings(args.config)
+        if status == "FAIL":
+            refusals.append(text)
+        running = live_scheduler(args.output_root, args.campaign_id)
+        if running:
+            refusals.append(f"campaign {args.campaign_id} already has a running scheduler ({running})")
+    env = windows_environment(args.local_config)
+    command = windows_scheduler_command(args, python)
+    if not refusals:
+        result = run(command + ["--check-only"], cwd=str(REPO_ROOT), env=env, capture_output=True, text=True,
+                     timeout=600)
+        if result.returncode != 0:
+            lines = (result.stderr or result.stdout or "").strip().splitlines()
+            first = next((i for i, line in enumerate(lines) if "error:" in line), max(0, len(lines) - 6))
+            refusals.append("config check refused: " + " | ".join(line.strip() for line in lines[first:first + 8]))
+    if refusals:
+        for reason in refusals:
+            out(f"refusing to start: {reason}")
+        out("Launch refused; nothing was started.")
+        return 1
+    files = platform_paths.CampaignFiles.at(args.output_root, args.campaign_id)
+    files.root.mkdir(parents=True, exist_ok=True)
+    for stale in (files.scheduler_pgid, files.stop_request):
+        if stale.exists():
+            stale.unlink()
+    logs = platform_paths.log_dir(args.campaign_id)
+    logs.mkdir(parents=True, exist_ok=True)
+    scheduler_log = platform_paths.scheduler_log(args.campaign_id)
+    scheduler_pid = start(command, cwd=REPO_ROOT, env=env, log_path=scheduler_log, priority="low")
+    deadline = monotonic() + start_timeout_s
+    while not live_scheduler(args.output_root, args.campaign_id):
+        if platform_process.pid_alive(scheduler_pid) is False:
+            out(f"The scheduler (pid {scheduler_pid}) exited before acknowledging its start; see {scheduler_log}")
+            return 1
+        if monotonic() >= deadline:
+            platform_process.terminate_tree(pid=scheduler_pid, job=platform_process.job_name(args.campaign_id))
+            out(f"The scheduler did not acknowledge its start within {start_timeout_s:.0f} s and was stopped; "
+                f"see {scheduler_log}")
+            return 1
+        sleep(0.5)
+    watchdog_command = [python, "-m", "evodevo.campaign.watchdog", "--campaign-dir", str(files.root.resolve()),
+                        "--local-config", str(args.local_config)]
+    watchdog_log = platform_paths.watchdog_log(args.campaign_id)
+    # After a crash the earlier watchdog is still running (it reported the death and
+    # clears its alerts once the resumed scheduler beats again): keep it, start no second one.
+    watchdog_pid = running_watchdog(args.campaign_id, files.root.resolve())
+    kept = watchdog_pid is not None
+    if not kept:
+        watchdog_pid = start(watchdog_command, cwd=REPO_ROOT, env=env, log_path=watchdog_log, priority="low")
+    record = {"campaign_id": args.campaign_id, "profile": WINDOWS_PROFILE, "started_at": time.time(),
+              "resume": bool(args.resume), "rehearsal": bool(args.rehearsal),
+              "scheduler": {"pid": scheduler_pid, "argv": command, "log": str(scheduler_log)},
+              "watchdog": {"pid": watchdog_pid, "argv": watchdog_command, "log": str(watchdog_log), "kept": kept},
+              "campaign_dir": str(files.root.resolve()), "python": python, "platform": platform_base.kind()}
+    platform_files.atomic_write_text(platform_paths.launch_record(args.campaign_id),
+                                     json.dumps(record, indent=2, sort_keys=True) + "\n")
+    priority = "BELOW_NORMAL priority" if platform_base.is_windows() else "workers at nice 10"
+    out(f"Started campaign {args.campaign_id} (profile windows, {args.workers} workers, cpu profile "
+        f"{WINDOWS_CPU_PROFILE}, {priority}): scheduler pid {scheduler_pid}, watchdog pid {watchdog_pid}"
+        + (" (kept from the earlier launch)." if kept else "."))
+    out(f"Logs: {logs}")
+    out(f"Status: scripts\\win\\evodevo.ps1 status -CampaignId {args.campaign_id}")
+    return 0
+
+
+def status_lines(campaign_dir, campaign_id, *, now=None, launch=None) -> list:
+    """Heartbeat, processes and the last five notifications (the status view's footer)."""
+    now = time.time() if now is None else now
+    files = platform_paths.CampaignFiles(Path(campaign_dir))
+    lines = []
+    beat = platform_files.read_json(files.heartbeat, None)
+    if isinstance(beat, dict) and "ts" in beat:
+        lines.append(f"Heartbeat: {now - float(beat['ts']):.0f} s ago ({beat.get('state')}, machine "
+                     f"{beat.get('machine_id')}, pid {beat.get('pid')}, in flight {beat.get('inflight')})")
+    else:
+        lines.append("Heartbeat: none yet")
+    launch = launch if launch is not None else platform_files.read_json(platform_paths.launch_record(campaign_id), {})
+    for role in ("scheduler", "watchdog"):
+        pid = (launch or {}).get(role, {}).get("pid")
+        if pid:
+            state = platform_process.pid_alive(pid)
+            lines.append(f"{role.capitalize()}: pid {pid} {'running' if state else 'not running'}; "
+                         f"log {launch[role].get('log')}")
+    rows = []
+    try:
+        with open(files.events, encoding="utf-8") as handle:
+            rows = [json.loads(line) for line in handle if line.strip() and '"title"' in line][-5:]
+    except (OSError, ValueError):
+        pass
+    for row in rows:
+        lines.append(f"  {time.strftime('%m-%d %H:%M', time.localtime(row['ts']))} [{row['priority']}] {row['title']}")
+    return lines
+
+
+def show_status(args, *, python=None, run=subprocess.run, out=print) -> int:
+    files = platform_paths.CampaignFiles.at(args.output_root, args.campaign_id)
+    if not files.manifest.is_file():
+        out(f"Campaign {args.campaign_id}: no manifest yet in {files.root} (scheduler starting?)")
+        for line in status_lines(files.root, args.campaign_id)[1:]:
+            out(line)
+        return 0
+    python = python or sys.executable
+    result = run([python, "-m", "evodevo.campaign", "status", "--campaign", args.campaign_id,
+                  "--output-root", str(args.output_root)], cwd=str(REPO_ROOT), capture_output=True, text=True,
+                 timeout=300)
+    text = (result.stdout or "") + (result.stderr if result.returncode else "")
+    for line in text.rstrip().splitlines():
+        out(line)
+    for line in status_lines(files.root, args.campaign_id):
+        out(line)
+    return 0
 
 
 def _zone_or_utc(config):
@@ -305,10 +566,32 @@ def main(argv=None):
     checklist.add_argument("--rehearsal", action="store_true",
                            help="I7 rehearsal: a REHEARSAL-labelled A3 config (passed on to the config check)")
     checklist.add_argument("--python", default=sys.executable)
+    launch = sub.add_parser("launch-windows", help="F2: start scheduler and watchdog detached (windows profile)")
+    launch.add_argument("--campaign-id", required=True)
+    launch.add_argument("--config", required=True)
+    launch.add_argument("--local-config", required=True)
+    launch.add_argument("--workers", type=int)
+    launch.add_argument("--output-root", default="results/campaign")
+    launch.add_argument("--mirror-dir")
+    launch.add_argument("--grace-s", type=int, default=120)
+    launch.add_argument("--resume", action="store_true")
+    launch.add_argument("--rehearsal", action="store_true")
+    launch.add_argument("--start-timeout-s", type=float, default=120.0)
+    launch.add_argument("--python", default=sys.executable)
+    status = sub.add_parser("status", help="F2: one status view (dashboard, heartbeat, processes, last events)")
+    status.add_argument("--campaign-id", required=True)
+    status.add_argument("--output-root", default="results/campaign")
+    status.add_argument("--python", default=sys.executable)
     args = parser.parse_args(argv)
     if args.command == "defaults":
         print(default_workers(args.profile))
         return 0
+    if args.command == "launch-windows":
+        if args.workers is None:
+            args.workers = default_workers(WINDOWS_PROFILE)
+        return launch_windows(args, python=args.python, start_timeout_s=args.start_timeout_s)
+    if args.command == "status":
+        return show_status(args, python=args.python)
     return run_checklist(args, python=args.python)
 
 
