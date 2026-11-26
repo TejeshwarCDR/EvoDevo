@@ -7,15 +7,26 @@
 # YAML: mappings, flow lists/mappings, quoted or plain values, comments) and
 # `python -m evodevo.campaign.alerts --test --config campaign.local.yaml`.
 
-# Which machine this is: lab | msi | i7 | mac. Every notification title starts
-# "[machine_id] campaign_id". Defaults to lab when absent.
+# Which machine this is: lab | msi | acer | lenovo (i7 and mac remain for
+# rehearsals). Every notification title starts "[machine_id] campaign_id".
+# Defaults to lab when absent.
 # machine_id: msi
+
+# Who looks after this machine (F5: shown in heartbeats and the fleet summary).
+# owner: Tejeshwar
 
 # ntfy channel. One topic per machine; the lab keeps its existing topic.
 # ntfy:
 #   server: https://ntfy.sh
 #   topic: your-private-topic-for-this-machine
 #   token: tk_optional_access_token
+
+# F5 heartbeat topic: a SECOND private topic on the same server that nobody
+# subscribes to. The watchdog posts a JSON heartbeat there every 30 min (ctl
+# and screens post too); the cloud fleet check (GitHub Actions) reads it. Put
+# the same name in the repository secret HB_TOPIC_<MACHINE> (e.g. HB_TOPIC_MSI).
+# Must differ from the alert topic. Letters, digits, - and _ only.
+# heartbeat_topic: your-private-heartbeat-topic-for-this-machine
 
 # Times in messages and the daily summary use this zone, not the system's.
 # timezone: Asia/Kolkata

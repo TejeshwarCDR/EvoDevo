@@ -22,6 +22,8 @@ LIVE_FILES = ("heartbeat.json", "progress.json", "events.jsonl")
 # F3 run-control state, rewritten by ctl, the scheduler and the watchdog at any
 # time (control.jsonl, the append-only record of every change, is mirrored).
 LIVE_FILES += ("intent.json", "intent.lock", "control_state.json", "autoresume.json")
+# F5: appended by the scheduler's control thread whenever what it applies changes.
+LIVE_FILES += ("control_history.jsonl",)
 
 
 def _is_live(path, directory) -> bool:

@@ -31,6 +31,12 @@ ntfy notification (``[machine] campaign: ...``) when an ntfy target is
 configured. Exit status: 0 done (or nothing to do), 1 failed (e.g. a process
 survived stop-oa), 2 refused (the command does not apply in this state).
 
+F5: an identical notification (same title) is not sent again within 30 min
+(the campaign's ``events.jsonl`` holds the earlier sends); every change also
+posts a heartbeat to ``heartbeat_topic`` at once, and resume, resume-after-oa
+and auto-resume state the gap (how long the campaign was stopped, frozen or
+down).
+
 Standard library only (like the watchdog), so it works when the scheduler's
 environment does not. These operations change only when trainings run,
 never their results (AMENDMENT_3_1 §6).
@@ -55,6 +61,7 @@ from evodevo.platform import paths as platform_paths
 from evodevo.platform import process as platform_process
 from evodevo.platform import system as platform_system
 
+from . import heartbeat as heartbeat_mod
 from . import intent as intent_mod
 from . import governor as governor_mod
 from . import localcfg, ntfy
@@ -405,6 +412,12 @@ class Reporter:
         row = {"ts": self.clock(), "kind": "control", "title": title, "body": body, "priority": priority,
                "tags": ["joystick"], "notify": target is not None, "source": "ctl"}
         delivered, error = None, None
+        if target is not None and campaign is not None:
+            dedup = ntfy.Deduper().seed(ntfy.tail_jsonl(campaign.dir / platform_paths.EVENTS))
+            if not dedup.allow(title, row["ts"], body):
+                target = None
+                row["notify"] = False
+                row["suppressed"] = f"identical notification sent less than {ntfy.DEDUP_WINDOW_S // 60} min ago"
         if target is not None:
             url, token = target
             try:
@@ -423,9 +436,40 @@ class Reporter:
                 pass
         if delivered is False:
             self.out(f"(notification NOT sent: {error})")
+        elif row.get("suppressed"):
+            self.out(f"(notification not repeated: {row['suppressed']})")
         elif delivered is None:
             self.out("(no ntfy target configured: the event is only journalled)")
         return row
+
+    def heartbeat(self, campaign: Campaign | None, *, alive=None) -> str:
+        """F5: post the campaign's heartbeat now (after a change of intent). Never raises."""
+        if campaign is None:
+            return "no campaign"
+        if alive is None:
+            alive = bool(scheduler_pid(campaign))
+        beat = platform_files.read_json(campaign.dir / platform_paths.HEARTBEAT, {}) or {}
+        return heartbeat_mod.post_quietly(
+            self.config, lambda: heartbeat_mod.build(campaign.dir, self.config, now=self.clock(), source="ctl",
+                                                     scheduler_alive=alive, scheduler_heartbeat_ts=beat.get("ts")),
+            publish=self.publish, out=self.out)
+
+
+def resume_gap(campaign: Campaign, before: dict | None, now: float):
+    """F5: (seconds, words) of the pause a resume ends, or (None, words) when unknown.
+
+    After an owner's freeze, drain or stop (or a crash), the gap is the time
+    since that intent was set; otherwise the time since the scheduler's last
+    heartbeat (it was not running)."""
+    record = before or {}
+    if record.get("intent") and record["intent"] != intent_mod.RUNNING and record.get("set_at"):
+        gap = max(0.0, now - float(record["set_at"]))
+        return gap, f"{intent_mod.PLAIN.get(record['intent'], record['intent'])} for {plain_duration(gap)}"
+    beat = platform_files.read_json(campaign.dir / platform_paths.HEARTBEAT, {}) or {}
+    if isinstance(beat.get("ts"), (int, float)):
+        gap = max(0.0, now - float(beat["ts"]))
+        return gap, f"scheduler down for {plain_duration(gap)} (since its last heartbeat)"
+    return None, "gap unknown"
 
 
 # --- applying an intent -----------------------------------------------------------------------------
@@ -639,14 +683,20 @@ class Controller:
         if campaign.status in TERMINAL:
             raise CtlError(f"campaign {campaign.id} is {campaign.status}; there is nothing to {verb}")
 
-    def _finish(self, campaign, report, verb, before, after, changed, words, lines=()):
+    def _finish(self, campaign, report, verb, before, after, changed, words, lines=(), suffix=""):
         record = after or before
         state = intent_mod.describe(record, report.zone)
         self.out(f"{campaign.id}: {state}" + ("" if changed else " (unchanged)") + f" - {words}")
-        report.event(campaign, f"{verb}: {record['intent'] if record else '?'}" + ("" if changed else " (no change)"),
-                     [f"state: {state}", words, *lines, "reason: owner"], by=intent_mod.who("ctl"),
+        report.event(campaign, f"{verb}: {record['intent'] if record else '?'}" + ("" if changed else " (no change)")
+                     + suffix, [f"state: {state}", words, *lines, "reason: owner"], by=intent_mod.who("ctl"),
                      reason=getattr(self.args, "reason", None))
+        if changed:
+            report.heartbeat(campaign)
         return 0
+
+    def _gap(self, campaign, before):
+        gap, words = resume_gap(campaign, before, self.clock())
+        return (f" (after {plain_duration(gap)})" if gap is not None else ""), f"gap: {words}"
 
     # status ---------------------------------------------------------------------------------------
 
@@ -727,13 +777,15 @@ class Controller:
             raise CtlError(f"the scheduler of {campaign.id} is draining or stopping and will exit; "
                            "run 'ctl resume' again once it has exited")
         report = self.reporter(campaign)
+        suffix, gap = self._gap(campaign, intent_mod.read(campaign.dir))
         before, after, changed = set_intent(campaign, "resume", self.args, intent=intent_mod.RUNNING)
         if pid:
             words = applied_words(wait_applied(campaign, (after or before)["revision"], sleep=self.sleep))
-            return self._finish(campaign, report, "resume", before, after, changed, words)
+            return self._finish(campaign, report, "resume", before, after, changed, words,
+                                [gap] if changed else (), suffix if changed else "")
         ok = relaunch(campaign, out=self.out, start=self.start, wait_s=self.relaunch_wait_s)
         words = "relaunched with resume" if ok else "relaunch FAILED (see the launcher log)"
-        self._finish(campaign, report, "resume", before, after, True if ok else changed, words)
+        self._finish(campaign, report, "resume", before, after, True if ok else changed, words, [gap], suffix)
         return 0 if ok else 1
 
     # light / normal ---------------------------------------------------------------------------------
@@ -865,6 +917,8 @@ class Controller:
             report.event(campaign, "stop-oa: STOPPED_OA, SAFE FOR OA", ["no EvoDevo processes running",
                          "resume with: ctl resume-after-oa"], by=intent_mod.who("ctl"),
                          reason=getattr(self.args, "reason", None))
+            # The watchdog is gone now: this heartbeat is the fleet check's last word until resume-after-oa.
+            report.heartbeat(campaign, alive=False)
         if not campaigns:
             report.event(None, "stop-oa: SAFE FOR OA (no campaign was running)")
         return code
@@ -886,11 +940,12 @@ class Controller:
                          "(name it with --campaign-id to relaunch it anyway)")
                 continue
             report = self.reporter(campaign)
+            suffix, gap = self._gap(campaign, record)
             before, after, changed = set_intent(campaign, "resume-after-oa", self.args, intent=intent_mod.RUNNING)
             ok = relaunch(campaign, out=self.out, start=self.start, wait_s=self.relaunch_wait_s)
             code = max(code, 0 if ok else 1)
             self._finish(campaign, report, "resume-after-oa", before, after, changed,
-                         "relaunched with resume" if ok else "relaunch FAILED (see the launcher log)")
+                         "relaunched with resume" if ok else "relaunch FAILED (see the launcher log)", [gap], suffix)
         return code
 
     # auto-resume ------------------------------------------------------------------------------------
@@ -918,8 +973,10 @@ class Controller:
                     campaign.dir, intent=intent_mod.RUNNING, by=intent_mod.who("autoresume"), command="autoresume",
                     reason=why, only_from=(intent_mod.FROZEN,))
                 report.event(campaign, "auto-resume: freeze ended, RUNNING", [why], by=intent_mod.who("autoresume"))
+                report.heartbeat(campaign)
                 continue
             note_attempt(campaign, now)
+            gap_s, gap_words = resume_gap(campaign, record, now)
             intent_mod.update(campaign.dir, intent=intent_mod.RUNNING, by=intent_mod.who("autoresume"),
                               command="autoresume", reason=why,
                               only_from=(intent_mod.RUNNING, intent_mod.CRASHED, intent_mod.FROZEN))
@@ -929,10 +986,12 @@ class Controller:
                 ok = False
                 self.out(str(exc))
             code = max(code, 0 if ok else 1)
-            report.event(campaign, "auto-resume: relaunched" if ok else "auto-resume: relaunch FAILED",
-                         [why, f"attempt {attempts + 1} of {AUTORESUME_MAX_ATTEMPTS} within "
+            report.event(campaign, ("auto-resume: relaunched" if ok else "auto-resume: relaunch FAILED")
+                         + (f" (after {plain_duration(gap_s)})" if ok and gap_s is not None else ""),
+                         [why, f"gap: {gap_words}", f"attempt {attempts + 1} of {AUTORESUME_MAX_ATTEMPTS} within "
                                f"{plain_duration(AUTORESUME_WINDOW_S)}"],
                          priority="default" if ok else "high", by=intent_mod.who("autoresume"))
+            report.heartbeat(campaign)
         return code
 
 

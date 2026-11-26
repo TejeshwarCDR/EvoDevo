@@ -42,6 +42,19 @@ F3 additions:
   control log row it appends are the only writes the watchdog makes in the
   campaign directory, and only when ``intent.json`` exists. A campaign that
   the owner drained or stopped is not reported as dead or stale.
+
+F5 additions:
+
+- **Heartbeats** every 30 min (``heartbeat.EVERY_S``) to ``heartbeat_topic``,
+  for the cloud fleet check; one more right after a sleep or reboot, and a
+  last one when the campaign completes or drains. ``--legacy`` (the lab's
+  L0 watch of its a2 campaign) posts them too, still read-only.
+- **No identical notification twice within 30 min** (``ntfy.Deduper``; the
+  sends are kept in the state file, so a restart does not repeat them).
+- **Temperature** is sampled every tick into 10-minute buckets in the state
+  file; the daily summary gives the last 24 h's min, average and max.
+- The daily summary also gives the **intent** and the **frozen time in the
+  last 24 h by reason** (``control_history.jsonl``, see ``heartbeat.frozen_time``).
 """
 from __future__ import annotations
 
@@ -57,6 +70,7 @@ import time
 from evodevo.platform import files as platform_files
 from evodevo.platform import system as platform_system
 
+from . import heartbeat as heartbeat_mod
 from . import intent as intent_mod
 from . import localcfg, machine, ntfy
 from . import progress as progress_mod
@@ -69,6 +83,8 @@ PROGRESS_FRESH_S = 3 * 3600
 SLEEP_GAP_MIN_S = 300.0
 BOOT_TOLERANCE_S = 120.0
 RELAUNCH_GRACE_S = 180.0  # an intent set this recently is not marked CRASHED (relaunch window)
+TEMPERATURE_BUCKET_S = 600.0   # F5: temperature samples are kept as 10-min min/sum/count/max buckets
+HEARTBEAT_RETRY_S = 300.0      # F5: a failed heartbeat is retried after this long
 LEGACY_HEARTBEAT_FILES = ("dispatch_status.json", "journal.jsonl", "reeval.jsonl", "robustness.jsonl",
                           "manifest.json", "phase_metrics.json")
 INFORMATIONAL_ALERTS = ("daily_heartbeat", "campaign_started", "campaign_complete", "drained",
@@ -143,6 +159,10 @@ class Watchdog:
         self.detect_gaps = False
         self._awake_since = None     # last wake-up seen (sleep, reboot or restart after a gap)
         self.state = self._load_state()
+        self.dedup = ntfy.Deduper(sent=self.state.get("sent"))
+        self.heartbeat_sender = None  # tests: callable(config, payload); default heartbeat.post
+        self._heat = None             # this tick's reading
+        self._force_heartbeat = False  # set by a wake-up: heartbeat at once
 
     # --- state and delivery -------------------------------------------------------------
 
@@ -205,6 +225,10 @@ class Watchdog:
         title = self.title(text)
         body = "\n".join(str(line) for line in lines if line is not None)
         now = self.clock()
+        if not self.dedup.allow(title, now, body):
+            self.out(f"{self.when(now)} suppressed [{priority}] {title} (identical notification sent less than "
+                     f"{ntfy.DEDUP_WINDOW_S // 60} min ago)")
+            return True
         try:
             self.sender(title, body, priority, list(tags))
             ok, error = True, None
@@ -214,8 +238,84 @@ class Watchdog:
         if ok and priority in ("high", "urgent"):
             self.state["last_alert"] = {"ts": now, "title": title}
         if not ok:
+            self.dedup.forget(title, body)
             self.state["last_delivery_error"] = {"ts": now, "title": title, "error": error}
         return ok
+
+    # --- F5: temperature samples and heartbeats ---------------------------------------------------
+
+    def read_heat(self):
+        if self._heat is None:
+            try:
+                self._heat = self.heat_reader()
+            except Exception as exc:  # noqa: BLE001 -- a sensor fault is "not available"
+                self._heat = {"available": False, "hot": False, "reason": f"{type(exc).__name__}: {exc}"}
+        return self._heat
+
+    def sample_temperature(self, now):
+        heat = self.read_heat()
+        value = heat.get("temperature_c") if heat.get("available") else None
+        buckets = self.state.setdefault("temperature", {})
+        if isinstance(value, (int, float)):
+            key = str(int(now // TEMPERATURE_BUCKET_S * TEMPERATURE_BUCKET_S))
+            low, total, count, high = buckets.get(key) or (value, 0.0, 0, value)
+            buckets[key] = [min(low, value), total + value, count + 1, max(high, value)]
+        horizon = now - heartbeat_mod.WINDOW_24H_S - TEMPERATURE_BUCKET_S
+        for key in [key for key in buckets if float(key) < horizon]:
+            del buckets[key]
+
+    def temperature_stats(self, now, window_s=heartbeat_mod.WINDOW_24H_S):
+        """(min, average, max, samples) of the sampled temperatures in the window, or None."""
+        start = now - window_s
+        low, high, total, count = None, None, 0.0, 0
+        for key, (b_low, b_total, b_count, b_high) in (self.state.get("temperature") or {}).items():
+            if float(key) + TEMPERATURE_BUCKET_S <= start or not b_count:
+                continue
+            low = b_low if low is None else min(low, b_low)
+            high = b_high if high is None else max(high, b_high)
+            total += b_total
+            count += b_count
+        return None if not count else (low, total / count, high, count)
+
+    def temperature_line(self, now) -> str:
+        stats = self.temperature_stats(now)
+        if stats is None:
+            return f"temperature (24 h): no readings ({machine.heat_text(self.read_heat())})"
+        low, mean, high, count = stats
+        return f"temperature (24 h): min {low:.0f} °C, average {mean:.0f} °C, max {high:.0f} °C ({count} samples)"
+
+    def heartbeat_payload(self, now):
+        alive = None if self.legacy else self.scheduler_alive()
+        beat = None if self.legacy else progress_mod.read_json(os.path.join(self.dir, "heartbeat.json"), None)
+        return heartbeat_mod.build(self.dir, self.config, now=now, legacy=self.legacy, heat=self.read_heat(),
+                                   scheduler_alive=alive, source="watchdog-legacy" if self.legacy else "watchdog",
+                                   scheduler_heartbeat_ts=(beat or {}).get("ts") if isinstance(beat, dict) else None)
+
+    def maybe_heartbeat(self, now, *, force=False) -> bool:
+        """Post the 30-min heartbeat when due (or now, with ``force``). True when one was sent."""
+        if localcfg.heartbeat_target(self.config) is None:
+            return False
+        last = self.state.get("last_heartbeat_at")
+        attempt = self.state.get("last_heartbeat_attempt")
+        due = last is None or now - last >= heartbeat_mod.EVERY_S
+        if not (force or due):
+            return False
+        if not force and attempt is not None and (last is None or attempt > last) and now - attempt < HEARTBEAT_RETRY_S:
+            return False
+        self.state["last_heartbeat_attempt"] = now
+        try:
+            payload = self.heartbeat_payload(now)
+            if self.heartbeat_sender is not None:
+                self.heartbeat_sender(self.config, payload)
+            else:
+                heartbeat_mod.post(self.config, payload)
+        except Exception as exc:  # noqa: BLE001 -- retried later; never fatal
+            self.state["last_heartbeat_error"] = {"ts": now, "error": f"{type(exc).__name__}: {exc}"}
+            self.out(f"{self.when(now)} heartbeat NOT sent ({type(exc).__name__}: {exc})")
+            return False
+        self.state["last_heartbeat_at"] = now
+        self.state["last_heartbeat"] = {"state": payload.get("state"), "ts": now}
+        return True
 
     def _condition(self, name, active, text, lines=(), *, priority="high", tags=("rotating_light",)):
         now = self.clock()
@@ -308,6 +408,7 @@ class Watchdog:
                     priority="default", tags=("zzz",) if kind == "sleep" else ("arrows_counterclockwise",))
         self.state.setdefault("gaps", []).append({"kind": kind, "from": last, "to": now, "gap_s": gap})
         del self.state["gaps"][:-20]
+        self._force_heartbeat = True  # F5: the fleet sees the machine back at once
         return {"kind": kind, "gap_s": gap}
 
     def _intent(self):
@@ -409,6 +510,11 @@ class Watchdog:
             title += " (late)"
         lines = [f"machine {self.machine} ({machine.platform_kind()}), campaign {snap['campaign_id']}, "
                  f"status {status}" + (" [legacy watch]" if self.legacy else "")]
+        record = self._intent()
+        if record:
+            lines.append(f"intent {intent_mod.describe(record, self.zone)} (since {self.when(record.get('set_at'))})")
+        else:
+            lines.append("intent n/a (legacy campaign: no intent file)" if self.legacy else "intent n/a (no intent.json)")
         started = snap.get("started_at")
         beat = progress_mod.read_json(os.path.join(self.dir, "heartbeat.json"), None) if not self.legacy else None
         uptime = f"uptime: campaign {_duration(now - started if started else None)} (started {self.when(started)})"
@@ -468,7 +574,13 @@ class Watchdog:
         lines.append(f"infra failures {snap['infra_failures']}")
         free = self.disk_reader(self.dir)
         lines.append(f"disk free {free:.1f} GB" if free is not None else "disk free n/a")
-        lines.append(f"temperature: {machine.heat_text(self.heat_reader())}")
+        lines.append(f"temperature: {machine.heat_text(self.read_heat())}")
+        lines.append(self.temperature_line(now))
+        if not self.legacy:
+            alive = self.scheduler_alive()
+            beat = progress_mod.read_json(os.path.join(self.dir, "heartbeat.json"), None)
+            end = (beat or {}).get("ts") if alive is False and isinstance(beat, dict) else None
+            lines.extend(heartbeat_mod.frozen_lines(heartbeat_mod.frozen_time(self.dir, now, end=end)))
         lines.append(f"last alert: {self._last_alert()}")
         lines.append(f"next milestone: {progress_mod.next_milestone(snap, self.config['progress_every_pct'])}")
         lines.append(f"as of {self.when(now)}")
@@ -509,22 +621,35 @@ class Watchdog:
         now = self.clock() if now is None else now
         manifest = progress_mod.read_json(os.path.join(self.dir, "manifest.json"), {}) or {}
         status = manifest.get("status")
+        self._heat = None
+        self._force_heartbeat = False
         try:
             self.check_gap(now)
+            self.sample_temperature(now)
             self.check_liveness(now, status)
             self.maybe_summary(now)
             if status in TERMINAL and not self.state.get("final_sent"):
                 if self.send_summary(now, final=True):
                     self.state["final_sent"] = True
+            final_beat = status in TERMINAL and not self.state.get("final_heartbeat_sent")
+            if self.maybe_heartbeat(now, force=self._force_heartbeat or final_beat) and final_beat:
+                self.state["final_heartbeat_sent"] = True
         except Exception as exc:  # noqa: BLE001 -- the watchdog must outlive bad input
             self.out(f"{self.when(now)} watchdog tick failed: {type(exc).__name__}: {exc}")
         finally:
             self.state["last_tick"] = now
+            self.state["sent"] = self.dedup.snapshot(now)
             try:
                 self._save_state()
             except (OSError, ValueError) as exc:
                 self.out(f"watchdog could not persist state: {exc}")
         return status
+
+    def _heartbeat_gave_up(self) -> bool:
+        """The final heartbeat has failed for 30 min: exit anyway (the fleet check sees a stale beat)."""
+        error = self.state.get("last_heartbeat_error") or {}
+        first = self.state.setdefault("final_heartbeat_first_try", self.clock())
+        return bool(error) and self.clock() - first >= heartbeat_mod.EVERY_S
 
     def run(self, interval_s=INTERVAL_S, sleep=time.sleep):
         self.interval_s = float(interval_s)
@@ -535,7 +660,8 @@ class Watchdog:
                  f"state {self.state_path}")
         while True:
             status = self.tick()
-            if status in TERMINAL and self.state.get("final_sent"):
+            beat_done = self.state.get("final_heartbeat_sent") or localcfg.heartbeat_target(self.config) is None
+            if status in TERMINAL and self.state.get("final_sent") and (beat_done or self._heartbeat_gave_up()):
                 self.out(f"campaign {status}; final summary sent; watchdog exits")
                 return 0
             sleep(interval_s)
@@ -547,6 +673,8 @@ def main(argv=None):
     parser.add_argument("--local-config", required=True)
     parser.add_argument("--legacy", action="store_true", help="watch an already-running a2-style campaign directory")
     parser.add_argument("--summary-now", action="store_true", help="send one summary now and exit")
+    parser.add_argument("--heartbeat-now", action="store_true",
+                        help="F5: post one heartbeat to heartbeat_topic now and exit (0 = sent)")
     parser.add_argument("--state-file", help="default: <output root>/.watchdog/<campaign id>.json")
     parser.add_argument("--interval-s", type=float, default=INTERVAL_S)
     args = parser.parse_args(argv)
@@ -563,6 +691,13 @@ def main(argv=None):
     if not os.path.isfile(os.path.join(args.campaign_dir, "manifest.json")) and not args.summary_now:
         print(f"note: {args.campaign_dir} has no manifest.json yet; waiting for the scheduler", flush=True)
     watchdog = Watchdog(args.campaign_dir, config, legacy=args.legacy, state_path=args.state_file)
+    if args.heartbeat_now:
+        ok = watchdog.maybe_heartbeat(watchdog.clock(), force=True)
+        watchdog._save_state()
+        if not ok:
+            print("heartbeat NOT sent" + ("" if localcfg.heartbeat_target(config) else
+                                         ": no heartbeat_topic in the local config"), file=sys.stderr)
+        return 0 if ok else 1
     if args.summary_now:
         ok = watchdog.send_summary(watchdog.clock())
         watchdog._save_state()

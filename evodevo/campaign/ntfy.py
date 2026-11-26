@@ -10,8 +10,10 @@ still fails, or that does not fit in the queue, is logged and dropped.
 from __future__ import annotations
 
 import base64
+import hashlib
 import logging
 import queue
+import re
 import threading
 import time
 import urllib.error
@@ -163,3 +165,100 @@ class AsyncNotifier:
         done = self.flush(timeout)
         self._stop.set()
         return done
+
+
+# --- F5: no identical alert twice within 30 minutes -------------------------------------------
+
+DEDUP_WINDOW_S = 30 * 60
+
+
+class Deduper:
+    """Remembers when each notification was last sent; an identical one inside the window is suppressed.
+
+    Two notifications are *identical* when their titles are equal and their
+    bodies are equal once timestamps are removed (a body starts with its send
+    time, and watchdog bodies say when they were checked). Every title starts
+    ``[machine] campaign:`` and carries the event's own words and numbers.
+    ``seed(rows)`` loads earlier sends (``events.jsonl`` rows, or the
+    watchdog's saved ``sent`` map), so a process that restarts within the
+    window does not repeat what its predecessor sent. Thread-safe."""
+
+    _STAMP = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?( ?[A-Z]{2,5}|[+-]\d{2}:?\d{2}|Z)?")
+
+    def __init__(self, window_s: float = DEDUP_WINDOW_S, *, sent=None):
+        self.window_s = float(window_s)
+        self.sent = dict(sent or {})   # identity key -> epoch of the last send
+        self._lock = threading.Lock()
+
+    @classmethod
+    def key(cls, title: str, body=None) -> str:
+        text = cls._STAMP.sub("<time>", str(body or ""))
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+        return f"{title}\n{digest}"
+
+    def seed(self, rows) -> "Deduper":
+        """Earlier sends: rows with ``title``, ``body``, ``ts`` and a true ``notify`` (``events.jsonl`` shape)."""
+        with self._lock:
+            for row in rows or ():
+                title, stamp = row.get("title"), row.get("ts")
+                if not row.get("notify") or not title or not isinstance(stamp, (int, float)):
+                    continue
+                if row.get("delivery") == "failed":
+                    continue  # ctl rows carry their own delivery result: a failed send is no send
+                key = self.key(title, row.get("body"))
+                if stamp > self.sent.get(key, float("-inf")):
+                    self.sent[key] = float(stamp)
+        return self
+
+    def allow(self, title: str, now: float, body=None) -> bool:
+        """True (and the send is recorded) unless an identical notification went out less than ``window_s`` ago."""
+        key = self.key(title, body)
+        with self._lock:
+            last = self.sent.get(key)
+            if last is not None and 0 <= now - last < self.window_s:
+                return False
+            self.sent[key] = float(now)
+            if len(self.sent) > 512:
+                horizon = now - self.window_s
+                self.sent = {k: stamp for k, stamp in self.sent.items() if stamp >= horizon}
+            return True
+
+    def forget(self, title: str, body=None) -> None:
+        """Withdraw a recorded send (it failed), so a retry is not suppressed."""
+        with self._lock:
+            self.sent.pop(self.key(title, body), None)
+
+    def snapshot(self, now: float) -> dict:
+        """The sends still inside the window (for a state file)."""
+        with self._lock:
+            return {k: stamp for k, stamp in self.sent.items() if now - stamp < self.window_s}
+
+
+def tail_jsonl(path, max_bytes: int = 256 * 1024) -> list:
+    """The JSON rows in the last ``max_bytes`` of a JSONL file (a partial first line is skipped)."""
+    import json
+    import os
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            start = max(0, size - max_bytes)
+            handle.seek(start)
+            data = handle.read()
+    except OSError:
+        return []
+    lines = data.split(b"\n")
+    if start > 0:
+        lines = lines[1:]
+    rows = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows

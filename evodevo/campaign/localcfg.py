@@ -3,8 +3,11 @@
 The file is git-ignored; ``campaign.local.yaml.example`` is the template.
 Keys (all optional; unknown keys are ignored, as before):
 
-    machine_id: lab | msi | i7 | mac        (default "lab")
+    machine_id: lab | msi | acer | lenovo | i7 | mac   (default "lab"; F5 added acer and lenovo)
+    owner: Tejeshwar                        (F5: who looks after this machine; in heartbeats)
     ntfy: {server: https://ntfy.sh, topic: ..., token: optional}
+    heartbeat_topic: ...                    (F5: a second topic on the same server that nobody
+                                             subscribes to; the fleet check reads it)
     timezone: Asia/Kolkata                  (summary and message times; not the system zone)
     daily_summary_time: "18:00"
     progress_every_pct: 10
@@ -32,7 +35,7 @@ from __future__ import annotations
 import os
 import re
 
-MACHINES = ("lab", "msi", "i7", "mac")
+MACHINES = ("lab", "msi", "acer", "lenovo", "i7", "mac")
 DEFAULT_MACHINE = "lab"
 DEFAULTS = {
     "timezone": "Asia/Kolkata",
@@ -361,6 +364,22 @@ def normalize(raw: dict | None) -> dict:
     timezone = raw.get("timezone") or DEFAULTS["timezone"]
     if not isinstance(timezone, str):
         raise LocalConfigError(f"timezone must be an IANA name such as Asia/Kolkata, got {timezone!r}")
+    owner = raw.get("owner")
+    if owner is not None:
+        if isinstance(owner, bool) or not isinstance(owner, (str, int)):
+            raise LocalConfigError(f"owner must be a name, got {owner!r}")
+        owner = str(owner).strip() or None
+    heartbeat_topic = raw.get("heartbeat_topic")
+    if heartbeat_topic is not None:
+        if not isinstance(heartbeat_topic, (str, int)) or isinstance(heartbeat_topic, bool):
+            raise LocalConfigError(f"heartbeat_topic must be a bare topic name, got {heartbeat_topic!r}")
+        heartbeat_topic = str(heartbeat_topic).strip().strip("/") or None
+        if heartbeat_topic and ("/" in heartbeat_topic or not re.match(r"^[-_A-Za-z0-9]{1,64}$", heartbeat_topic)):
+            raise LocalConfigError("heartbeat_topic must be a bare ntfy topic name (letters, digits, - and _), "
+                                   f"got {heartbeat_topic!r}")
+        alert_topic = (ntfy or {}).get("topic") or _url_topic(raw.get("ntfy_topic_url"))
+        if heartbeat_topic and heartbeat_topic == alert_topic:
+            raise LocalConfigError("heartbeat_topic must differ from the alert topic: nobody subscribes to it")
     fitness = raw.get("summary_include_fitness", DEFAULTS["summary_include_fitness"])
     if fitness is None:
         fitness = False
@@ -368,6 +387,8 @@ def normalize(raw: dict | None) -> dict:
         raise LocalConfigError(f"summary_include_fitness must be true or false, got {fitness!r}")
     return {
         "machine_id": machine,
+        "owner": owner,
+        "heartbeat_topic": heartbeat_topic,
         "ntfy": ntfy,
         "ntfy_topic_url": raw.get("ntfy_topic_url") or None,
         "shell_command": raw.get("shell_command") or None,
@@ -396,6 +417,41 @@ def ntfy_target(config: dict):
     if url:
         return str(url), None
     return None
+
+
+def _url_topic(url):
+    """The last path segment of an ntfy topic URL (``https://ntfy.sh/abc`` -> ``abc``)."""
+    if not url:
+        return None
+    from urllib.parse import urlsplit
+    return urlsplit(str(url)).path.strip("/").split("/")[-1] or None
+
+
+def _url_server(url):
+    if not url:
+        return None
+    from urllib.parse import urlsplit
+    parts = urlsplit(str(url))
+    return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else None
+
+
+def heartbeat_target(config: dict):
+    """F5: (url, token) of the heartbeat topic, or None when ``heartbeat_topic`` is not set.
+
+    The server is the ``ntfy`` block's (with its token); without a block, the
+    server of the legacy ``ntfy_topic_url`` (the lab's file); else ntfy.sh."""
+    config = config or {}
+    topic = config.get("heartbeat_topic")
+    if not topic:
+        return None
+    block = config.get("ntfy") if isinstance(config.get("ntfy"), dict) else None
+    if block:
+        server = str(block.get("server") or DEFAULT_NTFY_SERVER).rstrip("/")
+        token = block.get("token") or None
+    else:
+        server = _url_server(config.get("ntfy_topic_url")) or DEFAULT_NTFY_SERVER
+        token = None
+    return f"{server}/{str(topic).strip('/')}", token
 
 
 def zone(config: dict):

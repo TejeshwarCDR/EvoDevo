@@ -34,6 +34,9 @@ def main(argv=None):
     screen.add_argument("--workers", type=int, required=True)
     screen.add_argument("--out", type=Path, required=True)
     screen.add_argument("--decisions", type=Path, default=Path("docs/campaign_prep/a3/A3_SCREEN_DECISIONS.json"))
+    screen.add_argument("--local-config", type=Path, default=None,
+                        help="F5: campaign.local.yaml for notifications and heartbeats (default: "
+                             "$EVODEVO_NOTIFY_CONFIG, else ./campaign.local.yaml if present; none = no notifications)")
     for command in ("derive", "check"):
         derive = commands.add_parser(command)
         derive.add_argument("--machine", choices=("lab", "msi", "mac", "i7"), required=True)
@@ -57,8 +60,18 @@ def main(argv=None):
                       args.trainings, args.out, args.screen, args.machine)
             elif args.command == "screen":
                 from .a3_measure import screen
+                from evodevo.campaign.localcfg import LocalConfigError
+                from evodevo.campaign.screen_events import ScreenEvents
                 fallbacks = dict(pair.split(":") for pair in args.fallbacks.split(",") if pair)
-                screen(args.tasks.split(","), fallbacks, args.workers, args.out, args.decisions)
+                tasks = args.tasks.split(",")
+                try:
+                    events = ScreenEvents.from_path(args.local_config, tasks=tasks, fallbacks=fallbacks,
+                                                    workers=args.workers, out_dir=args.out)
+                except LocalConfigError as exc:
+                    parser.error(f"local config: {exc}")
+                with events:
+                    record = screen(tasks, fallbacks, args.workers, args.out, args.decisions)
+                    events.decisions(record)
             elif args.command == "derive":
                 from .a3_derive import write
                 if (args.rehearsal is None) != (args.out is None):

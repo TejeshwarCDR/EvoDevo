@@ -129,6 +129,7 @@ class RunControl:
         self._thread = None
         self._last_state = None
         self._last_publish = None
+        self._last_history = None  # F5: the last row written to control_history.jsonl
         # F4
         self.governor = governor
         self.limits = {}        # reason -> limit applied now (0 = all frozen)
@@ -164,6 +165,7 @@ class RunControl:
             self._release_all()
             self.frozen = False
             self._wake.notify_all()
+        self._history({"mode": "closed", "frozen": False, "cap": None, "reasons": [], "intent": self.intent})
 
     # --- main-thread questions ------------------------------------------------------
 
@@ -416,7 +418,23 @@ class RunControl:
                     state["governor"] = {"error": f"{type(exc).__name__}: {exc}"}
         return state
 
+    def _history(self, row: dict) -> None:
+        """F5: append a row to control_history.jsonl when what is applied changes."""
+        key = (row.get("mode"), row.get("frozen"), row.get("cap"), tuple(row.get("reasons") or ()), row.get("intent"))
+        if key == self._last_history:
+            return
+        self._last_history = key
+        record = {"ts": self.clock(), "workers": self.workers, "scheduler_pid": self.pid, **row}
+        try:
+            with open(os.path.join(self.dir, intent_mod.CONTROL_HISTORY_FILE), "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, sort_keys=True) + "\n")
+        except OSError as exc:
+            self.errors.append(f"{intent_mod.CONTROL_HISTORY_FILE}: {exc}")
+
     def _publish(self, state: dict) -> None:
+        self._history({"mode": state.get("mode"), "frozen": state.get("mode") == "frozen",
+                       "cap": state.get("worker_cap"), "reasons": list(state.get("reasons") or ()),
+                       "intent": state.get("intent")})
         comparable = {k: v for k, v in state.items() if k not in ("errors", "governor")}
         now = self.clock()
         if comparable == self._last_state and not (

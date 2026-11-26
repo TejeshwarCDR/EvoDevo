@@ -19,6 +19,13 @@ stall (no finished training for 3x the expected training time while trainings
 are in flight), disk free and heat. A condition alert is sent when it starts,
 again every 6 h while it lasts, and once when it clears.
 
+F5: an identical notification (same title, same body apart from its
+timestamps) is sent at most once per 30 min
+(``ntfy.Deduper``, seeded from ``events.jsonl`` so a restarted scheduler does
+not repeat its predecessor); a suppressed one is still journalled, with
+``suppressed``. "campaign resumed" states the gap since the previous
+scheduler's last heartbeat (first body line).
+
 F3: the stall check counts *active* time only (``runcontrol.ActiveClock``):
 time while the campaign is frozen does not count, and once the ticker runs, a
 gap between two of its samples longer than 3 ticks (host sleep, lid closed)
@@ -42,6 +49,7 @@ from collections import deque
 from evodevo.platform import files as platform_files
 from evodevo.platform import process as platform_process
 
+from . import heartbeat as heartbeat_mod
 from . import localcfg, machine, ntfy
 from . import progress as progress_mod
 from .runcontrol import ActiveClock
@@ -63,6 +71,7 @@ INFRA_NOTIFY_PER_HOUR = 10
 FLUSH_TIMEOUT_S = 20.0
 NOTIFY_ATTEMPTS = 4
 NOTIFY_BACKOFF_S = 2.0
+EXIT_HEARTBEAT_TIMEOUT_S = 5.0  # F5: the last heartbeat at exit must not eat the flush budget
 
 TAGS = {
     "campaign_start": ["rocket"], "phase_start": ["arrow_forward"], "phase_end": ["checkered_flag"],
@@ -119,6 +128,11 @@ class CampaignEvents:
             notifier = (ntfy.AsyncNotifier(self._deliver, attempts=NOTIFY_ATTEMPTS, backoff_s=NOTIFY_BACKOFF_S,
                                            on_result=self._delivery_result) if self.target else None)
         self.notifier = notifier
+        self.heartbeat_publish = None  # F5 tests: callable like ntfy.publish for the exit heartbeat
+        # F5: no identical notification twice within 30 min, across scheduler restarts too.
+        self.dedup = ntfy.Deduper().seed(ntfy.tail_jsonl(os.path.join(self.root, EVENTS_FILE)))
+        # F5: the previous scheduler's last heartbeat, for the "resumed (gap ...)" notice.
+        self._previous_beat = progress_mod.read_json(os.path.join(self.root, HEARTBEAT_FILE), None)
         self._lock = threading.RLock()
         self._file_lock = threading.Lock()
         self._stop = threading.Event()
@@ -194,6 +208,9 @@ class CampaignEvents:
         record = {"id": uuid.uuid4().hex, "ts": now, "kind": kind, "title": self.title(text), "body": body,
                   "priority": priority, "tags": TAGS.get(kind, []), "details": details or {},
                   "notify": bool(notify and self.notifier is not None)}
+        if record["notify"] and not self.dedup.allow(record["title"], now, body):
+            record["notify"] = False
+            record["suppressed"] = f"identical notification sent less than {ntfy.DEDUP_WINDOW_S // 60} min ago"
         try:
             self._append(EVENTS_FILE, record)
         except OSError:
@@ -214,6 +231,8 @@ class CampaignEvents:
                "delivery": "delivered" if ok else "failed", "attempts": attempts}
         if error:
             row["error"] = error
+        if not ok and record.get("title"):
+            self.dedup.forget(record["title"], record.get("body"))  # a failed send does not block a later one
         try:
             self._append(EVENTS_FILE, row)
         except OSError:
@@ -233,8 +252,19 @@ class CampaignEvents:
         lines.append(f"time zone {self.config['timezone']}")
         if eta and mean:
             self._eta_baseline, self._eta = mean, (mean, p95)
-        self.emit("campaign_start", "campaign resumed" if resumed else "campaign start", lines, priority="default",
-                  details={"config_hash": config_hash, "commit": commit, "workers": workers, "resumed": resumed})
+        text, gap = "campaign start", None
+        if resumed:
+            text = "campaign resumed"
+            beat = self._previous_beat if isinstance(self._previous_beat, dict) else {}
+            if isinstance(beat.get("ts"), (int, float)):
+                gap = max(0.0, self.clock() - float(beat["ts"]))
+                lines.insert(0, f"gap {_hours(gap)} since the previous scheduler's last heartbeat at "
+                                f"{self.when(beat['ts'])} ({beat.get('state') or 'unknown'})")
+            else:
+                lines.insert(0, "gap unknown (no earlier heartbeat.json)")
+        self.emit("campaign_start", text, lines, priority="default",
+                  details={"config_hash": config_hash, "commit": commit, "workers": workers, "resumed": resumed,
+                           "gap_s": gap})
 
     @_guarded
     def unit_start(self, key, kind, task, *, phase_starts=False):
@@ -368,6 +398,19 @@ class CampaignEvents:
             self.emit("scheduler_died", "scheduler exit NOT clean", lines, priority="high",
                       details={"clean": False, "status": status, "reason": reason})
         self._heartbeat(state="exited_clean" if clean else "exited_error")
+        self._exit_heartbeat()
+
+    def _exit_heartbeat(self):
+        """F5: the fleet sees the final intent (stopped, crashed, complete) even when the watchdog is already gone."""
+        if localcfg.heartbeat_target(self.config) is None:
+            return
+        publish = self.heartbeat_publish or functools.partial(ntfy.publish, timeout=EXIT_HEARTBEAT_TIMEOUT_S)
+        try:
+            payload = heartbeat_mod.build(self.root, self.config, now=self.clock(), scheduler_alive=False,
+                                          source="scheduler", scheduler_heartbeat_ts=self.clock())
+            heartbeat_mod.post(self.config, payload, publish=publish)
+        except Exception:  # noqa: BLE001 -- a heartbeat never takes down the exit path
+            LOG.warning("exit heartbeat not sent", exc_info=True)
 
     # --- periodic checks ----------------------------------------------------------------
 

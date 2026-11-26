@@ -48,6 +48,9 @@ LOCK_FILE = "intent.lock"
 CONTROL_STATE_FILE = "control_state.json"
 CONTROL_LOG = "control.jsonl"
 LAUNCH_CONTEXT_FILE = "launch_context.json"
+# F5: one row each time what the scheduler applies changes (mode, freeze, cap, reasons);
+# the watchdog's daily summary and the heartbeat read frozen time from it.
+CONTROL_HISTORY_FILE = "control_history.jsonl"
 # Operational files of F3, excluded from the mirror like I5's live files.
 LIVE_FILES = (INTENT_FILE, LOCK_FILE, CONTROL_STATE_FILE)
 

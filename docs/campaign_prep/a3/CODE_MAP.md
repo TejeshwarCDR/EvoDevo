@@ -186,3 +186,14 @@ CLI: `python -m evodevo.extension <preflight|derive|check|amend2 …>` (`__main_
 - Priority: A3 scheduler defaults `worker_priority` to `governor.worker_priority` (low) when `--worker-priority` is not given.
 - ctl: `applied_words` and `status` name the reasons; owner events say "reason: owner"; `bridge_task` runs/ends the "EvoDevo sensors" scheduled task on Windows for resume-after-oa / stop-oa.
 - Tests: `tests/campaign/test_f4_governor.py` (fake clock, fake sensors.json, fake pool, pwsh bridge with `-FakeSensors`), `tests/campaign/test_f4_governor_e2e.py` (real pool). `tests/conftest.py` turns the governor off for every test that does not ask for it.
+
+## t. Notifications per machine, heartbeats, cloud fleet check (added in F5)
+
+- `campaign.local.yaml`: `machine_id` lab | msi | acer | lenovo (i7, mac kept for rehearsals), `owner`, `heartbeat_topic` (a second ntfy topic nobody subscribes to; `localcfg.heartbeat_target`; must differ from the alert topic).
+- `evodevo/campaign/heartbeat.py` (stdlib): `build()` -> JSON payload `evodevo-heartbeat-v1` (machine_id, owner, campaign_id, intent, state, state_since, workers active, units done/total, trainings in 24 h, temperature, last event, ts; no fitness), `post()` (priority min), `frozen_time()` / `frozen_lines()` over `control_history.jsonl` (written by `RunControl._history`, one row per change of mode/freeze/cap/reasons; excluded from the mirror).
+- Senders: the watchdog every 30 min (`Watchdog.maybe_heartbeat`; at once after a sleep/reboot; a last one at complete/drained; `--legacy` too; `--heartbeat-now`), ctl after every change (`Reporter.heartbeat`; stop-oa's is the last word before an OA), the E3 screen (`evodevo/campaign/screen_events.py`, wrapped around `amend3 screen` in `evodevo/extension/amend3.py`, `--local-config`).
+- Dedup: `ntfy.Deduper` (same title and same body apart from timestamps -> not sent again within 30 min), seeded from `events.jsonl` (scheduler, ctl, screen) or the watchdog state file (`sent`).
+- Watchdog daily summary: intent line, `heartbeat.frozen_lines`, temperature min/average/max from 10-min buckets in its state file.
+- Resume gaps: scheduler "campaign resumed" (first body line: gap since the previous scheduler's last heartbeat), ctl `resume` / `resume-after-oa` / auto-resume (`ctl.resume_gap`, "(after …)" in the title).
+- Cloud: `.github/fleet/fleet_check.py` (stdlib, self-contained; `--mode summary|check`, `--state`, `--dry-run`) and `.github/workflows/fleet-check.yml` (12:30 UTC summary, every 2 h checks, workflow_dispatch; secrets HB_TOPIC_LAB/MSI/ACER/LENOVO, FLEET_TOPIC; state carried by actions/cache).
+- Tests: `tests/campaign/test_f5_notify.py`, `tests/campaign/test_f5_fleet.py` with recorded ntfy responses in `tests/fixtures/f5_ntfy/` (`make_fixtures.py` regenerates them).
