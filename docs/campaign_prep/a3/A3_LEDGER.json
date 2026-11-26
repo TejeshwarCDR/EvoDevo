@@ -1,0 +1,1746 @@
+{
+  "format": "evodevo-a3-ledger-v1",
+  "note": "Changed only by amend3 assign/reassign/release/ledger on the Mac.",
+  "units": {
+    "R-UpStepper-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 4,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:acer"
+        }
+      ],
+      "order": 4,
+      "state": "assigned:acer"
+    },
+    "R-UpStepper-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 5,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:acer"
+        }
+      ],
+      "order": 5,
+      "state": "assigned:acer"
+    },
+    "R-UpStepper-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 6,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:acer"
+        }
+      ],
+      "order": 6,
+      "state": "assigned:acer"
+    },
+    "R-UpStepper-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 7,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:acer"
+        }
+      ],
+      "order": 7,
+      "state": "assigned:acer"
+    },
+    "R-UpStepper-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 5,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 5,
+      "state": "assigned:lab"
+    },
+    "R-UpStepper-direct_v-s5": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 6,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 6,
+      "state": "assigned:lab"
+    },
+    "R-UpStepper-direct_v-s6": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 7,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 7,
+      "state": "assigned:lab"
+    },
+    "R-UpStepper-direct_v-s7": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 8,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 8,
+      "state": "assigned:lab"
+    },
+    "R-UpStepper-direct_v-s8": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 9,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 9,
+      "state": "assigned:lab"
+    },
+    "R-UpStepper-direct_v-s9": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 7,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:msi"
+        }
+      ],
+      "order": 7,
+      "state": "assigned:msi"
+    },
+    "S-Carrier": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 0,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 0,
+      "state": "assigned:lenovo"
+    },
+    "S-Pusher": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 0,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:msi"
+        }
+      ],
+      "order": 0,
+      "state": "assigned:msi"
+    },
+    "U-Carrier-direct-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 7,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 7,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 8,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 8,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 9,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 9,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 17,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 17,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 18,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 18,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 10,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 10,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 11,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 11,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 12,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 12,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 19,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 19,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 20,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 20,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-nca-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 1,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 1,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-nca-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 2,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 2,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-nca-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 3,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 3,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-nca-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 13,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 13,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-nca-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 14,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 14,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-rule_based-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 4,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 4,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-rule_based-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 5,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 5,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-rule_based-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 6,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 6,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-rule_based-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 15,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 15,
+      "state": "assigned:lenovo"
+    },
+    "U-Carrier-rule_based-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 16,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lenovo"
+        }
+      ],
+      "order": 16,
+      "state": "assigned:lenovo"
+    },
+    "U-Pusher-direct-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 16,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 16,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 17,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 17,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 18,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 18,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 26,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 26,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 27,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 27,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 19,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 19,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 20,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 20,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 21,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 21,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 28,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 28,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 29,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 29,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-nca-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 10,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 10,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-nca-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 11,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 11,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-nca-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 12,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 12,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-nca-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 22,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 22,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-nca-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 23,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 23,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-rule_based-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 13,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 13,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-rule_based-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 14,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 14,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-rule_based-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 15,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 15,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-rule_based-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 24,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 24,
+      "state": "assigned:lab"
+    },
+    "U-Pusher-rule_based-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 25,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 25,
+      "state": "assigned:lab"
+    },
+    "U-UpStepper-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 0,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:acer"
+        }
+      ],
+      "order": 0,
+      "state": "assigned:acer"
+    },
+    "U-UpStepper-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 1,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:acer"
+        }
+      ],
+      "order": 1,
+      "state": "assigned:acer"
+    },
+    "U-UpStepper-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 2,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:acer"
+        }
+      ],
+      "order": 2,
+      "state": "assigned:acer"
+    },
+    "U-UpStepper-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 3,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:acer"
+        }
+      ],
+      "order": 3,
+      "state": "assigned:acer"
+    },
+    "U-UpStepper-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 0,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 0,
+      "state": "assigned:lab"
+    },
+    "U-UpStepper-direct_v-s5": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 1,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 1,
+      "state": "assigned:lab"
+    },
+    "U-UpStepper-direct_v-s6": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 2,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 2,
+      "state": "assigned:lab"
+    },
+    "U-UpStepper-direct_v-s7": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 3,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 3,
+      "state": "assigned:lab"
+    },
+    "U-UpStepper-direct_v-s8": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 4,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 4,
+      "state": "assigned:lab"
+    },
+    "U-UpStepper-direct_v-s9": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 6,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:msi"
+        }
+      ],
+      "order": 6,
+      "state": "assigned:msi"
+    },
+    "U-Walker-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 1,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:msi"
+        }
+      ],
+      "order": 1,
+      "state": "assigned:msi"
+    },
+    "U-Walker-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 2,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:msi"
+        }
+      ],
+      "order": 2,
+      "state": "assigned:msi"
+    },
+    "U-Walker-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 3,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:msi"
+        }
+      ],
+      "order": 3,
+      "state": "assigned:msi"
+    },
+    "U-Walker-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 4,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:msi"
+        }
+      ],
+      "order": 4,
+      "state": "assigned:msi"
+    },
+    "U-Walker-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 5,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:msi"
+        }
+      ],
+      "order": 5,
+      "state": "assigned:msi"
+    },
+    "U-Walker7x7-direct-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 39,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 39,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-direct-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 40,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 40,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-direct-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 41,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 41,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 36,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 36,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 37,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 37,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 38,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 38,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-nca-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 30,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 30,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-nca-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 31,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 31,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-nca-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 32,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 32,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-rule_based-s0": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 33,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 33,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-rule_based-s1": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 34,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 34,
+      "state": "assigned:lab"
+    },
+    "U-Walker7x7-rule_based-s2": {
+      "history": [
+        {
+          "command": "amend3 units",
+          "date": null,
+          "order": null,
+          "reason": "generated from A3_UNITS.json",
+          "rev": 0,
+          "state": "planned"
+        },
+        {
+          "command": "amend3 assign",
+          "date": "2026-11-26T09:29:19+05:30",
+          "order": 35,
+          "reason": "initial allocation (AMENDMENT_3_1 section 4)",
+          "rev": 1,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 35,
+      "state": "assigned:lab"
+    }
+  },
+  "units_file": "docs/campaign_prep/a3/A3_UNITS.json",
+  "units_sha256": "5dc84667b466f4ab0c65f87a44632cc7325d10bb764cb47dc6720b38cab2b161"
+}

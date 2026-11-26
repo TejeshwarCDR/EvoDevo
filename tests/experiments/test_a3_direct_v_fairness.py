@@ -59,6 +59,8 @@ def test_direct_v_alone_passes_and_every_legacy_benchmark_still_passes():
     check_fairness(_bench(extra=(), encoders=["direct_v"]))
     for path in sorted((REPO / "evodevo/experiments/configs").glob("*.yaml")):
         bench = BenchmarkConfig.from_yaml(str(path))
+        if (bench.amendment3 or {}).get("design") is not None:
+            continue  # F6: generated Amendment 3 machine configs run direct_v by design; not legacy benchmarks
         check_fairness(bench)
         assert all(config.sampler is None for config in resolve_configs(bench).values())
 

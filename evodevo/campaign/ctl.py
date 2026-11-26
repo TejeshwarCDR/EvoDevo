@@ -1050,6 +1050,8 @@ def autoresume_decision(record, manifest_status, alive: bool, now: float, recent
 
 COMMANDS = ("status", "freeze", "resume", "drain", "stop", "stop-oa", "resume-after-oa", "light", "normal",
             "autoresume")
+# F6: handled before parsing (see main); listed for the help text.
+PASS_THROUGH = ("export-decisions",)
 
 
 def build_parser():
@@ -1075,6 +1077,12 @@ def build_parser():
 
 
 def main(argv=None, **controller_options) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ["export-decisions"]:
+        # F6: `ctl export-decisions` (and `evodevo.ps1 ctl export-decisions`) is
+        # `python -m evodevo.extension amend3 export-decisions`.
+        from evodevo.extension.amend3 import main as amend3_main
+        return amend3_main(raw)
     args = build_parser().parse_args(argv)
     for name in ("for_", "workers", "wait"):
         if not hasattr(args, name):

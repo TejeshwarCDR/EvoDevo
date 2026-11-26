@@ -86,6 +86,9 @@ TAGS = {
     "block_skipped": ["fast_forward"], "drained": ["octagonal_sign"], "complete": ["tada"],
     "milestone_failure": ["warning"], "mirror_failure": ["warning"],
     "scheduler_exit": ["stop_button"], "scheduler_died": ["skull", "rotating_light"], "cleared": ["ok"],
+    # F6: Amendment 3.1 screens and work units.
+    "screen_decision": ["microscope"], "screen_failed": ["warning", "rotating_light"],
+    "unit_released": ["outbox_tray"], "throughput_missing": ["warning"],
 }
 
 

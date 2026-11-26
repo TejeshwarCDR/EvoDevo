@@ -82,6 +82,14 @@ def verify_decision_record(benchmark, allow_test_record: bool = False,
         raise DecisionRecordError(f"decision record {path} does not exist; run the extension "
                                   "preflight and decision derivation first")
     record = json.loads(path.read_text())
+    if record.get("format") == "evodevo-a3-machine-decisions-v2":
+        # F6: an Amendment 3.1 machine config derived from the ledger.
+        from evodevo.extension.a3_alloc import verify_record as verify_v2
+        try:
+            verify_v2(benchmark, record, path, allow_test_record)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            raise DecisionRecordError(f"decision record {path}: {exc}") from exc
+        return record
     if record.get("format") == "evodevo-a3-machine-decisions-v1":
         from evodevo.extension.a3_derive import verify_record
         try:
@@ -202,6 +210,46 @@ class StagePlan:
     budget: int
     sources: tuple
     timeout_s: float | None = None
+
+
+@dataclass(frozen=True)
+class ScreenPlan:
+    """F6: an E3 screen unit of an Amendment 3.1 plan (``design.screens``).
+    Built from the design on demand; never part of the hashed plan dict."""
+    key: str
+    slot: str
+    label: str
+    primary: str
+    fallback: str
+    grid: int = 5
+    kind: str = "screen"
+
+    @property
+    def stage_id(self) -> str:
+        return self.key
+
+    @property
+    def task(self) -> str:
+        return self.primary
+
+
+@dataclass(frozen=True)
+class PendingPhase:
+    """F6: an E3 phase whose task, budget and K come from a screen that has not
+    been applied yet (``design.pending_phases``)."""
+    key: str
+    screen: str
+    primary: str
+    unrunnable: str | None = None
+    kind: str = "pending"
+
+    @property
+    def stage_id(self) -> str:
+        return self.key
+
+    @property
+    def task(self) -> str:
+        return self.primary
 
 
 @dataclass(frozen=True)
@@ -396,10 +444,19 @@ class CampaignPlan:
 
     def units(self) -> list:
         """Phases and stages in execution order (legacy: the phases)."""
-        sequence = ((self.amendment3 or {}).get("design") or {}).get("sequence")
+        design = (self.amendment3 or {}).get("design") or {}
+        sequence = design.get("sequence")
         if sequence:
             by_key = {p.key: p for p in self.phases}
             by_key.update({s.stage_id: s for s in self.stages})
+            # F6 (Amendment 3.1 designs only): screens and not-yet-resolved phases.
+            for screen in design.get("screens", ()):
+                by_key.setdefault(screen["id"], ScreenPlan(screen["id"], screen["slot"], screen["label"],
+                                                           screen["primary"], screen["fallback"],
+                                                           screen.get("grid", 5)))
+            for pending in design.get("pending_phases", ()):
+                by_key.setdefault(pending["id"], PendingPhase(pending["id"], pending["screen"], pending["primary"],
+                                                              pending.get("unrunnable")))
             return [by_key[key] for key in sequence]
         if not self.amendment2:
             return list(self.phases)

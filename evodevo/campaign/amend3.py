@@ -120,7 +120,8 @@ def _iso(epoch: float) -> str:
     return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).isoformat()
 
 
-def write_run_final(directory: str, run_plan, run, status: str, now: float | None = None) -> dict:
+def write_run_final(directory: str, run_plan, run, status: str, now: float | None = None,
+                    extra: dict | None = None) -> dict:
     """Each Amendment 3 run's final record: ``complete`` is true only if the run
     used its full evaluation budget."""
     used = int(run.tracker.evaluations_used)
@@ -137,6 +138,9 @@ def write_run_final(directory: str, run_plan, run, status: str, now: float | Non
         from evodevo.evolution.samplers import sampler_summary
         record["sampler"] = dict(run.config.sampler)
         record.update(sampler_summary(run.tracker.records) or {})
+    if extra:
+        # F6 (Amendment 3.1 plans only): unit ID, machine, OS and any move.
+        record.update(extra)
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, RUN_FINAL)
     temporary = path + ".tmp"
@@ -186,6 +190,8 @@ def build_plan(benchmark):
     stages = tuple(StagePlan(s["id"], "reeval", s["task"], s["n"], s["seed_base"], s["budget"],
                              tuple(s["sources"]), s["timeout_s"]) for s in design["stages"])
     known = [p.key for p in phases] + [s.stage_id for s in stages]
+    # F6 (Amendment 3.1 designs): screens and phases still waiting for their screen.
+    known += [s["id"] for s in design.get("screens", ())] + [p["id"] for p in design.get("pending_phases", ())]
     if len(set(known)) != len(known) or sorted(design["sequence"]) != sorted(known):
         raise Amendment3Error("A3 sequence must list every phase and stage once")
     return CampaignPlan(tuple(phases), guard_outcome="Amendment 3 registered machine plan", stages=stages,

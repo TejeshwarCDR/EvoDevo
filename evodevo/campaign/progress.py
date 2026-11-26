@@ -148,6 +148,9 @@ def compute(root, now: float | None = None, *, include_journal: bool = False,
             runs_complete += u_complete
             evals_total += u_total
             evals_done += u_done
+        elif unit["kind"] in (unit_keys.SCREEN, unit_keys.PENDING):
+            # F6: a screen's trainings and a pending phase's size are not planned work yet.
+            entry.update({"trainings_total": 0, "trainings_done": 0})
         else:
             stage_planned = _stage_planned(unit["stage"], plan)
             stage_done = min(stage_planned, _stage_rows(root, key)) if stage_planned else _stage_rows(root, key)

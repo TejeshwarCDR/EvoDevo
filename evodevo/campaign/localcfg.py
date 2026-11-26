@@ -570,3 +570,61 @@ def governor_settings(raw: dict | None) -> dict:
     if settings["sensors_file"] is not None and not isinstance(settings["sensors_file"], str):
         raise LocalConfigError(f"governor.sensors_file must be a path, got {settings['sensors_file']!r}")
     return settings
+
+
+# --- F6: measured throughput -------------------------------------------------------------------
+
+THROUGHPUT_KEY = "throughput"
+THROUGHPUT_KEYS = ("measured", "utilization", "effective_workers", "relative_error", "seconds_per_million_steps")
+
+
+def throughput_settings(raw: dict | None) -> dict | None:
+    """F6: the validated ``throughput`` block (written in S3), or None when absent.
+
+    The block start and cutoff rules of an Amendment 3.1 plan project each
+    block's p95 finish from it at the moment the block would start::
+
+        throughput:
+          measured: "S3 bench, 2026-11-29"      # free text, for the record
+          utilization: 0.95                      # optional (default 1.0)
+          effective_workers: 8                   # optional (default: the scheduler's workers)
+          relative_error: 0.1                    # optional (default 0.1)
+          seconds_per_million_steps:             # one training, per 1M PPO steps, by "task|grid"
+            "Walker-v0|5": {mean: 2600, sd: 120}
+
+    Like the governor, it only decides *when* work starts, never what it
+    computes, so it lives in this git-ignored file. Unknown keys are refused."""
+    block = (raw or {}).get(THROUGHPUT_KEY)
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        raise LocalConfigError("throughput must be a mapping (see campaign.local.yaml.example)")
+    unknown = sorted(set(block) - set(THROUGHPUT_KEYS))
+    if unknown:
+        raise LocalConfigError(f"throughput has unknown key(s) {unknown}; known: {list(THROUGHPUT_KEYS)}")
+    out = {"measured": block.get("measured"), "utilization": 1.0, "effective_workers": None,
+           "relative_error": 0.1, "seconds_per_million_steps": {}}
+    for key, low, high in (("utilization", 0.0, 1.0), ("relative_error", 0.0, None)):
+        value = block.get(key, out[key])
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < low or \
+                (high is not None and value > high) or (key == "utilization" and value <= 0):
+            raise LocalConfigError(f"throughput.{key} must be a number in range, got {value!r}")
+        out[key] = float(value)
+    workers = block.get("effective_workers")
+    if workers is not None and (isinstance(workers, bool) or not isinstance(workers, int) or workers < 1):
+        raise LocalConfigError(f"throughput.effective_workers must be a whole number >= 1, got {workers!r}")
+    out["effective_workers"] = workers
+    cells = block.get("seconds_per_million_steps") or {}
+    if not isinstance(cells, dict):
+        raise LocalConfigError("throughput.seconds_per_million_steps must map 'task|grid' to {mean, sd}")
+    for cell, value in cells.items():
+        task, _, grid = str(cell).partition("|")
+        if not task or not grid.isdigit():
+            raise LocalConfigError(f"throughput.seconds_per_million_steps key {cell!r} must be 'Task-v0|5'")
+        if not isinstance(value, dict) or set(value) - {"mean", "sd"} or "mean" not in value:
+            raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}] must be {{mean, sd}}")
+        mean, sd = value["mean"], value.get("sd", 0.0)
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (mean, sd)) or mean <= 0 or sd < 0:
+            raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}] needs mean > 0 and sd >= 0")
+        out["seconds_per_million_steps"][f"{task}|{int(grid)}"] = {"mean": float(mean), "sd": float(sd)}
+    return out

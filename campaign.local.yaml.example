@@ -83,6 +83,20 @@
 # The lab (a desktop with a validated worker count) usually wants the day count
 # equal to its worker count, e.g. `governor: {workers_day: 18}`, or `enabled: false`.
 
+# F6 measured throughput (written in S3): the block start and cutoff rules of
+# an Amendment 3.1 plan project each block's p95 finish from these numbers when
+# the block would start. Never changes a result. A block whose task has no
+# entry stops the campaign with a HIGH alert (no silent skip).
+# throughput:
+#   measured: "S3 bench, 2026-11-29"
+#   utilization: 1.0              # fraction of worker time spent training
+#   effective_workers: null       # null = the scheduler's worker count
+#   relative_error: 0.1           # p95 = mean * (1 + max(10%, this, 1.645 sd/mean))
+#   seconds_per_million_steps:    # one training's seconds per 1M PPO steps, "task|grid"
+#     "Walker-v0|5": {mean: 2600, sd: 120}
+#     "UpStepper-v0|5": {mean: 2900, sd: 150}
+#     "Pusher-v0|5": {mean: 2800, sd: 150}
+
 # Earlier keys, still supported unchanged (the lab's current file needs no edit):
 # ntfy_topic_url: https://ntfy.example.org/your-private-topic   # used when there is no ntfy block
 # shell_command: ["/absolute/path/to/your-notifier", "--campaign", "evodevo"]

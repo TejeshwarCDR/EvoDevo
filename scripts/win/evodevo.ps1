@@ -35,6 +35,8 @@
 
   Run control (F3): scripts\win\evodevo.ps1 ctl status|freeze|resume|drain|stop|stop-oa|
       resume-after-oa|light|normal --campaign-id ID   (ctl --help lists the options)
+  Decisions (F6): scripts\win\evodevo.ps1 ctl export-decisions
+      zips this machine's screen and bench decisions into results\a3\outbox\
   Emergency stop without ctl:
       python -m evodevo.platform stop --campaign-dir results\campaign\<ID> --kill
 #>

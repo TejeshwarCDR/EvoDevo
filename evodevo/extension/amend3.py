@@ -5,6 +5,66 @@ import argparse
 from pathlib import Path
 
 
+MACHINE_CHOICES = ("lab", "msi", "mac", "i7", "acer", "lenovo")
+F6_MACHINES = ("acer", "msi", "lenovo", "lab")
+F6_COMMANDS = ("units", "assign", "reassign", "release", "ledger", "export-run", "import-run",
+               "export-decisions", "import-decisions", "throughput")
+
+
+def _f6_parsers(commands):
+    """F6 work units, ledger, offloading and decision transfer (AMENDMENT_3_1 change 7)."""
+    def force(command):
+        command.add_argument("--force-local", action="store_true",
+                             help="change the ledger on a machine other than the Mac (recorded)")
+    units = commands.add_parser("units", help="write docs/campaign_prep/a3/A3_UNITS.json from the registration")
+    units.add_argument("--check", action="store_true")
+    assign = commands.add_parser("assign", help="initial allocation (AMENDMENT_3_1 section 4) into A3_LEDGER.json")
+    force(assign)
+    reassign = commands.add_parser("reassign", help="move units to another machine (logged with a reason)")
+    reassign.add_argument("--units", required=True, help="comma-separated unit IDs")
+    reassign.add_argument("--to", required=True, dest="to")
+    reassign.add_argument("--reason", required=True)
+    reassign.add_argument("--before", help="place them before this unit in the target's queue")
+    force(reassign)
+    release = commands.add_parser("release", help="drain units at their next generation boundary and give them up")
+    release.add_argument("--units", required=True)
+    release.add_argument("--reason", default="released for reassignment")
+    release.add_argument("--campaign-id", help="the campaign that runs them (on the old machine)")
+    release.add_argument("--output-root", default="results/campaign")
+    release.add_argument("--machine", help="the machine giving them up (default: the ledger owner)")
+    force(release)
+    ledger = commands.add_parser("ledger", help="show the ledger, or mark units running/done (Mac)")
+    ledger.add_argument("action", choices=("show", "mark"))
+    ledger.add_argument("--units")
+    ledger.add_argument("--state", choices=("running", "done"))
+    ledger.add_argument("--machine")
+    ledger.add_argument("--reason")
+    force(ledger)
+    export_run = commands.add_parser("export-run", help="archive a released run at its last checkpoint")
+    export_run.add_argument("--unit", required=True)
+    export_run.add_argument("--campaign-id", required=True)
+    export_run.add_argument("--output-root", default="results/campaign")
+    export_run.add_argument("--out", type=Path, default=Path("results/a3/outbox"))
+    import_run = commands.add_parser("import-run", help="place an exported run into this machine's campaign")
+    import_run.add_argument("archive", type=Path)
+    import_run.add_argument("--campaign-id", required=True)
+    import_run.add_argument("--config", type=Path, required=True, help="this machine's derived config")
+    import_run.add_argument("--output-root", default="results/campaign")
+    force(import_run)
+    export_decisions = commands.add_parser("export-decisions",
+                                           help="zip this machine's screen and bench decisions into results/a3/outbox/")
+    export_decisions.add_argument("--machine")
+    export_decisions.add_argument("--out", type=Path, default=Path("results/a3/outbox"))
+    export_decisions.add_argument("--search-root", type=Path, default=Path("results"))
+    import_decisions = commands.add_parser("import-decisions", help="Mac: verify and commit a decisions archive")
+    import_decisions.add_argument("archive", type=Path)
+    import_decisions.add_argument("--no-commit", action="store_true")
+    import_decisions.add_argument("--allow-test", action="store_true")
+    force(import_decisions)
+    throughput = commands.add_parser("throughput", help="print the campaign.local.yaml throughput block of a bench")
+    throughput.add_argument("bench", type=Path)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -38,12 +98,18 @@ def main(argv=None):
                         help="F5: campaign.local.yaml for notifications and heartbeats (default: "
                              "$EVODEVO_NOTIFY_CONFIG, else ./campaign.local.yaml if present; none = no notifications)")
     for command in ("derive", "check"):
-        derive = commands.add_parser(command)
-        derive.add_argument("--machine", choices=("lab", "msi", "mac", "i7"), required=True)
+        derive = commands.add_parser(command, help=(
+            "F6: acer|msi|lenovo|lab from A3_LEDGER.json; lab|msi|mac|i7 with --rehearsal (3.0 plans)"
+            if command == "derive" else "byte-for-byte check of derived configs (or --units)"))
+        derive.add_argument("--machine", choices=MACHINE_CHOICES, required=command == "derive")
+        derive.add_argument("--revision", type=int, help="F6: config revision (default: next/latest)")
+        if command == "check":
+            derive.add_argument("--units", action="store_true", help="F6: check A3_UNITS.json")
         if command == "derive":
             derive.add_argument("--screen", type=Path)
             derive.add_argument("--grid", type=Path, default=Path("docs/campaign_prep/a3/A3_GRID_DECISIONS.json"))
-            derive.add_argument("--bench", type=Path, nargs="+", action="extend", default=[])
+            derive.add_argument("--bench", type=Path, nargs="+", action="extend", default=[],
+                                help="3.0 rehearsal benchmarks; F6 lab: the B18 benchmark for E4")
             derive.add_argument("--lab-estimate", type=Path, default=Path("docs/campaign_prep/ext/final_estimate_a2.json"))
             derive.add_argument("--rehearsal", type=Path,
                                 help="rehearsal spec (evodevo-a3-rehearsal-v1); needs --out under results/ and "
@@ -51,7 +117,18 @@ def main(argv=None):
             derive.add_argument("--out", type=Path, help="rehearsal output directory (with --rehearsal only)")
         else:
             derive.add_argument("--rehearsal-dir", type=Path, help="check a rehearsal plan written by derive --rehearsal")
+    _f6_parsers(commands)
     args = parser.parse_args(argv)
+    if args.command in F6_COMMANDS or (args.command == "derive" and args.machine in F6_MACHINES
+                                       and args.rehearsal is None) or (
+            args.command == "check" and (args.units or (args.machine in F6_MACHINES and not args.rehearsal_dir))):
+        from . import a3_cli
+        return a3_cli.run(args, parser)
+    if args.command == "check" and args.machine is None:
+        parser.error("check needs --machine or --units")
+    if args.command == "derive" and args.rehearsal is None and args.machine in {"mac", "i7"}:
+        parser.error("mac and i7 derive only REHEARSAL plans (--rehearsal): under Amendment 3.1 the Mac runs no "
+                     "experiments and i7 is not an executor")
     if args.command in {"bench", "screen", "derive", "check"}:
         try:
             if args.command == "bench":

@@ -48,12 +48,13 @@ from .milestone import run_subprocess
 from .mirror import sync
 from . import amend2
 from . import amend3
+from . import a3_units_runtime as a3_units
 from . import events as campaign_events
 from . import intent as intent_mod
 from . import localcfg
 from .runcontrol import RunControl
 from .governor import Governor, resolve_zone
-from .plan import CampaignPlan, DecisionRecordError, PhasePlan
+from .plan import CampaignPlan, DecisionRecordError, PendingPhase, PhasePlan, ScreenPlan
 from .production import PROFILE as PRODUCTION_CPU_PROFILE, WORKER_CPUS as PRODUCTION_WORKER_CPUS
 from .production import contract as production_contract
 from .production import placement as production_placement
@@ -69,6 +70,12 @@ DEFAULT_CPU_PROFILE = PRODUCTION_CPU_PROFILE
 # is the process's whole allowed CPU set and the scheduler is not pinned.
 UNPINNED_CPU_PROFILE = "unpinned"
 CPU_PROFILES = (PRODUCTION_CPU_PROFILE, "standard", "e-cores", UNPINNED_CPU_PROFILE)
+
+
+def RunPlanKey(run: dict) -> str:
+    """Run key of a run in its dict form (F6)."""
+    from .plan import RunPlan
+    return RunPlan(**run).run_key
 
 
 def genome_hash(encoder, genome) -> str:
@@ -144,8 +151,16 @@ class CampaignScheduler:
                  allow_same_disk_mirror=False, prefetch=4, local_config=None,
                  cpu_profile="standard", clock=None, override_cutoff=False, worker_priority=None):
         self.plan, self.campaign_id, self.mode, self.grace_s = plan, campaign_id, mode, grace_s
+        # F6: the plan as configured (its hash identifies the campaign). An
+        # Amendment 3.1 plan with screens is replaced, as its screens are
+        # applied, by the plan resolved from their locked decisions.
+        self.config_plan = plan
         from .alerts import Notifier, load_local_config
         local = load_local_config(local_config)
+        self.v2 = a3_units.is_v2(plan)
+        # F6: measured throughput (campaign.local.yaml ``throughput:``) for the
+        # block start rule of Amendment 3.1 plans; None for every other plan.
+        self.throughput = localcfg.throughput_settings(local) if self.v2 else None
         # F4: the governor block of campaign.local.yaml (Amendment 3 plans only).
         # A malformed block refuses the launch rather than running ungoverned.
         self.governor_settings = localcfg.governor_settings(local) if plan.amendment3 is not None else None
@@ -163,6 +178,8 @@ class CampaignScheduler:
         self.worker_priority = worker_priority
         self.allow_same_disk_mirror = allow_same_disk_mirror
         self.root = os.path.join(output_root, campaign_id)
+        if self.v2:
+            self.plan = a3_units.restore(plan, self.root)  # ScreenLockError on a changed decision file
         self.journal = ResultJournal(os.path.join(self.root, "journal.jsonl"))
         self.events = None
         if plan.amendment3 is not None:
@@ -190,6 +207,9 @@ class CampaignScheduler:
         self.override_cutoff = bool(override_cutoff)
         self.cutoff = None if self.override_cutoff else amend3.cutoff_epoch(plan.amendment3)
         self.drained = False
+        # F6: an Amendment 3.1 unit stopped the campaign (a screen whose every
+        # candidate failed, missing throughput). Always False for other plans.
+        self.unit_halt = False
         # F3 run control (freeze, worker cap, drain, stop): Amendment 3 plans
         # only. None for every other plan, and then nothing below changes.
         self._signal_stop = False
@@ -261,9 +281,14 @@ class CampaignScheduler:
         if os.path.exists(path):
             with open(path, encoding="utf-8") as handle:
                 previous = json.load(handle)
-            if previous.get("config_hash") != self.plan.config_hash:
+            if previous.get("config_hash") != self.config_plan.config_hash:
                 raise ValueError("campaign config-hash mismatch")
-        current = {**previous, "campaign_id": self.campaign_id, "config_hash": self.plan.config_hash,
+        if self.plan is not self.config_plan:
+            # F6: the resolved plan is what readers see; the configured plan
+            # (and its hash) is what a resume is checked against.
+            extra = {"unresolved_plan": self.config_plan.to_dict(), "resolved_plan_hash": self.plan.config_hash,
+                     **extra}
+        current = {**previous, "campaign_id": self.campaign_id, "config_hash": self.config_plan.config_hash,
                    "plan": self.plan.to_dict(), "guard_outcome": self.plan.guard_outcome,
                    "scheduler_cpus": self.scheduler_cpus,
                    "topology": self.topology.to_dict(),
@@ -359,7 +384,7 @@ class CampaignScheduler:
             try:
                 candidates = run.propose()
             except SamplerExhausted:
-                amend3.write_run_final(directory, rp, run, "sampler_exhausted")
+                amend3.write_run_final(directory, rp, run, "sampler_exhausted", extra=self._run_extra(rp))
                 raise
             generations[rp.run_key] = {
                 "generation": candidates[0].generation if candidates else run.generation,
@@ -471,7 +496,9 @@ class CampaignScheduler:
                             budget=int(run.budget), valid=run.tracker.evals_valid_cumulative,
                             duration_s=time.time() - phase_started_at, best_fitness=run.tracker.best_fitness)
                 if self.plan.amendment3 is not None or run.sampler is not None:
-                    amend3.write_run_final(directory, rp, run, "complete")
+                    amend3.write_run_final(directory, rp, run, "complete", extra=self._run_extra(rp))
+            elif rp.run_key in self._released():
+                release(by_run[rp.run_key])
             elif not self._cutoff_reached():
                 prepare(by_run[rp.run_key])
 
@@ -494,13 +521,31 @@ class CampaignScheduler:
             component_busy["refill"] += time.perf_counter() - measured_started
             scheduler_intervals.append((wall_started, wall_finished, "refill"))
 
+        def release(ctx):
+            """F6 ``amend3 release``: stop this run at its generation boundary (its
+            last checkpoint) so that ``amend3 export-run`` can move it."""
+            rp, _encoder, _config, run, logger, directory = ctx
+            logger.close()
+            core.mark_run_complete(rp.run_key)
+            amend3.write_run_final(directory, rp, run, "released", extra=self._run_extra(rp))
+            unit_id = a3_units.unit_of_run(self.plan, rp.run_key)
+            a3_units.write_receipt(self.root, unit_id, run_key=rp.run_key, generation=int(run.generation),
+                                   evaluations_used=int(run.tracker.evaluations_used), status="released")
+            self._control_event("unit_released", f"{unit_id} released at generation {run.generation}",
+                                [f"run {rp.run_key}", f"{int(run.tracker.evaluations_used)} evaluations kept",
+                                 "export it with amend3 export-run"], notify=True,
+                                details={"unit": unit_id, "run_key": rp.run_key})
+
+        released_at_start = self._released()
         for ctx in active:
             if ctx[3].done:
                 outputs[ctx[0].run_key] = ctx[3].result()
                 ctx[4].close()
                 core.mark_run_complete(ctx[0].run_key)
                 if self.plan.amendment3 is not None or ctx[3].sampler is not None:
-                    amend3.write_run_final(ctx[5], ctx[0], ctx[3], "complete")
+                    amend3.write_run_final(ctx[5], ctx[0], ctx[3], "complete", extra=self._run_extra(ctx[0]))
+            elif ctx[0].run_key in released_at_start:
+                release(ctx)
             elif not self._cutoff_reached():
                 prepare(ctx)
             refill()
@@ -635,6 +680,14 @@ class CampaignScheduler:
         """One Amendment 2 re-training stage on the same pinned worker pool."""
         plan = self.plan.to_dict()
         stage_dict = dataclasses.asdict(stage)
+        if self.v2:
+            # F6: released run units (and released re-evaluation units) are
+            # not re-evaluated here; they moved to another machine.
+            released = self._released()
+            champions = a3_units.released_champions(self.plan, self.root)
+            for phase in plan["phases"]:
+                phase["runs"] = [r for r in phase["runs"] if RunPlanKey(r) not in released
+                                 and (r["arm"], r["seed"], stage.stage_id) not in champions]
 
         def progress(running, queued):
             self._event("training_finished")  # amend2.run_stage reports after each settled re-training
@@ -789,10 +842,18 @@ class CampaignScheduler:
             self.control.attach_pool(pool)
             self.control.start()
         try:
-            for unit in self.plan.units():  # D7 barrier: no phase interleaving.
+            index = 0
+            # D7 barrier: no phase interleaving. F6: a screen may replace
+            # self.plan by its resolved plan, which keeps the same sequence.
+            while index < len(units := self.plan.units()):
+                unit = units[index]
+                index += 1
                 if not self._execute_unit(unit, pool, phase_status, outputs):
+                    if (self.v2 and self.drained and not self.stop_requested and not self._owner_halt()
+                            and self._later_cutoff(units[index:])):
+                        continue  # F6: a later unit has a later cutoff (E4)
                     break
-            if not self.stop_requested and not self.drained and not self._owner_halt():
+            if not self.stop_requested and not self.drained and not self._owner_halt() and not self.unit_halt:
                 self._manifest(status="complete", ended_at=time.time())
                 if self.plan.amendment3 is None:
                     self._report_completion()
@@ -846,6 +907,10 @@ class CampaignScheduler:
             # F3: a drain or stop that arrived between units starts no further unit.
             self._manifest(status="stopped", stopped_at=time.time())
             return False
+        if self.v2:
+            self._enter_unit_cutoff(key)
+            if isinstance(unit, PendingPhase):
+                return self._pending_unit(unit, key, phase_status)
         if self.plan.amendment3 is not None:
             if self._cutoff_reached():
                 started = phase_status.get(key, {}).get("status") in {"running", "drained"}
@@ -857,9 +922,18 @@ class CampaignScheduler:
                         options = {"arm": rp.arm, "valid_first": True}
                         run = (EvolutionRun.from_state(encoder, config, state, **options)
                                if state is not None else EvolutionRun(encoder, config, **options))
-                        amend3.write_run_final(directory, rp, run, "complete" if run.done else "drained")
+                        amend3.write_run_final(directory, rp, run, "complete" if run.done else "drained",
+                                               extra=self._run_extra(rp))
                 return self._drain(key, phase_status, started=started)
-            skip = self._block_skip(unit, key, is_phase, phase_status)
+            skip = None if isinstance(unit, ScreenPlan) else self._block_skip(unit, key, is_phase, phase_status)
+            if skip is not None and skip.get("rule") == "throughput_missing":
+                phase_status[key] = {**phase_status.get(key, {}), "status": "waiting", **skip}
+                self.unit_halt = True
+                self._manifest(status="stopped", stopped_at=time.time(), phase_status=phase_status)
+                self._control_event("throughput_missing", f"{key}: no measured throughput for {skip['task']}; stopped",
+                                    [skip["problem"], "add it to campaign.local.yaml (throughput:) and resume"],
+                                    notify=True, priority="high", details=skip)
+                return False
             if skip is not None:
                 phase_status[key] = {"status": "skipped", **skip}
                 self._manifest(phase_status=phase_status)
@@ -876,6 +950,8 @@ class CampaignScheduler:
             unit_kind = "phase" if is_phase else unit.kind
             bounds = self._task_bounds().get(unit.task, (None, None))
             self._event("unit_start", key, unit_kind, unit.task, phase_starts=is_phase and bounds[0] == key)
+        if isinstance(unit, ScreenPlan):
+            return a3_units.run_screen_unit(self, unit, pool, phase_status)
         if is_phase:
             active = [(rp, *self._make_run(rp)) for rp in unit.runs]
             complete = self._run_phase(active, pool, unit, outputs, phase_started_at=phase_start)
@@ -935,14 +1011,79 @@ class CampaignScheduler:
             dependencies = ((self.plan.amendment3 or {}).get("design") or {}).get("phase_dependencies", {}).get(key, [])
             if any(phase_status.get(p, {}).get("status") != "complete" for p in dependencies):
                 return {"block": key, "rule": "required_block_not_complete", "sources": dependencies}
+            if self.v2:
+                return self._projection_skip(unit, key)
             return amend3.block_skip_reason(self.plan.amendment3, key, self.clock())
         skipped = sorted(source.get("phase") for source in unit.sources
                          if phase_status.get(source.get("phase"), {}).get("status") == "skipped")
         if skipped:
             return {"block": key, "rule": "source_block_skipped", "skipped_sources": skipped}
+        if self.v2:
+            return self._projection_skip(unit, key)
         if (self.plan.amendment3 or {}).get("design"):
             return amend3.conditional_stage_skip(self.plan.amendment3, key, phase_status, self.clock())
         return None
+
+    # --- F6: Amendment 3.1 work units -------------------------------------------------------------
+
+    def _set_plan(self, plan):
+        """A screen was applied: continue with the plan resolved from its locked decisions."""
+        self.plan = plan
+        self._manifest()
+
+    def _enter_unit_cutoff(self, key):
+        """Each unit's own cutoff (E4 2026-12-19, everything else 2026-12-18)."""
+        if self.override_cutoff:
+            return
+        text = (a3_units.design_of(self.plan).get("unit_cutoffs") or {}).get(key)
+        if text is None:
+            return
+        self.cutoff = amend3.parse_instant(text).timestamp()
+        if self.drained and self.clock() < self.cutoff:
+            self.drained = False
+
+    def _later_cutoff(self, remaining) -> bool:
+        cutoffs = a3_units.design_of(self.plan).get("unit_cutoffs") or {}
+        keys = [getattr(u, "key", None) if isinstance(u, PhasePlan) else u.stage_id for u in remaining]
+        return any(amend3.parse_instant(cutoffs[k]).timestamp() > self.clock() for k in keys if k in cutoffs)
+
+    def _projection_skip(self, unit, key):
+        kind, details = a3_units.projection_skip(self, unit, key, self.clock())
+        if kind == "missing":
+            return {**details, "rule": "throughput_missing"}
+        return details if kind == "skip" else None
+
+    def _pending_unit(self, unit, key, phase_status) -> bool:
+        if unit.unrunnable:
+            skip = {"block": key, "rule": "screen_failed", "screen": unit.screen, "reason": unit.unrunnable}
+            phase_status[key] = {"status": "skipped", **skip}
+            self._manifest(phase_status=phase_status)
+            self._alert("block_skipped", key, skip)
+            self._event("block_skipped", key, skip)
+            return True
+        self.unit_halt = True
+        self._manifest(status="stopped", stopped_at=time.time())
+        self._control_event("screen_failed", f"{key}: its screen {unit.screen} has no decisions; stopped",
+                            ["a pending phase was reached before its screen was applied"], notify=True,
+                            priority="high", details={"unit": key, "screen": unit.screen})
+        return False
+
+    def _run_extra(self, run_plan) -> dict | None:
+        """F6: unit ID, machine and OS of an Amendment 3.1 run (in run_final.json)."""
+        if not self.v2:
+            return None
+        design = a3_units.design_of(self.plan)
+        moved = os.path.join(self.root, "runs", run_plan.run_key, "moved.json")
+        import platform
+        extra = {"unit_id": a3_units.unit_of_run(self.plan, run_plan.run_key), "machine": design.get("machine"),
+                 "os": platform.system(), "os_release": platform.release()}
+        if os.path.isfile(moved):
+            with open(moved, encoding="utf-8") as handle:
+                extra["moved_from"] = json.load(handle).get("segments", [])
+        return extra
+
+    def _released(self) -> set:
+        return a3_units.released_run_keys(self.plan, self.root) if self.v2 else set()
 
     def _drain(self, key, phase_status, *, started, active=()):
         """Status DRAINED and event ``drained``; incomplete runs get a final
@@ -952,7 +1093,7 @@ class CampaignScheduler:
         for rp, _encoder, _config, run, logger, directory in active:
             if not run.done:
                 logger.close()
-                amend3.write_run_final(directory, rp, run, "drained")
+                amend3.write_run_final(directory, rp, run, "drained", extra=self._run_extra(rp))
         now = time.time()
         details = {"unit": key, "stop_dispatch_at": self.plan.amendment3.get("stop_dispatch_at"),
                    "drained_at": now}
@@ -1199,7 +1340,9 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
             parser.error(f"no manifest for {campaign_id}")
         with open(manifest_path, encoding="utf-8") as handle:
             manifest = json.load(handle)
-        plan = CampaignPlan.from_dict(manifest["plan"])
+        # F6: after a screen the manifest's plan is the resolved one; the
+        # configured plan it was resolved from is kept as unresolved_plan.
+        plan = CampaignPlan.from_dict(manifest.get("unresolved_plan") or manifest["plan"])
         from evodevo.experiments.benchmark import BenchmarkConfig
         current = _plan_from_config(parser, args.config, args.rehearsal)
         if current.config_hash != plan.config_hash or current.config_hash != manifest.get("config_hash"):
@@ -1254,18 +1397,21 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         more, environment = production_environment(a3_design, launch_record["notifier"])
         refusals += more
         launch_record["amendment3"] = {"environment": environment}
-        if args.workers != a3_design["workers"]:
+        if a3_design.get("workers") is not None and args.workers != a3_design["workers"]:
             refusals.append(f"A3 plan requires {a3_design['workers']} workers, got {args.workers}")
     if refusals:
         parser.error("refusing to start:\n  - " + "\n  - ".join(refusals))
     if args.check_only:
         print(f"launch checks passed for {campaign_id}: {json.dumps(launch_record, sort_keys=True)}")
         return 0
-    scheduler = CampaignScheduler(plan, campaign_id, args.output_root, args.workers,
-        args.mode, args.grace_s, args.mirror_dir, args.no_mirror,
-        allow_same_disk_mirror=args.allow_same_disk_mirror, prefetch=args.prefetch,
-        local_config=args.local_config, cpu_profile=args.cpu_profile,
-        override_cutoff=args.override_cutoff, worker_priority=args.worker_priority)
+    try:
+        scheduler = CampaignScheduler(plan, campaign_id, args.output_root, args.workers,
+            args.mode, args.grace_s, args.mirror_dir, args.no_mirror,
+            allow_same_disk_mirror=args.allow_same_disk_mirror, prefetch=args.prefetch,
+            local_config=args.local_config, cpu_profile=args.cpu_profile,
+            override_cutoff=args.override_cutoff, worker_priority=args.worker_priority)
+    except (a3_units.ScreenLockError, localcfg.LocalConfigError) as exc:
+        parser.error(f"refusing to start: {exc}")
     if args.override_cutoff:
         overrides = list(scheduler._read_manifest().get("cutoff_overrides", [])) if args.resume else []
         overrides.append({"at": time.time(), "stop_dispatch_at": (plan.amendment3 or {}).get("stop_dispatch_at")})
