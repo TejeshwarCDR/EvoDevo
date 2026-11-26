@@ -23,7 +23,7 @@ THROUGHPUT = """throughput:
   seconds_per_million_steps:
     "UpStepper-v0|5": {mean: 1, sd: 0}
     "Walker-v0|5": {mean: 1, sd: 0}
-    "Carrier-v0|5": {mean: 1, sd: 0}
+    "Carrier-v0|5": {mean: 1, sd: 0, cpu_mean: 1000}
     "BeamToppler-v0|5": {mean: 1, sd: 0}
     "Pusher-v0|5": {mean: 1, sd: 0}
 """
@@ -368,6 +368,16 @@ def test_screen_applies_the_rules_locks_the_decisions_and_continues(world, sent)
     assert state["unresolved_plan"] == json.loads(json.dumps(plan.to_dict()))
     assert {(p.task, p.ppo_timesteps, p.ppo_seeds) for p in resolved.phases} == {
         ("Carrier-v0", decision["ppo_timesteps"], decision["ppo_seeds"])}
+    projection = state["phase_status"]["Carrier:g5:s0-2"]["projection"]
+    assert projection["throughput_source"] == "bench"
+    assert projection["seconds_per_training"] == decision["ppo_timesteps"] / 1e6
+    assert projection["trainings_upper_bound"] == 12 * 15 * decision["ppo_seeds"]
+    expected_cpu_s = 1000 * decision["ppo_timesteps"] / 1e6
+    assert projection["cpu_headroom"] == {"cpu_s": expected_cpu_s, "cpu_limit_s": resolved.phases[0].timeout_s,
+                                         "ratio": resolved.phases[0].timeout_s / expected_cpu_s}
+    starts = [e for e in events(sched) if e["kind"] == "block_start"]
+    assert starts[0]["details"]["throughput_source"] == "bench"
+    assert any(e["kind"] == "cpu_headroom" for e in events(sched))
     lock = json.loads((Path(sched.root) / "screen_lock.json").read_text())
     assert lock["resolved_plan_hash"] == resolved.config_hash
     for phase in resolved.phases:
@@ -446,7 +456,9 @@ def test_block_rule_uses_measured_throughput_and_missing_throughput_stops(world,
     state = manifest(sched)
     skipped = state["phase_status"]["UpStepper-v0:g5:s0-3"]
     assert skipped["status"] == "skipped" and skipped["rule"] == "p95_finish_before_cutoff"
-    assert skipped["throughput_source"] == "campaign.local.yaml"
+    assert skipped["throughput_source"] == "bench"
+    assert any(e["kind"] == "block_skipped" and e["details"].get("throughput_source") == "bench"
+               for e in events(sched))
     assert state["phase_status"]["reeval:UpStepper-v0:g5:s0-3"]["rule"] == "source_block_skipped"
     world["local"].write_text(NTFY + "throughput:\n  seconds_per_million_steps: {}\n")
     stopped = scheduler(world, plan, "acer-blind")
@@ -455,6 +467,62 @@ def test_block_rule_uses_measured_throughput_and_missing_throughput_stops(world,
     assert state["status"] == "stopped"
     assert state["phase_status"]["UpStepper-v0:g5:s0-3"]["rule"] == "throughput_missing"
     assert any(e["kind"] == "throughput_missing" and e["priority"] == "high" for e in events(stopped))
+
+
+def test_screened_budget_and_k_scale_elapsed_projection_and_cpu_headroom(world, monkeypatch):
+    from evodevo.campaign import a3_launch
+
+    configured = lenovo_plan(world)
+    decision = screen_record("S-Carrier", "lenovo", "Carrier-v0", "BeamToppler-v0", "Carrier-v0")
+    resolved = runtime.resolved_plan(configured, {"S-Carrier": decision})
+    sched = scheduler(world, resolved, "lenovo-k2")
+    phase = resolved.phases[0]
+    kind, projection = runtime.projection_skip(sched, phase, phase.key, sched.clock())
+    assert kind == "start" and phase.ppo_timesteps == 700_000 and phase.ppo_seeds == 2
+    expected_count = 12 * 15 * 2
+    assert projection["trainings_upper_bound"] == expected_count
+    assert projection["seconds_per_training"] == pytest.approx(0.7)
+    assert projection["p95_h"] == pytest.approx((expected_count + 0.5) * 0.7 * 1.1 / 3600)
+    assert projection["cpu_headroom"]["cpu_s"] == pytest.approx(700)
+
+    # The Windows check on resume receives the concrete plan after restoring the screen lock.
+    from types import SimpleNamespace
+    monkeypatch.setattr(a3_launch, "_a3_plan_for_checks", lambda args: resolved)
+    local = world["local"]
+    local.write_text(local.read_text().replace("cpu_mean: 1000", f"cpu_mean: {phase.timeout_s / 0.7 / 1.5}"))
+    status, text = a3_launch.check_cpu_headroom(SimpleNamespace(local_config=str(local)))
+    assert status == "WARN" and "1.50" in text
+
+
+def test_second_block_switches_to_campaign_median_after_six_completed_trainings(world, monkeypatch):
+    from evodevo.campaign import amend3
+    cutoff = amend3.parse_instant("2026-12-18T18:00:00+05:30").timestamp()
+    sched = scheduler(world, lenovo_plan(world), "lenovo-measured", clock=lambda: cutoff - 3600)
+    execute = sched._execute_unit
+
+    def execute_with_timings(unit, pool, phase_status, outputs):
+        ok = execute(unit, pool, phase_status, outputs)
+        if unit.key == "Carrier:g5:s0-2":
+            phase, second = sched.plan.phases
+            run_key = phase.runs[0].run_key
+            for index, elapsed in enumerate((100, 200, 300, 400, 500, 9000)):
+                sched.journal.append({"run_key": run_key, "eval_index": index, "ppo_k": 0,
+                                      "result": {"completed": False, "wall_clock_s": elapsed}})
+                source = runtime.projection_skip(sched, second, second.key, sched.clock())[1]
+                assert source["throughput_source"] == "bench"
+                sched.journal.append({"run_key": run_key, "eval_index": index, "ppo_k": 0,
+                                      "result": {"completed": True, "wall_clock_s": elapsed}})
+        return ok
+
+    monkeypatch.setattr(sched, "_execute_unit", execute_with_timings)
+    sched.run()
+    key = "Carrier:g5:s3-4"
+    skipped = manifest(sched)["phase_status"][key]
+    assert skipped["status"] == "skipped"
+    assert skipped["throughput_source"] == "measured" and skipped["throughput_samples"] == 6
+    assert skipped["seconds_per_training"] == pytest.approx(350)
+    event = next(e for e in events(sched) if e["kind"] == "block_skipped" and e["details"]["block"] == key)
+    assert event["details"]["throughput_source"] == "measured"
 
 
 def test_throughput_block_is_validated():

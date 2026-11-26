@@ -11,7 +11,8 @@
   with ``a3_alloc.resolve`` (the derive's own function) and the scheduler
   continues with the resolved plan.
 - **Projections.** The block start rule uses the machine's measured throughput
-  (``throughput:`` in campaign.local.yaml) at the moment a block would start.
+  at the moment a block would start: the local bench cell or at least six
+  comparable completed trainings from the campaign journal.
 - **Release.** ``amend3 release`` asks the scheduler, through
   ``released_units.json``, to stop a unit at its next generation boundary;
   the scheduler acknowledges in ``release_receipts.json``.
@@ -221,6 +222,33 @@ def later_cutoff_pending(manifest: dict, now: float) -> bool:
 
 # --- projections ----------------------------------------------------------------------------------------
 
+def _journal_throughput(scheduler, task, grid):
+    """Median and SD of local completed PPO training seconds per million steps."""
+    budgets, imported = {}, {}
+    for phase in scheduler.plan.phases:
+        if phase.task != task:
+            continue
+        for run in phase.runs:
+            if (run.config.get("grid_size") or 5) != grid:
+                continue
+            budgets[run.run_key] = phase.ppo_timesteps
+            move = _read_json(Path(scheduler.root) / "runs" / run.run_key / "moved.json", {})
+            if move and len(move["segments"]) >= 2:
+                # Export copies rows below the sender's checkpoint evaluation count.
+                imported[run.run_key] = move["segments"][-2]["evaluations_used"]
+    samples = []
+    for (run_key, eval_index, _k), row in scheduler.journal.indexed().items():
+        if run_key not in budgets or eval_index < imported.get(run_key, 0):
+            continue
+        result = row["result"]
+        elapsed = result.get("wall_clock_s")
+        if result.get("completed") and isinstance(elapsed, (int, float)) and math.isfinite(elapsed) and elapsed > 0:
+            samples.append(elapsed * 1e6 / budgets[run_key])
+    if len(samples) < 6:
+        return None
+    return {"mean": statistics.median(samples), "sd": statistics.stdev(samples), "samples": len(samples)}
+
+
 def projection_skip(scheduler, unit, key, now):
     """The measured-throughput rule returns a start, skip, missing, or inapplicable decision."""
     from .plan import PhasePlan
@@ -231,7 +259,7 @@ def projection_skip(scheduler, unit, key, now):
         return None, None
     from . import amend3
     cutoff = amend3.parse_instant(cutoff_text).timestamp()
-    throughput = scheduler.throughput
+    throughput = scheduler.throughput or {}
     released = released_run_keys(scheduler.plan, scheduler.root)
     if isinstance(unit, PhasePlan):
         runs = [r for r in unit.runs if r.run_key not in released]
@@ -250,7 +278,9 @@ def projection_skip(scheduler, unit, key, now):
         grid = phases[unit.sources[0]["phase"]].runs[0].config.get("grid_size") or 5
         count = int(unit.n) * len(champions)
         budget, task = int(unit.budget), unit.task
-    cell = None if throughput is None else (throughput.get("seconds_per_million_steps") or {}).get(f"{task}|{grid}")
+    bench = throughput.get("seconds_per_million_steps", {}).get(f"{task}|{grid}")
+    measured = _journal_throughput(scheduler, task, grid)
+    cell = measured or bench
     if cell is None:
         return "missing", {"block": key, "rule": "p95_finish_before_cutoff", "task": task, "grid": grid,
                            "problem": f"campaign.local.yaml has no measured throughput for {task}|{grid}"}
@@ -271,7 +301,15 @@ def projection_skip(scheduler, unit, key, now):
                "workers_source": workers_source, "projected_at": amend3._iso(now),
                "available_worker_hours": workers * max(0, cutoff - now) / 3600,
                "projected_p95_finish": amend3._iso(projected), "cutoff": cutoff_text,
-               "throughput_source": "campaign.local.yaml", "throughput_sha256": getattr(scheduler, "throughput_hash", None) or throughput_sha256(throughput)}
+               "throughput_source": "measured" if measured else "bench",
+               "throughput_sha256": getattr(scheduler, "throughput_hash", None) or throughput_sha256(throughput)}
+    if measured:
+        details["throughput_samples"] = measured["samples"]
+    if bench and any(p["id"] == key and p.get("from_screen") for p in design.get("phases", ())):
+        from evodevo.extension.a3_headroom import cpu_headroom
+        cpu_s, ratio = cpu_headroom(bench, budget, unit.timeout_s)
+        if ratio is not None:
+            details["cpu_headroom"] = {"cpu_s": cpu_s, "cpu_limit_s": unit.timeout_s, "ratio": ratio}
     return ("skip", details) if projected > cutoff else ("start", details)
 
 

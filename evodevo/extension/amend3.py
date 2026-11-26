@@ -165,7 +165,9 @@ def main(argv=None):
     bench.add_argument("--trainings", type=int, required=True)
     bench.add_argument("--out", type=Path, required=True)
     bench.add_argument("--machine", choices=("lab", "msi", "mac", "i7", "acer", "lenovo"))
-    bench.add_argument("--screen", type=Path, default=Path("docs/campaign_prep/a3/A3_SCREEN_DECISIONS.json"))
+    bench.add_argument("--screen", type=Path,
+                       help="FINAL screen decisions for protocol-budget estimates; pending candidates can be "
+                            "benched per 1M steps before screening")
     bench.add_argument("--write-local-throughput", action="store_true",
                        help="F10: write the measured throughput: block into campaign.local.yaml (untracked; "
                             "cells measured earlier and not measured again are kept)")

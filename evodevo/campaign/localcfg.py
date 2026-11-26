@@ -592,7 +592,7 @@ def throughput_settings(raw: dict | None) -> dict | None:
     """F6: the validated ``throughput`` block (written in S3), or None when absent.
 
     The block start and cutoff rules of an Amendment 3.1 plan project each
-    block's p95 finish from it at the moment the block would start::
+    block's p95 finish from it until the campaign has its own measurements::
 
         throughput:
           measured: "S3 bench, 2026-11-29"      # free text, for the record
@@ -602,9 +602,10 @@ def throughput_settings(raw: dict | None) -> dict | None:
           seconds_per_million_steps:             # one training, per 1M PPO steps, by "task|grid"
             "Walker-v0|5": {mean: 2600, sd: 120, cpu_mean: 2550}
 
-    ``mean`` and ``sd`` are elapsed seconds (what the projection uses);
-    ``cpu_mean`` (F10, optional) is the worker CPU seconds, which the Windows
-    dry run compares with the plan's CPU-time limits. ``amend3 bench
+    ``mean`` and ``sd`` are elapsed seconds and ``cpu_mean`` is optional worker
+    CPU seconds, all per million steps, including cells written before a
+    screen. CPU headroom compares the scaled ``cpu_mean`` with the per-training
+    CPU-time limit once the budget is known. ``amend3 bench
     --write-local-throughput`` writes this block.
 
     Like the governor, it only decides *when* work starts, never what it

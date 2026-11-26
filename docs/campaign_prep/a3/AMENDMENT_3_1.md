@@ -185,3 +185,7 @@ They may be used at any time and need no amendment.
 ## 10. Implementation status at this commit
 
 This update is documentation only. At this commit the campaign code still implements 3.0's logistics, and must follow 3.1 before any production derivation. That covers machines, start dates, the 2026-12-16 and 2026-12-14 dates, the msi/lab split, E2 Walker-v0 seeds 0–9, E3 on mac and lab, E4 on the i7 with seeds 0–4, and wall-clock timeouts. Work-unit IDs and the ledger do not exist yet. The details are in [reports/F1.md](reports/F1.md).
+
+## Logistics log
+
+- **2026-11-26.** Under §6, block scheduling uses per-million-step bench timings scaled to the locked screen decisions and switches to the campaign's median journaled throughput after six completed trainings for the same task and grid.

@@ -253,9 +253,9 @@ The scheduler and every worker run in one Windows Job Object with kill-on-close.
 - the scheduler, every worker and the watchdog at BELOW_NORMAL priority;
 - UTF-8 mode (`PYTHONUTF8=1`) for every process.
 
-## 7a. Measured throughput: the `throughput:` block (F10)
+## 7a. Measured throughput and CPU headroom (F10–F11)
 
-An Amendment 3.1 campaign starts a block only if its projected p95 finish is before the block's cutoff. The projection uses this machine's measured speed from the `throughput:` block of `campaign.local.yaml`. **Without a cell for a block's task and grid, that block does not start: the campaign stops with a HIGH "throughput missing" alert.** The block decides only *when* work starts, never what it computes, so it lives in this untracked file and in no hash-locked config.
+An Amendment 3.1 campaign starts a block only if its projected p95 finish is before its cutoff. It uses the machine's bench cell from `campaign.local.yaml` until the campaign journal contains six completed, timed PPO trainings for the same task and grid on this campaign. It then uses their median elapsed seconds per million steps and their sample standard deviation. Timings imported with a moved run and timings in the separate screen logs are excluded. If neither source is available, the campaign stops with a HIGH "throughput missing" alert. The source (`bench` or `measured`) appears in the run manifest and the block start or skip event.
 
 Exact schema (all keys of the block; anything else is refused):
 
@@ -271,7 +271,7 @@ throughput:
 ```
 
 - Keys of `seconds_per_million_steps` are `"Task-v0|N"` (N = grid size). Each value is `{mean, sd}` with `mean > 0` and `sd >= 0`, plus the optional `cpu_mean > 0` (worker CPU seconds per 1M steps, used only for the CPU headroom check below).
-- Cells each laptop needs: **acer** `UpStepper-v0|5`; **msi** `Walker-v0|5` and `UpStepper-v0|5`; **lenovo** the task its Carrier screen selects (`Carrier-v0|5` or `BeamToppler-v0|5`).
+- Cells each laptop needs: **acer** `UpStepper-v0|5`; **msi** `Walker-v0|5` and `UpStepper-v0|5`; **lenovo** both `Carrier-v0|5` and `BeamToppler-v0|5` before its screen.
 
 **Write it with the bench**, never by hand (the bench always includes Walker-v0):
 
@@ -282,11 +282,23 @@ throughput:
 
 `--write-local-throughput` replaces only the `throughput:` block of `campaign.local.yaml` (or `--local-config FILE`), keeps cells measured earlier that this bench did not measure again, and refuses if any other key would change. `amend3 throughput results\a3\bench\bench.json --write-local-throughput` writes it from an existing bench result. The bench also prints, per task, the CPU seconds of one training on this machine, the plan's CPU-time limit and their ratio (limit / CPU seconds; flagged below 2).
 
-**lenovo (screened Carrier slot):** its Carrier task is known only after the S-Carrier screen, and the bench needs the screen's budget. After the screen, the campaign stops at the first Carrier block with "throughput missing". Bench the selected task with `--screen results\campaign\a3-lenovo\screens\S-Carrier\A3_SCREEN_DECISIONS.json --write-local-throughput`, then resume.
+For the screened Carrier slot, bench both candidates before launching lenovo:
 
-**The Windows dry run** (`evodevo.ps1 launch -DryRun`) checks both:
-- `[FAIL] throughput: ...` when the block is missing, or when a cell the plan needs is missing. The message gives the exact bench command.
-- `[WARN] cpu headroom: ...` when a task's CPU-time limit is less than twice the CPU seconds one training takes here. Under the F8b fail-stop rule a CPU timeout stops the campaign, so tell Tejeshwar before launching. It also warns when the block has no `cpu_mean`.
+```powershell
+.venv\Scripts\python.exe -m evodevo.extension amend3 bench --tasks Carrier-v0,BeamToppler-v0 --workers 8 --trainings 3 `
+    --machine lenovo --out results\a3\bench\carrier.json --write-local-throughput
+```
+
+The same command accepts `--tasks Pusher-v0,Pusher-v1` for a machine that will run Pusher blocks. msi's Pusher screen only produces decisions, so its dry run requires the Walker and UpStepper cells listed above.
+
+For a pre-screen candidate, the bench JSON reports `protocol_timesteps` and the extrapolated protocol fields as `null` and includes `measured_seconds_sd` at the 200,000-step bench budget. The local YAML uses the existing `seconds_per_million_steps` schema for these cells too. Bench extrapolates the elapsed mean and SD and the CPU mean linearly from 200,000 steps. `--screen FILE` still produces protocol-budget estimates when FINAL production decisions are available.
+
+Once the screen is locked, the scheduler scales the selected cell by the chosen PPO budget. K multiplies the number of trainings in the block projection. CPU headroom compares the scaled CPU seconds for one training with that training's CPU-time limit. The scheduler warns when the ratio is below 2 and can proceed directly to block 1 when the projection fits the cutoff.
+
+The Windows dry run (`evodevo.ps1 launch -DryRun`) reports:
+
+- `[FAIL] throughput` when a required cell is missing. Before a screen that feeds a training block, the check requires a cell for each candidate. After the screen is locked, it checks the selected task.
+- `[WARN] cpu headroom` when a known CPU-time limit is less than twice the expected CPU seconds for one training, or a required cell has no `cpu_mean` for a known limit. Pending blocks get their CPU-headroom ratio once the screen determines the budget and limit. A CPU timeout stops the campaign under F8b.
 
 ## 7b. Results backup (F10)
 

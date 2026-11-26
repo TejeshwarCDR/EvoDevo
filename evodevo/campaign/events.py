@@ -83,6 +83,7 @@ TAGS = {
     "governor_freeze": ["snowflake"], "governor_thaw": ["sunny"], "overheat": ["fire", "rotating_light"],
     "no_temperature": ["thermometer", "warning"], "temperature_back": ["thermometer"],
     "disk_low": ["floppy_disk", "warning"], "heat": ["fire", "warning"],
+    "cpu_headroom": ["warning"],
     "block_skipped": ["fast_forward"], "drained": ["octagonal_sign"], "complete": ["tada"],
     "milestone_failure": ["warning"], "mirror_failure": ["warning"],
     "scheduler_exit": ["stop_button"], "scheduler_died": ["skull", "rotating_light"], "cleared": ["ok"],
@@ -273,7 +274,7 @@ class CampaignEvents:
                            "gap_s": gap})
 
     @_guarded
-    def unit_start(self, key, kind, task, *, phase_starts=False):
+    def unit_start(self, key, kind, task, *, phase_starts=False, throughput_source=None):
         with self._lock:
             self._unit_key = key
             self._unit_started_at = self.clock()
@@ -281,13 +282,16 @@ class CampaignEvents:
             self._last_finish = None
             self._last_finish_active = None
             self._durations.clear()  # a new block may have a different training time
+        details = {"unit": key}
+        if throughput_source is not None:
+            details["throughput_source"] = throughput_source
         if kind == "phase":
             if key == task:
-                return self.emit("phase_start", f"phase {task} start", priority="low", details={"unit": key})
+                return self.emit("phase_start", f"phase {task} start", priority="low", details=details)
             text = f"block {key} start" + (f" (phase {task} starts)" if phase_starts else "")
-            return self.emit("block_start", text, priority="low", details={"unit": key, "task": task})
+            return self.emit("block_start", text, priority="low", details={**details, "task": task})
         label = "re-evaluation" if kind == "reeval" else kind
-        return self.emit("reeval_start", f"{label} {key} start", priority="low", details={"unit": key})
+        return self.emit("reeval_start", f"{label} {key} start", priority="low", details=details)
 
     @_guarded
     def unit_end(self, key, kind, task, *, phase_ends=False, duration_s=None):

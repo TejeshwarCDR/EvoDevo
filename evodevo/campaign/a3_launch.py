@@ -332,24 +332,21 @@ def check_throughput(args):
         return "FAIL", f"throughput: campaign.local.yaml is not valid: {exc}"
     if rows is None:
         return "INFO", "throughput: this plan has no Amendment 3.1 block-start rule (not needed)"
-    known = sorted({r["task"] for r in rows if r["task"]})
-    hint = BENCH_HINT.format(tasks=",".join(known) or "<task>", workers=max(1, int(args.workers)),
-                             machine=machine_id or "<machine>")
+    required = {(r["task"], r["grid"]) for r in rows if r["task"]}
+    required.update((task, r["grid"]) for r in rows if r["task"] is None for task in r["candidates"] if task)
+    if not required:
+        return "INFO", "throughput: this plan has no training blocks or re-evaluations"
+    hint = BENCH_HINT.format(tasks=",".join(sorted({task for task, _grid in required})),
+                             workers=max(1, int(args.workers)), machine=machine_id or "<machine>")
     if settings is None:
         return "FAIL", ("throughput: campaign.local.yaml has no throughput: block, so no block of this campaign "
                         f"can start (it would stop with 'throughput missing'). Measure it first: {hint}")
-    missing = sorted({r["cell"] for r in rows if r["task"] and not r.get("has_cell")})
+    cells = {f"{task}|{grid}" for task, grid in required}
+    missing = sorted(cells - settings["seconds_per_million_steps"].keys())
     if missing:
         return "FAIL", (f"throughput: campaign.local.yaml has no measured throughput for {', '.join(missing)}. "
                         f"Measure it: {hint}")
-    pending = [r for r in rows if r["task"] is None]
-    text = (f"throughput: measured for {', '.join(sorted({r['cell'] for r in rows if r['task']}))} "
-            f"({settings.get('measured') or 'no source given'})")
-    if pending:
-        slots = sorted({f"{r['screen']} ({' or '.join(filter(None, r['candidates']))})" for r in pending})
-        text += ("; after " + ", ".join(slots) + " the selected task needs its own cell: bench it with "
-                 "--screen <that screen's A3_SCREEN_DECISIONS.json> --write-local-throughput, then resume")
-    return "PASS", text
+    return "PASS", f"throughput: measured for {', '.join(sorted(cells))} ({settings.get('measured') or 'no source given'})"
 
 
 def check_cpu_headroom(args):
@@ -372,8 +369,10 @@ def check_cpu_headroom(args):
     if unknown:
         return "WARN", ("cpu headroom: not checked for " + ", ".join(unknown) + " (no cpu_mean in the throughput: "
                         "block; re-run amend3 bench ... --write-local-throughput)")
-    ratios = ", ".join(f"{r['unit']} {r['ratio']:.1f}" for r in known)
-    return "PASS", f"cpu headroom (limit / CPU seconds per training): {ratios or 'nothing to check'}"
+    ratios = [f"{r['unit']} {r['ratio']:.1f}" for r in known]
+    ratios.extend(f"{screen} deferred until the screen is locked"
+                  for screen in sorted({r["screen"] for r in rows if r["task"] is None}))
+    return "PASS", f"cpu headroom (limit / CPU seconds per training): {', '.join(ratios) or 'nothing to check'}"
 
 
 def check_schedule(config_path, zone, now=None, rehearsal=False):

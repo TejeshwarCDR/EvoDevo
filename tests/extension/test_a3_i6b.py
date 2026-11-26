@@ -244,7 +244,7 @@ class FakePool:
         fitness = (20 if task.task == "Pusher-v0" else 0.1) if random else 10
         seconds = (12 if task.task == "UpStepper-v0" else 10) * (2.5 if task.body.shape == (7, 7) else 1)
         return task, SimpleNamespace(fitness=fitness, completed=True, reason=None, curve=curve,
-                                     wall_clock_s=seconds, worker_slot=0, worker_pid=123, cpu_ids=[0])
+                                     wall_clock_s=seconds, cpu_seconds=seconds * 0.8, worker_slot=0, worker_pid=123, cpu_ids=[0])
 
     def shutdown(self, **kwargs):
         pass
@@ -292,6 +292,27 @@ def test_bench_orchestration_200k_and_automatic_baseline(tmp_path, fake_measurem
     assert result["B18"]["Walker-v0"]["eval_budget"] == 200
     assert result["cells"]["UpStepper-v0|5"]["protocol_seconds_mean"] == 72
     assert result["machine"]["name"] == "msi"
+
+
+@pytest.mark.parametrize("tasks", [("Carrier-v0", "BeamToppler-v0"), ("Pusher-v0", "Pusher-v1")])
+def test_bench_cli_writes_both_candidates_before_the_screen(tmp_path, fake_measurements, tasks):
+    from evodevo.campaign import localcfg
+    from evodevo.extension import amend3
+
+    output, local = tmp_path / "bench.json", tmp_path / "campaign.local.yaml"
+    local.write_text("machine_id: mac\n")
+    assert amend3.main(["bench", "--tasks", ",".join(tasks), "--workers", "2", "--trainings", "2",
+                        "--out", str(output), "--local-config", str(local), "--write-local-throughput"]) == 0
+    submitted = fake_measurements[0].submitted
+    assert len(submitted) == 6 and {t.timesteps for t in submitted} == {200_000}
+    result = json.loads(output.read_text())
+    cells = localcfg.throughput_settings(localcfg.read_raw(str(local)))["seconds_per_million_steps"]
+    for task in tasks:
+        key = f"{task}|5"
+        assert result["cells"][key]["protocol_timesteps"] is None
+        assert result["cells"][key]["protocol_seconds_mean"] is None
+        assert cells[key] == {"mean": 50.0, "sd": 0.0, "cpu_mean": 40.0}
+    assert all(not path.endswith("A3_SCREEN_DECISIONS.json") for path in result["provenance"]["inputs"])
 
 
 def test_resume_refuses_a_different_measurement_machine(tmp_path, fake_measurements, monkeypatch):

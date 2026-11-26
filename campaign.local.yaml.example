@@ -83,10 +83,9 @@
 # The lab (a desktop with a validated worker count) usually wants the day count
 # equal to its worker count, e.g. `governor: {workers_day: 18}`, or `enabled: false`.
 
-# F6 measured throughput (written in S3): the block start and cutoff rules of
-# an Amendment 3.1 plan project each block's p95 finish from these numbers when
-# the block would start. Never changes a result. A block whose task has no
-# entry stops the campaign with a HIGH alert (no silent skip).
+# Bench throughput for Amendment 3.1 block projections, superseded after six
+# completed timings for the task and grid in the campaign journal. For a block
+# with a budget from screen, bench both candidates before the screen.
 # throughput:
 #   measured: "S3 bench, 2026-11-29"
 #   utilization: 1.0              # fraction of worker time spent training

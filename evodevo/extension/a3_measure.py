@@ -110,10 +110,14 @@ def fixed_proxies(out, reference=REFERENCE):
     return preflight.build_bodies(out, Path(reference))
 
 
-def _budget(task, screen):
+def _budget(task, screen, screened_tasks):
     known = {"Walker-v0": 1_000_000, "UpStepper-v0": 1_200_000}
     if task in known:
         return known[task]
+    if screen is None:
+        if task in screened_tasks:
+            return None
+        screen = SCREEN  # Preserve the screen requirement for any other task.
     record = json.loads(Path(screen).read_text(encoding="utf-8"))
     if record.get("label") != "PRODUCTION" or record.get("status") != "FINAL":
         raise ValueError("bench needs completed production screen decisions for new tasks")
@@ -131,7 +135,9 @@ def summarize_bench(rows, budgets, machine, workers, physical_cores):
     for (task, grid), data in sorted(groups.items()):
         seconds = [r["wall_clock_s"] for r in data]
         mean = statistics.fmean(seconds)
-        scale = budgets[task] / BENCH_STEPS
+        budget = budgets[task]
+        sd = statistics.stdev(seconds) if len(seconds) > 1 else 0.0
+        scale = budget / BENCH_STEPS if budget is not None else None
         by_worker = defaultdict(list)
         for row in data:
             by_worker[str(row["worker_slot"])].append(row["wall_clock_s"])
@@ -139,31 +145,41 @@ def summarize_bench(rows, budgets, machine, workers, physical_cores):
         cpu_fields = {}
         if cpu and len(cpu) == len(data):  # F10: worker CPU seconds (CPU-clocked bench pools)
             cpu_fields = {"measured_cpu_seconds_mean": statistics.fmean(cpu),
-                          "protocol_cpu_seconds_mean": statistics.fmean(cpu) * scale}
+                          "protocol_cpu_seconds_mean": statistics.fmean(cpu) * scale if scale is not None else None}
         cells[f"{task}|{grid}"] = {
             **cpu_fields,
             "task": task, "grid": grid, "trainings": len(data), "measured_timesteps": BENCH_STEPS,
-            "protocol_timesteps": budgets[task], "measured_seconds_mean": mean,
-            "protocol_seconds_mean": mean * scale, "protocol_seconds_sd": statistics.stdev(seconds) * scale if len(seconds) > 1 else 0.0,
+            "protocol_timesteps": budget, "measured_seconds_mean": mean,
+            "measured_seconds_sd": sd,
+            "protocol_seconds_mean": mean * scale if scale is not None else None,
+            "protocol_seconds_sd": sd * scale if scale is not None else None,
             "raw_step_cost_ratio_to_walker5": mean / baseline,
-            "protocol_cost_ratio_to_walker5": mean / baseline * budgets[task] / 1_000_000,
+            "protocol_cost_ratio_to_walker5": mean / baseline * budget / 1_000_000 if budget is not None else None,
             "seconds_per_training_per_worker": {k: {"samples": v, "mean": statistics.fmean(v)} for k, v in by_worker.items()}}
     scaling = {task: b18(cells[f"{task}|7"]["measured_seconds_mean"] / cells[f"{task}|5"]["measured_seconds_mean"])
                for task in budgets if f"{task}|7" in cells}
     return {"format": "evodevo-a3-bench-v1", "label": "PRODUCTION", "machine": machine,
             "workers": workers, "physical_cores": physical_cores, "cells": cells, "B18": scaling,
             "method": "Fixed proxy bodies; mean elapsed PPO+evaluation seconds at 200k multiplied by task_budget/200k. "
+                      "Protocol fields are null when the budget is still from screen. "
                       "No nonlinear learning/throughput correction. Task ratios use equal 200k budgets; protocol ratios also scale budgets.",
             "raw": rows}
 
 
-def bench(tasks, grids, workers, trainings, out, screen=SCREEN, machine=None):
+def bench(tasks, grids, workers, trainings, out, screen=None, machine=None):
     out = Path(out)
     if trainings < 1 or not grids or any(n not in (5, 7) for n in grids):
         raise ValueError("bench requires positive trainings and grids 5 and/or 7")
     tasks = list(dict.fromkeys(["Walker-v0", *tasks]))
     grids = sorted(set([5, *grids]))
-    budgets = {t: _budget(t, screen) for t in tasks}
+    from . import a3_units
+    screened_tasks = set()
+    if screen is None:
+        screened_tasks = {task for unit in a3_units.generate()["units"] if unit["kind"] == "screen"
+                          for task in (unit["task"], unit["fallback"])}
+        if SCREEN.is_file():
+            screen = SCREEN
+    budgets = {t: _budget(t, screen, screened_tasks) for t in tasks}
     work = out.parent / (out.stem + "_raw")
     work.mkdir(parents=True, exist_ok=True)
     bodies = fixed_proxies(work)
@@ -199,8 +215,10 @@ def bench(tasks, grids, workers, trainings, out, screen=SCREEN, machine=None):
         result = summarize_bench(rows, budgets, info, workers, topology.physical_count)
         result["proxy_method"] = "Extension's six original Walker evolved/random proxies; 7x7 uses nearest-neighbour 5-to-7 physical scaling. Repeats cycle these fixed proxies."
         sources = [work / "bodies.json", work / "measurement_design.json", work / "trainings.jsonl"]
-        if any(t not in {"Walker-v0", "UpStepper-v0"} for t in tasks):
+        if screen is not None and any(t not in {"Walker-v0", "UpStepper-v0"} for t in tasks):
             sources.append(Path(screen))
+        if None in budgets.values():
+            sources.append(a3_units.REGISTRATION)
         result["provenance"] = input_provenance(sources + measurement_sources(bodies))
         write_json(out, result)
         return result

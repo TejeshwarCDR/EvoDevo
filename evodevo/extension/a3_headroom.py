@@ -31,8 +31,12 @@ def bench_cells(bench: dict) -> dict:
     cells = {}
     for cell, value in sorted((bench.get("cells") or {}).items()):
         scale = MILLION / value["measured_timesteps"]
-        entry = {"mean": round(value["measured_seconds_mean"] * scale, 1),
-                 "sd": round(value.get("protocol_seconds_sd", 0.0) * MILLION / value["protocol_timesteps"], 1)}
+        sd = value.get("measured_seconds_sd")
+        if sd is None:  # Older bench records store the SD at the protocol budget only.
+            sd_per_million = value.get("protocol_seconds_sd", 0.0) * MILLION / value["protocol_timesteps"]
+        else:
+            sd_per_million = sd * scale
+        entry = {"mean": round(value["measured_seconds_mean"] * scale, 1), "sd": round(sd_per_million, 1)}
         if value.get("measured_cpu_seconds_mean") is not None:
             entry["cpu_mean"] = round(value["measured_cpu_seconds_mean"] * scale, 1)
         cells[cell] = entry
@@ -110,6 +114,13 @@ def plan_limits(plan) -> list:
     return rows
 
 
+def cpu_headroom(cell: dict, steps: int, limit: float | None) -> tuple:
+    """CPU seconds for one training at this budget, and the limit divided by those seconds."""
+    cpu = cell.get("cpu_mean")
+    expected = cpu * steps / MILLION if cpu else None
+    return expected, limit / expected if expected and limit else None
+
+
 def headroom(limits: list, cells: dict) -> list:
     """Each known unit with its expected CPU seconds per training and limit/expected (None: unknown)."""
     out = []
@@ -119,9 +130,7 @@ def headroom(limits: list, cells: dict) -> list:
             continue
         cell_key = f"{row['task']}|{row['grid']}"
         cell = cells.get(cell_key) or {}
-        cpu = cell.get("cpu_mean")
-        expected = cpu * row["steps"] / MILLION if cpu else None
-        ratio = row["cpu_limit_s"] / expected if expected and row.get("cpu_limit_s") else None
+        expected, ratio = cpu_headroom(cell, row["steps"], row.get("cpu_limit_s"))
         out.append({**row, "cell": cell_key, "has_cell": bool(cell), "cpu_s": expected, "ratio": ratio})
     return out
 
@@ -131,7 +140,7 @@ def headroom_lines(rows: list) -> list:
     for row in rows:
         if row["task"] is None:
             lines.append(f"  {row['unit']}: after screen {row.get('screen')} ({' or '.join(filter(None, row['candidates']))}); "
-                         "bench the selected task then")
+                         "CPU headroom uses the selected budget and limit once the screen is locked")
             continue
         limit = row.get("cpu_limit_s")
         cpu = row.get("cpu_s")

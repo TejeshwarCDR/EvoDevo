@@ -992,7 +992,16 @@ class CampaignScheduler:
         if self.events is not None:
             unit_kind = "phase" if is_phase else unit.kind
             bounds = self._task_bounds().get(unit.task, (None, None))
-            self._event("unit_start", key, unit_kind, unit.task, phase_starts=is_phase and bounds[0] == key)
+            source = (projection or {}).get("throughput_source")
+            self._event("unit_start", key, unit_kind, unit.task, phase_starts=is_phase and bounds[0] == key,
+                        **({"throughput_source": source} if source is not None else {}))
+        headroom = (self._projections.get(key) or {}).get("cpu_headroom")
+        if headroom is not None:
+            from evodevo.extension.a3_headroom import HEADROOM_WARN_BELOW
+            if headroom["ratio"] < HEADROOM_WARN_BELOW:
+                self._control_event("cpu_headroom", f"{key}: per-training CPU headroom is {headroom['ratio']:.2f}",
+                                    [f"{headroom['cpu_s']:,.0f} s expected CPU vs {headroom['cpu_limit_s']:,.0f} s limit"],
+                                    notify=True, details={"unit": key, **headroom})
         if isinstance(unit, ScreenPlan):
             return a3_units.run_screen_unit(self, unit, pool, phase_status)
         if is_phase:

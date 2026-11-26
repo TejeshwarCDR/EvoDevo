@@ -410,7 +410,15 @@ def test_the_windows_dry_run_fails_without_the_block_and_names_the_bench_command
     full = partial + '    "UpStepper-v0|5": {mean: 3000, sd: 60, cpu_mean: 2900}\n'
     assert a3_launch.check_throughput(_dry_args(tmp_path, plans["acer"], full))[0] == "PASS"
     status, text = a3_launch.check_throughput(_dry_args(tmp_path, plans["lenovo"], full))
-    assert status == "PASS" and "after S-Carrier (Carrier-v0 or BeamToppler-v0)" in text
+    assert status == "FAIL" and "BeamToppler-v0|5, Carrier-v0|5" in text
+    assert "amend3 bench --tasks BeamToppler-v0,Carrier-v0" in text
+    assert a3_launch.check_throughput(_dry_args(tmp_path, plans["msi"], full))[0] == "PASS"
+    carrier = full + '    "Carrier-v0|5": {mean: 3000, sd: 60, cpu_mean: 2900}\n'
+    assert a3_launch.check_throughput(_dry_args(tmp_path, plans["lenovo"], carrier))[0] == "FAIL"
+    both = carrier + '    "BeamToppler-v0|5": {mean: 3000, sd: 60, cpu_mean: 2900}\n'
+    args = _dry_args(tmp_path, plans["lenovo"], both)
+    assert a3_launch.check_throughput(args)[0] == "PASS"
+    assert "S-Carrier deferred until the screen is locked" in a3_launch.check_cpu_headroom(args)[1]
 
 
 def test_the_windows_dry_run_warns_when_cpu_headroom_is_below_two(plans, tmp_path):
