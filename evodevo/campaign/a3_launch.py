@@ -287,6 +287,95 @@ def check_windows_runtime(args, *, psutil_present=None):
                     + "; no mirror; logs under " + (platform_paths.LOG_ROOT / args.campaign_id).as_posix())
 
 
+BENCH_HINT = ("python -m evodevo.extension amend3 bench --tasks {tasks} --workers {workers} --trainings 3 "
+              "--machine {machine} --out results\\a3\\bench\\bench.json --write-local-throughput "
+              "(WINDOWS_SETUP.md section 7a)")
+
+
+def _a3_plan_for_checks(args):
+    """The A3 plan the launch would run (with locked screens applied on a resume), or None."""
+    from evodevo.experiments.benchmark import BenchmarkConfig
+    from .plan import CampaignPlan
+    rehearsal = bool(getattr(args, "rehearsal", False))
+    plan = CampaignPlan.from_benchmark(BenchmarkConfig.from_yaml(args.config), allow_test_record=rehearsal)
+    if plan.amendment3 is None:
+        return None
+    root = Path(args.output_root)
+    root = (root if root.is_absolute() else REPO_ROOT / root) / args.campaign_id
+    if (root / "manifest.json").is_file():
+        from .a3_units_runtime import restore
+        try:
+            plan = restore(plan, root)
+        except Exception:  # noqa: BLE001 -- the config check reports a refused resume
+            pass
+    return plan
+
+
+def _throughput_rows(args):
+    from evodevo.extension import a3_headroom
+    raw = localcfg.read_raw(args.local_config)
+    plan = _a3_plan_for_checks(args)
+    if plan is None or plan.amendment3.get("block_start_rule") is None:
+        return None, None, None
+    settings = localcfg.throughput_settings(raw)
+    cells = (settings or {}).get("seconds_per_million_steps") or {}
+    rows = a3_headroom.headroom(a3_headroom.plan_limits(plan), cells)
+    machine_id = localcfg.normalize(raw).get("machine_id")
+    return settings, rows, machine_id
+
+
+def check_throughput(args):
+    """F10 (Windows dry run): the measured throughput: block the block-start rule needs."""
+    try:
+        settings, rows, machine_id = _throughput_rows(args)
+    except localcfg.LocalConfigError as exc:
+        return "FAIL", f"throughput: campaign.local.yaml is not valid: {exc}"
+    if rows is None:
+        return "INFO", "throughput: this plan has no Amendment 3.1 block-start rule (not needed)"
+    known = sorted({r["task"] for r in rows if r["task"]})
+    hint = BENCH_HINT.format(tasks=",".join(known) or "<task>", workers=max(1, int(args.workers)),
+                             machine=machine_id or "<machine>")
+    if settings is None:
+        return "FAIL", ("throughput: campaign.local.yaml has no throughput: block, so no block of this campaign "
+                        f"can start (it would stop with 'throughput missing'). Measure it first: {hint}")
+    missing = sorted({r["cell"] for r in rows if r["task"] and not r.get("has_cell")})
+    if missing:
+        return "FAIL", (f"throughput: campaign.local.yaml has no measured throughput for {', '.join(missing)}. "
+                        f"Measure it: {hint}")
+    pending = [r for r in rows if r["task"] is None]
+    text = (f"throughput: measured for {', '.join(sorted({r['cell'] for r in rows if r['task']}))} "
+            f"({settings.get('measured') or 'no source given'})")
+    if pending:
+        slots = sorted({f"{r['screen']} ({' or '.join(filter(None, r['candidates']))})" for r in pending})
+        text += ("; after " + ", ".join(slots) + " the selected task needs its own cell: bench it with "
+                 "--screen <that screen's A3_SCREEN_DECISIONS.json> --write-local-throughput, then resume")
+    return "PASS", text
+
+
+def check_cpu_headroom(args):
+    """F10 (Windows dry run): CPU-time limit / CPU seconds per training on this machine; WARN below 2."""
+    from evodevo.extension import a3_headroom
+    try:
+        settings, rows, _machine = _throughput_rows(args)
+    except localcfg.LocalConfigError as exc:
+        return "WARN", f"cpu headroom: not checked ({exc})"
+    if rows is None:
+        return "INFO", "cpu headroom: not an Amendment 3.1 plan"
+    known = [r for r in rows if r["task"] and r.get("cpu_limit_s")]
+    unknown = sorted({r["cell"] for r in known if r.get("ratio") is None})
+    low = [r for r in known if r.get("ratio") is not None and r["ratio"] < a3_headroom.HEADROOM_WARN_BELOW]
+    if low:
+        return "WARN", ("cpu headroom: below " + f"{a3_headroom.HEADROOM_WARN_BELOW:g}" + " for "
+                        + "; ".join(f"{r['unit']} {r['ratio']:.2f} ({r['cpu_s']:,.0f} s CPU per training, limit "
+                                    f"{r['cpu_limit_s']:,.0f} s)" for r in low)
+                        + ". A training over its limit stops the campaign (F8b); tell Tejeshwar before launching")
+    if unknown:
+        return "WARN", ("cpu headroom: not checked for " + ", ".join(unknown) + " (no cpu_mean in the throughput: "
+                        "block; re-run amend3 bench ... --write-local-throughput)")
+    ratios = ", ".join(f"{r['unit']} {r['ratio']:.1f}" for r in known)
+    return "PASS", f"cpu headroom (limit / CPU seconds per training): {ratios or 'nothing to check'}"
+
+
 def check_schedule(config_path, zone, now=None, rehearsal=False):
     """stop_dispatch_at and the estimate's projected finish (informational)."""
     from evodevo.experiments.benchmark import BenchmarkConfig
@@ -354,6 +443,8 @@ def run_checklist(args, *, python=None, checks=None, out=print) -> int:
         ]
         if args.profile == WINDOWS_PROFILE:
             checks.insert(1, lambda: check_line_endings(args.config))
+            # F10: the laptops' block-start rule needs measured throughput; CPU-time headroom is warned.
+            checks += [lambda: check_throughput(args), lambda: check_cpu_headroom(args)]
     out(f"A3 LAUNCH CHECKLIST: campaign {args.campaign_id}, profile {args.profile}, workers {args.workers}, "
         f"cpu profile {args.cpu_profile}" + (", resume" if getattr(args, "resume", False) else "")
         + (", REHEARSAL" if getattr(args, "rehearsal", False) else ""))

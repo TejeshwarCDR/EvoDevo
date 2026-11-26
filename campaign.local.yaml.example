@@ -93,9 +93,18 @@
 #   effective_workers: null       # null = the scheduler's worker count
 #   relative_error: 0.1           # p95 = mean * (1 + max(10%, this, 1.645 sd/mean))
 #   seconds_per_million_steps:    # one training's seconds per 1M PPO steps, "task|grid"
-#     "Walker-v0|5": {mean: 2600, sd: 120}
+#     "Walker-v0|5": {mean: 2600, sd: 120, cpu_mean: 2550}   # cpu_mean (F10, optional): CPU seconds
 #     "UpStepper-v0|5": {mean: 2900, sd: 150}
 #     "Pusher-v0|5": {mean: 2800, sd: 150}
+# F10: write this block with the bench, never by hand:
+#   python -m evodevo.extension amend3 bench --tasks UpStepper-v0 --workers 8 --trainings 3 \
+#       --machine acer --out results/a3/bench/bench.json --write-local-throughput
+# (exact schema: docs/campaign_prep/a3/WINDOWS_SETUP.md section 7a)
+
+# F10 (Windows laptops): where `ctl backup` (daily 19:00 task, "EvoDevo Backup now"
+# shortcut) copies results\a3\ and results\campaign\a3-*\ with robocopy. Never
+# deletes anything. Use single quotes on Windows paths; %VARIABLES% are expanded.
+# backup_dir: 'C:\Users\owner\OneDrive\EvoDevo-backup'
 
 # Earlier keys, still supported unchanged (the lab's current file needs no edit):
 # ntfy_topic_url: https://ntfy.example.org/your-private-topic   # used when there is no ntfy block

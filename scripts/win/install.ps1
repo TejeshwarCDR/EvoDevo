@@ -34,6 +34,11 @@
      a pinned sha256), never the file in this user-writable repository, and
      %ProgramData%\EvoDevo is writable only by Administrators and SYSTEM (F8b).
      This user may run and end the sensors task, not change it.
+     F10: "EvoDevo backup" (this user, every day at 19:00, or at the next start
+     when the laptop was off: scripts\win\evodevo_actions.py backup under
+     pythonw.exe, windowless) copies the results to campaign.local.yaml
+     backup_dir with robocopy and never deletes anything (scripts\win\backup.ps1
+     runs the same backup by hand).
   4. LibreHardwareMonitorLib 0.9.6 downloaded to %ProgramData%\EvoDevo and
      checked against the pinned sha256 (zip and DLL); the PawnIO 2.1.0 driver
      installer is downloaded, checked and started (its own window) only when
@@ -43,10 +48,10 @@
      %ProgramData%\EvoDevo\install_state.json and restored by -Uninstall.
      Sleep, lid and Windows Update settings are NOT changed (TEAM_GUIDE.md).
   6. Desktop shortcuts: EvoDevo Status, EvoDevo Freeze, EvoDevo Resume,
-     EvoDevo Light mode, EvoDevo Stop for OA or shutdown, EvoDevo Resume after OA
-     (each runs scripts\win\evodevo_button.ps1).
+     EvoDevo Light mode, EvoDevo Stop for OA or shutdown, EvoDevo Resume after OA,
+     EvoDevo Backup now (each runs scripts\win\evodevo_button.ps1).
 
-  -Uninstall removes both tasks and the six shortcuts and restores the saved
+  -Uninstall removes the three tasks and the seven shortcuts and restores the saved
   power setting (one UAC prompt). It leaves the repository, .venv, results,
   the downloaded files and the PawnIO driver alone, and it never stops a
   campaign (use "EvoDevo Stop for OA or shutdown" first).
@@ -97,6 +102,8 @@ $MaxProcessorStateAc = 99
 $SensorsScriptSha256 = "cbb66308a87e50dd42b2ef430f1d91171a81c5819d90745ff1a34fbc4be6d755"
 $AutoresumeTask = "EvoDevo autoresume"
 $SensorsTask = "EvoDevo sensors"
+$BackupTask = "EvoDevo backup"
+$BackupAt = "19:00"
 $Shortcuts = [ordered]@{
     "EvoDevo Status"                  = "status"
     "EvoDevo Freeze"                  = "freeze"
@@ -104,6 +111,7 @@ $Shortcuts = [ordered]@{
     "EvoDevo Light mode"              = "light"
     "EvoDevo Stop for OA or shutdown" = "stop-oa"
     "EvoDevo Resume after OA"         = "resume-after-oa"
+    "EvoDevo Backup now"              = "backup"
 }
 $Winget = [ordered]@{
     "git"   = 'winget install --id Git.Git -e'
@@ -390,6 +398,33 @@ $settings
 "@
 }
 
+function Backup-TaskXml([string]$Sid) {
+    # F10: daily at $BackupAt local time; StartWhenAvailable runs a missed backup at the next start.
+    $command = Xml-Escape $VenvPythonw
+    $arguments = Xml-Escape ("`"$Actions`" backup --log `"" + (Join-Path $MachineLogDir "backup_task.log") + "`"")
+    $cwd = Xml-Escape $RepoRoot
+    $settings = Task-Settings "PT4H" $false
+    return @"
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Author>EvoDevo install.ps1 (F10)</Author>
+    <Description>EvoDevo: copy results\a3 and the Amendment 3 campaign folders to campaign.local.yaml backup_dir (robocopy; never deletes anything; never touches a campaign). Log: results\a3\logs\backup.log. Installed by scripts\win\install.ps1; remove with install.ps1 -Uninstall.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <CalendarTrigger><StartBoundary>2026-01-01T${BackupAt}:00</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author"><UserId>$Sid</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal>
+  </Principals>
+$settings
+  <Actions Context="Author">
+    <Exec><Command>$command</Command><Arguments>$arguments</Arguments><WorkingDirectory>$cwd</WorkingDirectory></Exec>
+  </Actions>
+</Task>
+"@
+}
+
 function Sensors-Sddl([string]$Sid) {
     # Administrators and SYSTEM: full control. The owner: read and execute (schtasks /Run and /End from
     # ctl stop-oa and resume-after-oa), never write (the task runs as SYSTEM).
@@ -635,6 +670,10 @@ function Invoke-ElevatedInstall([string]$Sid, [bool]$WithUserTask) {
         $reg = Register-Task $AutoresumeTask (Autoresume-TaskXml $Sid) $TaskXmlDir
         if ($reg.Code -ne 0) { Die "could not register '$AutoresumeTask': $($reg.Out)" }
         Ok "registered"
+        Step "Scheduled task '$BackupTask' (registered elevated for $Sid)"
+        $reg = Register-Task $BackupTask (Backup-TaskXml $Sid) $TaskXmlDir
+        if ($reg.Code -ne 0) { Die "could not register '$BackupTask': $($reg.Out)" }
+        Ok "registered"
     }
 
     Step "Power: maximum processor state on AC = $MaxProcessorStateAc % (turbo off)"
@@ -683,8 +722,9 @@ function Invoke-ElevatedUninstall {
     Step "Scheduled tasks"
     Remove-Task $SensorsTask $true
     # F8b (S8): when registering it as the owner failed, the elevated step registered the autoresume task,
-    # and only an elevated process may delete it again.
+    # and only an elevated process may delete it again (F10: the same for the backup task).
     Remove-Task $AutoresumeTask $true
+    Remove-Task $BackupTask $true
     Step "Power: restore the saved maximum processor state"
     Protect-InstallFolder
     $state = Read-State $StatePath
@@ -769,6 +809,8 @@ if ($Uninstall) {
     Ok "shortcuts removed (if they were there)"
     Step "Scheduled task '$AutoresumeTask'"
     Remove-Task $AutoresumeTask
+    Step "Scheduled task '$BackupTask'"
+    Remove-Task $BackupTask
     [void](Invoke-Elevated $User.Sid $User.Name $false)
     Write-Host ""
     Write-Host "UNINSTALL DONE. The repository, .venv, results and the PawnIO driver are untouched." -ForegroundColor Green
@@ -909,6 +951,17 @@ if ($needElevatedUserTask) {
 } else {
     $reg = Register-Task $AutoresumeTask (Autoresume-TaskXml $User.Sid)
     if ($reg.Code -eq 0) { Ok "registered: pythonw.exe evodevo_actions.py autoresume (log results\a3\logs\_machine\autoresume.log)" }
+    else {
+        Warn "registering it without administrator rights failed ($($reg.Out.Trim())); the elevated step registers it"
+        $needElevatedUserTask = $true
+    }
+}
+Step "3b. Scheduled task '$BackupTask' (you, every day at $BackupAt)"
+if ($needElevatedUserTask) {
+    Info "registered by the elevated step, with '$AutoresumeTask'"
+} else {
+    $reg = Register-Task $BackupTask (Backup-TaskXml $User.Sid)
+    if ($reg.Code -eq 0) { Ok "registered: pythonw.exe evodevo_actions.py backup (log results\a3\logs\backup.log)" }
     else {
         Warn "registering it without administrator rights failed ($($reg.Out.Trim())); the elevated step registers it"
         $needElevatedUserTask = $true

@@ -97,7 +97,7 @@ def test_check_env_compares_pip_list_with_the_manifest(tmp_path):
 
 # --- the scripts ----------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("path", [INSTALL, BUTTON, ACTIONS, MANIFEST])
+@pytest.mark.parametrize("path", [INSTALL, BUTTON, ACTIONS, MANIFEST, WIN / "backup.ps1"])
 def test_the_kit_files_are_ascii_lf_and_powershell_51_compatible(path):
     data = path.read_bytes()
     assert data.isascii() and b"\r\n" not in data
@@ -109,7 +109,7 @@ def test_the_kit_files_are_ascii_lf_and_powershell_51_compatible(path):
 
 
 @needs_pwsh
-@pytest.mark.parametrize("path", [INSTALL, BUTTON])
+@pytest.mark.parametrize("path", [INSTALL, BUTTON, WIN / "backup.ps1"])
 def test_the_powershell_scripts_parse(path):
     command = (f"$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('{path}',[ref]$null,"
                "[ref]$e); if ($e) { $e | % { $_.ToString() }; exit 1 }")
@@ -136,7 +136,8 @@ def test_install_pins_agree_with_the_sensor_bridge_and_windows_setup():
     names = re.findall(r'^\s+"(EvoDevo [^"]+)"\s+= "([a-z-]+)"', install, re.M)
     assert names == [("EvoDevo Status", "status"), ("EvoDevo Freeze", "freeze"), ("EvoDevo Resume", "resume"),
                      ("EvoDevo Light mode", "light"), ("EvoDevo Stop for OA or shutdown", "stop-oa"),
-                     ("EvoDevo Resume after OA", "resume-after-oa")]
+                     ("EvoDevo Resume after OA", "resume-after-oa"), ("EvoDevo Backup now", "backup")]  # F10
+    assert pins["BackupTask"] == "EvoDevo backup" and pins["BackupAt"] == "19:00"  # F10
     assert "$MaxProcessorStateAc = 99" in install
     assert "standby-timeout" not in install and "wuauserv" not in install  # sleep and updates: the guide's
 
@@ -259,7 +260,7 @@ def test_install_on_a_fresh_laptop_does_every_step_once(tmp_path):
     assert len(_runs(log, "check-env")) == 2  # before (FAIL: install) and after (PASS)
     creates = _runs(log, r"schtasks\.exe /Create /TN ")
     assert [re.search(r"/TN (EvoDevo \w+)", line).group(1) for line in creates] == \
-        ["EvoDevo autoresume", "EvoDevo sensors"]
+        ["EvoDevo autoresume", "EvoDevo backup", "EvoDevo sensors"]  # F10: + the daily backup task
     assert not _runs(log, r"schtasks\.exe /Run /TN EvoDevo sensors$")
     assert [line for line in log if line.startswith("[elevate]")] == ["[elevate] in-process (simulated UAC)"]
     assert _runs(log, r"PawnIO_setup\.exe$")  # not installed yet: its own installer window
@@ -270,7 +271,8 @@ def test_install_on_a_fresh_laptop_does_every_step_once(tmp_path):
     shortcuts = sorted(p.name for p in (tmp_path / "desk").iterdir())
     assert shortcuts == sorted(f"{n}.lnk" for n in (
         "EvoDevo Status", "EvoDevo Freeze", "EvoDevo Resume", "EvoDevo Light mode",
-        "EvoDevo Stop for OA or shutdown", "EvoDevo Resume after OA"))
+        "EvoDevo Stop for OA or shutdown", "EvoDevo Resume after OA", "EvoDevo Backup now"))
+    assert "-Action backup" in (tmp_path / "desk" / "EvoDevo Backup now.lnk").read_text()  # F10
     assert "-Action stop-oa" in (tmp_path / "desk" / "EvoDevo Stop for OA or shutdown.lnk").read_text()
     lhm = tmp_path / "pd" / "EvoDevo" / sim.state()["payload"] / "LibreHardwareMonitor"
     assert (lhm / "LibreHardwareMonitorLib.dll").is_file() and (lhm / "HidSharp.dll").is_file()
@@ -332,20 +334,21 @@ def test_install_again_changes_nothing_and_keeps_the_saved_power_value(tmp_path)
     assert "already exactly the lab manifest" in again.stdout and "verified: zip" in again.stdout
     assert "original value already saved (100 %" in again.stdout
     assert sim.state()["power"]["ac_max_processor_state"] == 100  # never overwritten with 99
-    assert len(_runs(log, r"schtasks\.exe /Create")) == 2  # re-registered with /F: the same definition
+    assert len(_runs(log, r"schtasks\.exe /Create")) == 3  # re-registered with /F: the same definitions (F10: 3)
 
 
 @needs_pwsh
 def test_uninstall_removes_tasks_and_shortcuts_and_restores_the_power_setting(tmp_path):
     sim = Sim(tmp_path)
     assert sim.run().returncode == 0
+    # /Query order: user part autoresume, backup (F10); elevated part sensors, autoresume, backup.
     result = sim.run("-Uninstall", fresh=False, current=99,
-                     query_answers=[{"code": 0}, {"code": 0}, {"code": 1}])
+                     query_answers=[{"code": 0}, {"code": 0}, {"code": 0}, {"code": 1}, {"code": 1}])
     assert result.returncode == 0, result.stdout + result.stderr
     assert list((tmp_path / "desk").iterdir()) == []
     deletes = _runs(result.log, r"schtasks\.exe /Delete /TN ")
     assert sorted(re.search(r"/TN (EvoDevo \w+)", line).group(1) for line in deletes) == \
-        ["EvoDevo autoresume", "EvoDevo sensors"]
+        ["EvoDevo autoresume", "EvoDevo backup", "EvoDevo sensors"]  # F10
     assert _runs(result.log, r"setacvalueindex 381b4222-f694-41f0-9685-ff5bb260df2e SUB_PROCESSOR PROCTHROTTLEMAX 100$")
     assert sim.state()["power"] is None and sim.state()["uninstalled_at"]
     assert not _runs(result.log, r"pip|uv |git clone")
@@ -504,7 +507,8 @@ def test_the_button_wrapper_runs_the_action_and_reports_in_plain_words(tmp_path)
 def test_the_team_guide_names_the_six_shortcuts_and_the_never_list():
     text = GUIDE.read_text(encoding="utf-8")
     for name in ("EvoDevo Status", "EvoDevo Freeze", "EvoDevo Resume", "EvoDevo Light mode",
-                 "EvoDevo Stop for OA or shutdown", "EvoDevo Resume after OA", "SAFE FOR OA"):
+                 "EvoDevo Stop for OA or shutdown", "EvoDevo Resume after OA", "SAFE FOR OA",
+                 "EvoDevo Backup now", "backup FAILED", "number on the printed copy"):  # F10
         assert name in text
     for never in ("Task Manager", "C:\\evodevo", "git", "WSL", "Hyper-V", "Docker", "VirtualBox", "power plan",
                   "20 GB"):

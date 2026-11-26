@@ -78,7 +78,7 @@ def run(args, parser) -> int:
     try:
         return _run(args, parser)
     except (a3_units.UnitsError, a3_ledger.LedgerError, a3_alloc.AllocError, a3_transfer.TransferError,
-            OSError, ValueError, KeyError) as exc:
+            OSError, ValueError, KeyError) as exc:  # LocalConfigError is a ValueError
         parser.error(str(exc))
     return 1
 
@@ -122,8 +122,13 @@ def _run(args, parser) -> int:
         print("\n".join(problems) or f"rehearsal-a3-{args.machine}: byte-for-byte check PASS")
         return 1 if problems else 0
     if command == "derive":
+        extra = {}
+        if getattr(args, "ledger_revision", None) is not None:
+            if args.revision is None:
+                parser.error("--ledger-revision needs --revision (the existing revision to re-derive)")
+            extra["ledger_revision"] = args.ledger_revision
         record = a3_alloc.write(args.machine, revision=args.revision, grid=args.grid, lab_estimate=args.lab_estimate,
-                                bench=(args.bench[0] if args.bench else None))
+                                bench=(args.bench[0] if args.bench else None), **extra)
         print(f"{record['campaign_id']}: revision {record['revision']} ledger r{record['ledger_revision']} "
               f"label={record['label']} lock={record['lock_hash']} plan={record['plan_hash']}")
         return 0
@@ -224,13 +229,14 @@ def _run(args, parser) -> int:
         print("\n".join(str(p) for p in written) or "nothing new: every file was already imported")
         return 0
     if command == "throughput":
+        from evodevo.campaign import localcfg
+        from . import a3_headroom
         bench = json.loads(Path(args.bench).read_text(encoding="utf-8"))
-        lines = ["throughput:", f"  measured: \"{Path(args.bench).name}\"", "  seconds_per_million_steps:"]
-        for cell, value in sorted(bench["cells"].items()):
-            scale = 1_000_000 / value["measured_timesteps"]
-            sd = value.get("protocol_seconds_sd", 0.0) * 1_000_000 / value["protocol_timesteps"]
-            lines.append(f"    \"{cell}\": {{mean: {value['measured_seconds_mean'] * scale:.1f}, sd: {sd:.1f}}}")
-        print("\n".join(lines))
+        print(a3_headroom.throughput_block(bench, measured=Path(args.bench).name), end="")
+        if getattr(args, "write_local_throughput", False):
+            path = localcfg.config_path(str(args.local_config) if args.local_config else None)
+            settings = a3_headroom.write_local_throughput(bench, path, source=f"amend3 throughput {Path(args.bench).name}")
+            print(f"wrote the throughput: block to {path} ({len(settings['seconds_per_million_steps'])} cell(s))")
         return 0
     parser.error(f"unknown command {command}")
     return 1

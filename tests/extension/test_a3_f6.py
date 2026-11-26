@@ -658,7 +658,9 @@ def test_committed_initial_configs_pass_check(machine):
                                        .BenchmarkConfig.from_yaml(str(a3_alloc.paths(machine)[0])))
     record = json.loads(a3_alloc.paths(machine)[1].read_text())
     assert plan.config_hash == record["plan_hash"] and record["label"] == "PRODUCTION"
-    assert record["ledger_revision"] == 1 and record["campaign_id"] == f"a3-{machine}"
+    # F10: msi's revision 1 was re-derived at ledger revision 2 (queue order, AMENDMENT_3_1 section 2 priority).
+    assert record["ledger_revision"] == (2 if machine == "msi" else 1) and record["campaign_id"] == f"a3-{machine}"
+    assert record["revision"] == 1
 
 
 def test_b1_production_cpu_timeout_leaves_the_seed_unsettled(world, monkeypatch):

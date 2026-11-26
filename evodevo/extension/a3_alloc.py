@@ -602,7 +602,17 @@ def write(machine, *, revision=None, output_root=ROOT, **kwargs):
             revision = max(existing)
             kwargs.setdefault("ledger_revision", existing[revision]["ledger_revision"])
     elif revision in existing:
-        kwargs.setdefault("ledger_revision", existing[revision]["ledger_revision"])
+        pinned = existing[revision]["ledger_revision"]
+        wanted = kwargs.get("ledger_revision")
+        if wanted is not None and int(wanted) != pinned:
+            # F10: re-derive an existing revision at a later ledger revision. Only a pure reorder of the same
+            # units is allowed (a machine that has not started yet gets its queue order fixed); any unit added
+            # or removed needs a new revision, so configs already handed out stay valid.
+            fresh = derive(machine, revision=revision, output_root=output_root, **kwargs)
+            if set(fresh["units"]) != set(existing[revision]["units"]):
+                raise AllocError(f"{machine} revision {revision}: ledger revision {wanted} changes its units "
+                                 f"(not only their order); derive a new revision instead")
+        kwargs.setdefault("ledger_revision", pinned)
     record = derive(machine, revision=revision, output_root=output_root, **kwargs)
     config_path, record_path = paths(machine, revision, output_root, rehearsal)
     write_json(record_path, record)

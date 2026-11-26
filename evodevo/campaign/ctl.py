@@ -24,6 +24,9 @@ Commands (each is idempotent: repeating it changes nothing more):
                                  30 min: relaunch a RUNNING campaign whose scheduler is gone or
                                  a CRASHED one, end an expired freeze; never touch a campaign
                                  the owner stopped or drained
+    backup                       F10 (Windows laptops): copy results\\a3\\ and the A3 campaign
+                                 folders to campaign.local.yaml backup_dir (robocopy, never
+                                 deletes); see evodevo.campaign.backup
 
 Every changing command prints the new state in plain words, appends who
 (user@host), when and why (``--reason``) to ``control.jsonl`` and sends one
@@ -1171,8 +1174,8 @@ def autoresume_decision(record, manifest_status, alive: bool, now: float, recent
 
 COMMANDS = ("status", "freeze", "resume", "drain", "stop", "stop-oa", "resume-after-oa", "light", "normal",
             "autoresume")
-# F6: handled before parsing (see main); listed for the help text.
-PASS_THROUGH = ("export-decisions",)
+# F6: handled before parsing (see main); listed for the help text. F10: backup (evodevo.campaign.backup).
+PASS_THROUGH = ("export-decisions", "backup")
 
 
 def build_parser():
@@ -1199,6 +1202,10 @@ def build_parser():
 
 def main(argv=None, **controller_options) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ["backup"]:
+        # F10: `ctl backup` (scripts\win\backup.ps1, the "EvoDevo backup" task, the "Backup now" shortcut).
+        from . import backup
+        return backup.main(raw[1:])
     if raw[:1] == ["export-decisions"]:
         # F6: `ctl export-decisions` (and `evodevo.ps1 ctl export-decisions`) is
         # `python -m evodevo.extension amend3 export-decisions`.

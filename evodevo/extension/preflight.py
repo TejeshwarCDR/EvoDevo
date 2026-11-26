@@ -194,7 +194,9 @@ def build_bodies(run_dir: Path, reference_campaign: Path) -> dict:
 
 # --- pool ---------------------------------------------------------------------
 
-def make_pool(workers: int, cpu_profile: str):
+def make_pool(workers: int, cpu_profile: str, timeout_clock: str = "wall"):
+    """F10: ``timeout_clock="cpu"`` (the A3 bench only) also reports each training's worker CPU seconds;
+    the default "wall" builds exactly the pool every earlier caller got."""
     from evodevo.campaign.production import PROFILE, placement
     from evodevo.parallel.topology import cpu_slots, detect_topology
     from evodevo.parallel.worker_pool import EvaluationPool
@@ -203,7 +205,8 @@ def make_pool(workers: int, cpu_profile: str):
         affinity, _scheduler = placement(topology, workers)
     else:
         affinity = cpu_slots(topology, workers)
-    pool = EvaluationPool(affinity.n_workers, affinity, "real", max_retries=1, ignore_sigint=True)
+    extra = {} if timeout_clock == "wall" else {"timeout_clock": timeout_clock}
+    pool = EvaluationPool(affinity.n_workers, affinity, "real", max_retries=1, ignore_sigint=True, **extra)
     return pool, topology, affinity
 
 

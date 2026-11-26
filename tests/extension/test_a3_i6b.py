@@ -260,7 +260,7 @@ def fake_measurements(monkeypatch):
         value = {"bodies": {f"b{i}": {"body": body.tolist()} for i in range(6)}}
         write_json(out / "bodies.json", value)
         return value
-    def open_pool(workers):
+    def open_pool(workers, **kwargs):  # F10: the bench asks for timeout_clock="cpu"
         pool = FakePool()
         pools.append(pool)
         return pool, SimpleNamespace(physical_count=16), None

@@ -55,6 +55,8 @@ def run_items(pool, items, path):
                "fitness": result.fitness, "completed": result.completed, "reason": result.reason,
                "curve": result.curve, "wall_clock_s": result.wall_clock_s,
                "worker_slot": result.worker_slot, "worker_pid": result.worker_pid, "cpu_ids": result.cpu_ids}
+        if getattr(result, "cpu_seconds", None) is not None:  # F10: CPU-clocked (bench) pools only
+            row["cpu_seconds"] = result.cpu_seconds
         preflight._append(path, row)
         print(f"{task.run_key}: {'complete' if _complete(row) else 'FAILED'}", flush=True)
     expected = {key for key, _, _ in items}
@@ -62,12 +64,14 @@ def run_items(pool, items, path):
     return [latest[key] for key in sorted(expected)]
 
 
-def _open_pool(workers):
+def _open_pool(workers, timeout_clock="wall"):
     if workers < 1:
         raise ValueError("workers must be positive")
     # Same worker initializer, single-thread limits, PPO task evaluator and
     # resume machinery as the extension preflight; portable standard slots.
-    return preflight.make_pool(workers, "standard")
+    # F10: the bench uses the CPU clock (as every Amendment 3.1 campaign pool does), so each
+    # training also reports its worker CPU seconds; screens keep the wall clock.
+    return preflight.make_pool(workers, "standard", timeout_clock=timeout_clock)
 
 
 def _close_pool(pool):
@@ -131,7 +135,13 @@ def summarize_bench(rows, budgets, machine, workers, physical_cores):
         by_worker = defaultdict(list)
         for row in data:
             by_worker[str(row["worker_slot"])].append(row["wall_clock_s"])
+        cpu = [r["cpu_seconds"] for r in data if r.get("cpu_seconds") is not None]
+        cpu_fields = {}
+        if cpu and len(cpu) == len(data):  # F10: worker CPU seconds (CPU-clocked bench pools)
+            cpu_fields = {"measured_cpu_seconds_mean": statistics.fmean(cpu),
+                          "protocol_cpu_seconds_mean": statistics.fmean(cpu) * scale}
         cells[f"{task}|{grid}"] = {
+            **cpu_fields,
             "task": task, "grid": grid, "trainings": len(data), "measured_timesteps": BENCH_STEPS,
             "protocol_timesteps": budgets[task], "measured_seconds_mean": mean,
             "protocol_seconds_mean": mean * scale, "protocol_seconds_sd": statistics.stdev(seconds) * scale if len(seconds) > 1 else 0.0,
@@ -179,7 +189,7 @@ def bench(tasks, grids, workers, trainings, out, screen=SCREEN, machine=None):
                 items.append((key, {"task": task, "grid": grid, "proxy": label, "body": body.tolist()},
                               preflight._ppo_task(key, task, body, 20261126 + i, BENCH_STEPS)))
     def execute():
-        pool, topology, _ = _open_pool(workers)
+        pool, topology, _ = _open_pool(workers, timeout_clock="cpu")
         try:
             rows = run_items(pool, items, work / "trainings.jsonl")
         finally:

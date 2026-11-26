@@ -18,6 +18,10 @@ so the owner never has to know a campaign ID):
     autoresume        the scheduled task (at logon and every 30 min): python -m
                       evodevo.campaign.ctl autoresume; with --log, all output goes to
                       that file (the task runs pythonw.exe, which has no console)
+    backup            F10: "EvoDevo Backup now" and the "EvoDevo backup" task (daily
+                      19:00): python -m evodevo.campaign.ctl backup (copies the results
+                      to campaign.local.yaml backup_dir; never deletes; never touches a
+                      campaign)
     check-env         compare `pip list --format=freeze` with scripts/win/requirements-windows.txt
                       plus torch and evogym from evodevo.campaign.amend2.RECORDED_VERSIONS
 
@@ -44,7 +48,8 @@ if str(REPO_ROOT) not in sys.path:
 
 MANIFEST = REPO_ROOT / "scripts" / "win" / "requirements-windows.txt"
 LOG_LIMIT_BYTES = 1_000_000
-ACTIONS = ("status", "freeze", "resume", "light", "stop-oa", "resume-after-oa", "autoresume", "check-env")
+ACTIONS = ("status", "freeze", "resume", "light", "stop-oa", "resume-after-oa", "autoresume", "backup", "check-env")
+BACKUP_REASON = {"task": "EvoDevo backup task (daily 19:00)", "shortcut": "EvoDevo Backup now shortcut"}
 SHORTCUT_REASON = {"freeze": "EvoDevo Freeze shortcut", "resume": "EvoDevo Resume shortcut",
                    "light": "EvoDevo Light mode shortcut", "stop-oa": "EvoDevo Stop for OA or shutdown shortcut",
                    "resume-after-oa": "EvoDevo Resume after OA shortcut"}
@@ -231,6 +236,21 @@ def action_resume_after_oa(args) -> int:
 def action_autoresume(args) -> int:
     print(f"--- autoresume at {time.strftime('%Y-%m-%d %H:%M:%S')} (pid {os.getpid()})", flush=True)
     return run_ctl(["autoresume", "--output-root", args.output_root])
+
+
+def action_backup(args) -> int:
+    """F10: copy the results to backup_dir. The task passes --log (pythonw has no console)."""
+    print(f"--- backup at {time.strftime('%Y-%m-%d %H:%M:%S')} (pid {os.getpid()})", flush=True)
+    reason = BACKUP_REASON["task" if args.log else "shortcut"]
+    code = run_ctl(["backup", "--reason", reason])
+    print()
+    if code == 0:
+        print("BACKUP DONE: the results are copied to the backup folder.")
+    elif code == 2:
+        print("BACKUP NOT RUN: the lines above say why. The campaign is not affected.")
+    else:
+        print("BACKUP FAILED: the lines above say why. The campaign is not affected; it keeps running.")
+    return code
 
 
 # --- environment check ------------------------------------------------------------------------------

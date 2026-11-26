@@ -99,9 +99,48 @@ def _f6_parsers(commands):
     force(import_decisions)
     throughput = commands.add_parser("throughput", help="print the campaign.local.yaml throughput block of a bench")
     throughput.add_argument("bench", type=Path)
+    throughput.add_argument("--write-local-throughput", action="store_true",
+                            help="F10: also write it into campaign.local.yaml (untracked)")
+    throughput.add_argument("--local-config", type=Path, default=None)
     check_runs = commands.add_parser("check-runs", help="F8b: refuse a unit with two final records, or a rehearsal/"
                                                         "surrogate run, under the given result directories")
     check_runs.add_argument("roots", nargs="+", type=Path)
+
+
+def bench_report(result: dict, args, out=print) -> int:
+    """F10: after a bench, print each task's CPU seconds per training on this machine against the plan's
+    CPU-time limit (ratio below 2 is flagged), and with --write-local-throughput write the throughput block."""
+    from evodevo.campaign import localcfg
+    from evodevo.campaign.plan import CampaignPlan
+    from evodevo.experiments.benchmark import BenchmarkConfig
+    from . import a3_headroom
+    local_path = localcfg.config_path(str(args.local_config) if args.local_config else None)
+    machine = args.machine
+    if machine is None:
+        try:
+            machine = localcfg.load(local_path)["machine_id"] if Path(local_path).is_file() else None
+        except localcfg.LocalConfigError:
+            machine = None
+    config = args.config or (a3_headroom.machine_config(machine) if machine in F6_MACHINES else None)
+    cells = a3_headroom.bench_cells(result)
+    out("CPU seconds per training on this machine (bench), per 1M PPO steps:")
+    for cell, value in cells.items():
+        cpu = value.get("cpu_mean")
+        out(f"  {cell}: elapsed {value['mean']:,.0f} s, CPU {f'{cpu:,.0f} s' if cpu else 'n/a'}")
+    if config is None:
+        out("CPU-time limits: no derived config for this machine (give --config or --machine acer|msi|lenovo|lab)")
+    else:
+        plan = CampaignPlan.from_benchmark(BenchmarkConfig.from_yaml(str(config)))
+        out(f"CPU-time headroom against {config} (ratio = limit / CPU seconds per training; warned below "
+            f"{a3_headroom.HEADROOM_WARN_BELOW:g}):")
+        for line in a3_headroom.headroom_lines(a3_headroom.headroom(a3_headroom.plan_limits(plan), cells)):
+            out(line)
+    if args.write_local_throughput:
+        settings = a3_headroom.write_local_throughput(result, local_path, source=f"amend3 bench {Path(args.out).name}")
+        out(f"wrote the throughput: block to {local_path} ({len(settings['seconds_per_million_steps'])} cell(s))")
+    else:
+        out("(not written: add --write-local-throughput to put the throughput: block into campaign.local.yaml)")
+    return 0
 
 
 def main(argv=None):
@@ -125,8 +164,18 @@ def main(argv=None):
     bench.add_argument("--workers", type=int, required=True)
     bench.add_argument("--trainings", type=int, required=True)
     bench.add_argument("--out", type=Path, required=True)
-    bench.add_argument("--machine", choices=("lab", "msi", "mac", "i7"))
+    bench.add_argument("--machine", choices=("lab", "msi", "mac", "i7", "acer", "lenovo"))
     bench.add_argument("--screen", type=Path, default=Path("docs/campaign_prep/a3/A3_SCREEN_DECISIONS.json"))
+    bench.add_argument("--write-local-throughput", action="store_true",
+                       help="F10: write the measured throughput: block into campaign.local.yaml (untracked; "
+                            "cells measured earlier and not measured again are kept)")
+    bench.add_argument("--local-config", type=Path, default=None,
+                       help="F10: the campaign.local.yaml to write (default: $EVODEVO_NOTIFY_CONFIG, else "
+                            "./campaign.local.yaml)")
+    bench.add_argument("--config", type=Path, default=None,
+                       help="F10: the derived config whose CPU-time limits the headroom table uses (default: "
+                            "the latest campaign_a3_<machine>.yaml of --machine, else of campaign.local.yaml's "
+                            "machine_id)")
     screen = commands.add_parser("screen", help="E3 proxy curves, repeats and random-body gates")
     screen.add_argument("--tasks", required=True)
     screen.add_argument("--fallbacks", default="")
@@ -157,6 +206,10 @@ def main(argv=None):
             derive.add_argument("--ledger", type=Path, help="F7 rehearsal (v2 spec): a ledger copy under results/")
             derive.add_argument("--imported", type=Path,
                                 help="F7 rehearsal (v2 spec): imported-decisions directory under results/")
+            derive.add_argument("--ledger-revision", type=int,
+                                help="F10, with --revision R: re-derive existing revision R at this later ledger "
+                                     "revision; only a reorder of the same units is allowed (a machine that has "
+                                     "not started)")
         else:
             derive.add_argument("--rehearsal-dir", type=Path, help="check a rehearsal plan written by derive --rehearsal")
     _f6_parsers(commands)
@@ -178,8 +231,9 @@ def main(argv=None):
         try:
             if args.command == "bench":
                 from .a3_measure import bench
-                bench(args.tasks.split(","), [int(n) for n in args.grid.split(",")], args.workers,
-                      args.trainings, args.out, args.screen, args.machine)
+                result = bench(args.tasks.split(","), [int(n) for n in args.grid.split(",")], args.workers,
+                               args.trainings, args.out, args.screen, args.machine)
+                return bench_report(result, args)
             elif args.command == "screen":
                 from .a3_measure import screen
                 from evodevo.campaign.localcfg import LocalConfigError

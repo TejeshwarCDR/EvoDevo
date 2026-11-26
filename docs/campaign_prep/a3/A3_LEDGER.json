@@ -217,9 +217,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 reassign --to msi",
+          "date": "2026-11-26T19:50:21+05:30",
+          "order": 0.6666666666666666,
+          "reason": "F10 (A1 risk 9): msi queue follows AMENDMENT_3_1 section 2 priority (1 E2 UpStepper-v0 before 2 E2 Walker-v0); S-Pusher stays first; msi has not started",
+          "rev": 2,
+          "state": "assigned:msi"
         }
       ],
-      "order": 7,
+      "order": 0.6666666666666666,
       "state": "assigned:msi"
     },
     "S-Carrier": {
@@ -1361,9 +1369,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 reassign --to msi",
+          "date": "2026-11-26T19:50:21+05:30",
+          "order": 0.3333333333333333,
+          "reason": "F10 (A1 risk 9): msi queue follows AMENDMENT_3_1 section 2 priority (1 E2 UpStepper-v0 before 2 E2 Walker-v0); S-Pusher stays first; msi has not started",
+          "rev": 2,
+          "state": "assigned:msi"
         }
       ],
-      "order": 6,
+      "order": 0.3333333333333333,
       "state": "assigned:msi"
     },
     "U-Walker-direct_v-s0": {

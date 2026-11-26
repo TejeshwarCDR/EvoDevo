@@ -24,10 +24,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\win\install.ps1
 - **Tasks.**
   - **"EvoDevo autoresume"**: the owner, at logon (2 min delay) and every 30 min. It runs `pythonw.exe scripts\win\evodevo_actions.py autoresume`, so no window opens, and logs to `results\a3\logs\_machine\autoresume.log`.
   - **"EvoDevo sensors"**: SYSTEM, highest privileges, on demand, restarted every minute on failure, no time limit. Its access list lets the owner run and end it (`ctl stop-oa`, `resume-after-oa`) but not change it.
-  - Neither task stops on battery.
+  - **"EvoDevo backup"** (F10): the owner, every day at 19:00, or at the next start when the laptop was off then. It runs `pythonw.exe scripts\win\evodevo_actions.py backup` (no window opens) and copies the results to `backup_dir` (section 7b).
+  - No task stops on battery.
 - **Power.** The active plan's AC "maximum processor state" is set to 99 % (turbo off). The original value for each changed plan is saved in `%ProgramData%\EvoDevo\install_state.json` and restored on uninstall. Sleep, lid and update settings are not touched: [TEAM_GUIDE.md](TEAM_GUIDE.md) covers them, and so does section 5.
-- **Desktop shortcuts** for the owner: EvoDevo Status, Freeze, Resume, Light mode, Stop for OA or shutdown, Resume after OA. Each runs `scripts\win\evodevo_button.ps1 -Action ...`; the guide explains them.
-- **Running it again** is safe: every step checks first. `-SkipBuild` redoes only the tasks, shortcuts and power setting. `-DryRun` changes nothing. `-Uninstall` removes both tasks and the six shortcuts and restores the saved power value; the repository, `.venv`, results and PawnIO are untouched, and a running campaign is not stopped.
+- **Desktop shortcuts** for the owner: EvoDevo Status, Freeze, Resume, Light mode, Stop for OA or shutdown, Resume after OA, Backup now. Each runs `scripts\win\evodevo_button.ps1 -Action ...`; the guide explains them.
+- **Running it again** is safe: every step checks first. `-SkipBuild` redoes only the tasks, shortcuts and power setting. `-DryRun` changes nothing. `-Uninstall` removes the three tasks and the seven shortcuts and restores the saved power value; the repository, `.venv`, results, the backup folder and PawnIO are untouched, and a running campaign is not stopped.
 
 ---
 
@@ -182,11 +183,11 @@ Keep the laptop plugged in. Windows Update may restart the machine: set active h
 ## 6. Local config
 
 Copy `campaign.local.yaml.example` to `campaign.local.yaml`, then:
-- set `machine_id`;
-- set the machine's own ntfy topic;
-- set `timezone: Asia/Kolkata`.
-
-`localcfg` currently accepts only lab, msi, i7 and mac (see F2 open questions), so acer and lenovo cannot set their own ID yet.
+- set `machine_id` (`acer`, `msi` or `lenovo`);
+- set the machine's own ntfy topic and `heartbeat_topic`, and `owner`;
+- set `timezone: Asia/Kolkata`;
+- set `backup_dir` (F10, section 7b), in single quotes, e.g. `backup_dir: 'C:\Users\owner\OneDrive\EvoDevo-backup'` or `backup_dir: 'E:\EvoDevo-backup'`;
+- add the measured `throughput:` block (section 7a).
 
 **Governor (F4).** The heat governor, rest breaks, day and night worker counts, the battery pause and the RAM guard are set in the `governor:` block of the same file (all keys and defaults: `campaign.local.yaml.example`). They decide only when trainings run, never what they compute (AMENDMENT_3_1 §6), so they live only here and never in a hash-locked config. A malformed block refuses the launch. The defaults are for these laptops: 2 workers from 09:00 to 23:00, physical cores − 2 at night, workers at BELOW_NORMAL priority. Day and night follow `timezone`; this Python has no time-zone database on Windows unless the `tzdata` package is installed. `install.ps1` installs it (`tzdata==2026.4` is in the lab's own list). Without it, day and night follow the laptop's own clock zone (`ctl status` says so).
 
@@ -251,6 +252,59 @@ The scheduler and every worker run in one Windows Job Object with kill-on-close.
 - one thread per worker (OMP, MKL, OpenBLAS, NumExpr, vecLib and torch, enforced by `configure_threading` before numpy or torch load);
 - the scheduler, every worker and the watchdog at BELOW_NORMAL priority;
 - UTF-8 mode (`PYTHONUTF8=1`) for every process.
+
+## 7a. Measured throughput: the `throughput:` block (F10)
+
+An Amendment 3.1 campaign starts a block only if its projected p95 finish is before the block's cutoff. The projection uses this machine's measured speed from the `throughput:` block of `campaign.local.yaml`. **Without a cell for a block's task and grid, that block does not start: the campaign stops with a HIGH "throughput missing" alert.** The block decides only *when* work starts, never what it computes, so it lives in this untracked file and in no hash-locked config.
+
+Exact schema (all keys of the block; anything else is refused):
+
+```yaml
+throughput:
+  measured: "amend3 bench bench.json, 2026-12-01 10:30"   # free text, for the record
+  utilization: 1                    # optional, 0 < u <= 1 (default 1): share of worker time spent training
+  relative_error: 0.1               # optional, >= 0 (default 0.1): p95 = mean * (1 + max(10 %, this, 1.645 sd/mean))
+  effective_workers: 8              # optional whole number >= 1; absent = the workers the governor allows
+  seconds_per_million_steps:        # one training's elapsed seconds per 1M PPO steps, by "task|grid"
+    "Walker-v0|5": {mean: 2600.0, sd: 120.0, cpu_mean: 2550.0}
+    "UpStepper-v0|5": {mean: 2900.0, sd: 150.0, cpu_mean: 2850.0}
+```
+
+- Keys of `seconds_per_million_steps` are `"Task-v0|N"` (N = grid size). Each value is `{mean, sd}` with `mean > 0` and `sd >= 0`, plus the optional `cpu_mean > 0` (worker CPU seconds per 1M steps, used only for the CPU headroom check below).
+- Cells each laptop needs: **acer** `UpStepper-v0|5`; **msi** `Walker-v0|5` and `UpStepper-v0|5`; **lenovo** the task its Carrier screen selects (`Carrier-v0|5` or `BeamToppler-v0|5`).
+
+**Write it with the bench**, never by hand (the bench always includes Walker-v0):
+
+```powershell
+.venv\Scripts\python.exe -m evodevo.extension amend3 bench --tasks UpStepper-v0 --workers 8 --trainings 3 `
+    --machine acer --out results\a3\bench\bench.json --write-local-throughput
+```
+
+`--write-local-throughput` replaces only the `throughput:` block of `campaign.local.yaml` (or `--local-config FILE`), keeps cells measured earlier that this bench did not measure again, and refuses if any other key would change. `amend3 throughput results\a3\bench\bench.json --write-local-throughput` writes it from an existing bench result. The bench also prints, per task, the CPU seconds of one training on this machine, the plan's CPU-time limit and their ratio (limit / CPU seconds; flagged below 2).
+
+**lenovo (screened Carrier slot):** its Carrier task is known only after the S-Carrier screen, and the bench needs the screen's budget. After the screen, the campaign stops at the first Carrier block with "throughput missing". Bench the selected task with `--screen results\campaign\a3-lenovo\screens\S-Carrier\A3_SCREEN_DECISIONS.json --write-local-throughput`, then resume.
+
+**The Windows dry run** (`evodevo.ps1 launch -DryRun`) checks both:
+- `[FAIL] throughput: ...` when the block is missing, or when a cell the plan needs is missing. The message gives the exact bench command.
+- `[WARN] cpu headroom: ...` when a task's CPU-time limit is less than twice the CPU seconds one training takes here. Under the F8b fail-stop rule a CPU timeout stops the campaign, so tell Tejeshwar before launching. It also warns when the block has no `cpu_mean`.
+
+## 7b. Results backup (F10)
+
+The laptop's results exist only on the laptop: the mirror (rsync) is not available on Windows. `ctl backup` copies them to `backup_dir` in `campaign.local.yaml`: the owner's OneDrive folder or a USB drive.
+
+- **What:** `results\a3\` and every Amendment 3 campaign folder `results\campaign\a3-*\`, into `<backup_dir>\EvoDevo-<machine_id>\` with the same layout.
+- **How:** robocopy, incremental (only new and changed files). It only reads the laptop's files and **never deletes anything**, on the laptop or in the backup (`/E`; no `/MIR`, `/PURGE` or `/MOV`). Lock files are skipped. A failed copy is retried once.
+- **When:**
+  - the "EvoDevo backup" task, every day at 19:00, or at the next start;
+  - the "EvoDevo Backup now" shortcut;
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\win\backup.ps1`;
+  - `scripts\win\evodevo.ps1 ctl backup`.
+- **Reporting:**
+  - each run appends to `results\a3\logs\backup.log` and sends ntfy "backup OK", or a HIGH "backup FAILED";
+  - a missing or unreachable `backup_dir` (USB drive unplugged) is alerted at most once a day;
+  - the 18:00 summary and the heartbeat (`last_backup_ts`, `backup_status`) show the last backup.
+- **Never affects a campaign:** it never pauses, stops or slows one.
+- **Linux and the lab are unchanged:** without `backup_dir`, nothing about backups appears.
 
 ## 8. First-laptop verification (S2)
 

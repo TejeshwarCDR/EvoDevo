@@ -15,6 +15,9 @@ Keys (all optional; unknown keys are ignored, as before):
     heartbeat_stale_minutes: 45
     disk_free_alert_gb: 10
     summary_include_fitness: false          (keeps outcome values out of routine messages)
+    backup_dir: 'C:\\Users\\me\\OneDrive\\EvoDevo-backup'
+                                            (F10, Windows laptops: where ``ctl backup`` copies the
+                                             results; %VARIABLES% and ~ are expanded when it runs)
 
 and the two keys that existed before Amendment 3, which still work unchanged:
 
@@ -385,6 +388,12 @@ def normalize(raw: dict | None) -> dict:
         fitness = False
     if not isinstance(fitness, bool):
         raise LocalConfigError(f"summary_include_fitness must be true or false, got {fitness!r}")
+    backup_dir = raw.get("backup_dir")
+    if backup_dir is not None:
+        if isinstance(backup_dir, bool) or not isinstance(backup_dir, str):
+            raise LocalConfigError(f"backup_dir must be a folder path (in single quotes on Windows), "
+                                   f"got {backup_dir!r}")
+        backup_dir = backup_dir.strip() or None
     return {
         "machine_id": machine,
         "owner": owner,
@@ -399,6 +408,7 @@ def normalize(raw: dict | None) -> dict:
         "heartbeat_stale_minutes": _number(raw, "heartbeat_stale_minutes", float, 1),
         "disk_free_alert_gb": _number(raw, "disk_free_alert_gb", float, 0),
         "summary_include_fitness": fitness,
+        "backup_dir": backup_dir,
     }
 
 
@@ -590,7 +600,12 @@ def throughput_settings(raw: dict | None) -> dict | None:
           effective_workers: 8                   # optional (default: the scheduler's workers)
           relative_error: 0.1                    # optional (default 0.1)
           seconds_per_million_steps:             # one training, per 1M PPO steps, by "task|grid"
-            "Walker-v0|5": {mean: 2600, sd: 120}
+            "Walker-v0|5": {mean: 2600, sd: 120, cpu_mean: 2550}
+
+    ``mean`` and ``sd`` are elapsed seconds (what the projection uses);
+    ``cpu_mean`` (F10, optional) is the worker CPU seconds, which the Windows
+    dry run compares with the plan's CPU-time limits. ``amend3 bench
+    --write-local-throughput`` writes this block.
 
     Like the governor, it only decides *when* work starts, never what it
     computes, so it lives in this git-ignored file. Unknown keys are refused."""
@@ -621,10 +636,39 @@ def throughput_settings(raw: dict | None) -> dict | None:
         task, _, grid = str(cell).partition("|")
         if not task or not grid.isdigit():
             raise LocalConfigError(f"throughput.seconds_per_million_steps key {cell!r} must be 'Task-v0|5'")
-        if not isinstance(value, dict) or set(value) - {"mean", "sd"} or "mean" not in value:
-            raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}] must be {{mean, sd}}")
+        if not isinstance(value, dict) or set(value) - {"mean", "sd", "cpu_mean"} or "mean" not in value:
+            raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}] must be {{mean, sd[, cpu_mean]}}")
         mean, sd = value["mean"], value.get("sd", 0.0)
         if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (mean, sd)) or mean <= 0 or sd < 0:
             raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}] needs mean > 0 and sd >= 0")
-        out["seconds_per_million_steps"][f"{task}|{int(grid)}"] = {"mean": float(mean), "sd": float(sd)}
+        entry = {"mean": float(mean), "sd": float(sd)}
+        cpu = value.get("cpu_mean")
+        if cpu is not None:
+            if isinstance(cpu, bool) or not isinstance(cpu, (int, float)) or cpu <= 0:
+                raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}].cpu_mean must be > 0")
+            entry["cpu_mean"] = float(cpu)
+        out["seconds_per_million_steps"][f"{task}|{int(grid)}"] = entry
     return out
+
+
+def replace_top_level_block(text: str, key: str, block: str) -> str:
+    """F10: ``text`` with its top-level ``key:`` block replaced by ``block`` (or ``block`` appended).
+
+    Only that block changes: every other line, comment and key keeps its bytes.
+    The block is the ``key:`` line and the indented (or blank) lines under it;
+    a commented-out example (``# key:``) is not a block and stays."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if re.match(rf"^{re.escape(key)}\s*:(\s|$)", line)), None)
+    new = block.rstrip("\n").splitlines()
+    if start is None:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        out = [*lines, *([""] if lines else []), *new]
+    else:
+        end = start + 1
+        while end < len(lines) and (not lines[end].strip() or lines[end][:1] in (" ", "\t")):
+            end += 1
+        while end > start + 1 and not lines[end - 1].strip():
+            end -= 1  # trailing blank lines belong to what follows
+        out = [*lines[:start], *new, *lines[end:]]
+    return "\n".join(out) + "\n"

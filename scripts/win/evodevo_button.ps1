@@ -3,7 +3,7 @@
   F7: what each EvoDevo desktop shortcut runs (install.ps1 creates them).
 
 .DESCRIPTION
-  scripts\win\evodevo_button.ps1 -Action status|freeze|resume|light|stop-oa|resume-after-oa [-NoPause]
+  scripts\win\evodevo_button.ps1 -Action status|freeze|resume|light|stop-oa|resume-after-oa|backup [-NoPause]
 
   Opens a console, runs scripts\win\evodevo_actions.py ACTION with the
   repository's .venv\Scripts\python.exe (or $env:EVODEVO_CAMPAIGN_PYTHON),
@@ -17,7 +17,7 @@
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("status", "freeze", "resume", "light", "stop-oa", "resume-after-oa")]
+    [ValidateSet("status", "freeze", "resume", "light", "stop-oa", "resume-after-oa", "backup")]
     [string]$Action,
     [int]$Watch = 30,
     [switch]$NoPause
@@ -34,6 +34,7 @@ $Titles = @{
     "light"           = "EvoDevo Light mode"
     "stop-oa"         = "EvoDevo Stop for OA or shutdown"
     "resume-after-oa" = "EvoDevo Resume after OA"
+    "backup"          = "EvoDevo Backup now"
 }
 
 function Finish([int]$Code) {

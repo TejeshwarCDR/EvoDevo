@@ -70,7 +70,7 @@ def test_windows_profile_defaults_and_exact_versions():
 
 def test_windows_checklist_adds_line_endings_and_replaces_the_tmux_check(monkeypatch, tmp_path):
     for name in ("check_git", "check_config", "check_versions", "check_notifier", "check_timezone", "check_disk",
-                 "check_processes", "check_schedule"):
+                 "check_processes", "check_schedule", "check_throughput", "check_cpu_headroom"):
         monkeypatch.setattr(a3_launch, name, lambda *a, _n=name, **k: ("PASS", _n))
     monkeypatch.setattr(a3_launch, "check_tools", lambda *a: pytest.fail("tmux check on Windows"))
     monkeypatch.setattr(a3_launch, "check_line_endings", lambda config: ("PASS", "line endings"))
@@ -82,6 +82,7 @@ def test_windows_checklist_adds_line_endings_and_replaces_the_tmux_check(monkeyp
     assert a3_launch.run_checklist(args, out=lines.append) == 0
     texts = [line.split("] ", 1)[1] for line in lines[1:-1]]
     assert texts[:2] == ["check_git", "line endings"] and "windows runtime" in texts
+    assert texts[-2:] == ["check_throughput", "check_cpu_headroom"]  # F10: Windows only
     assert lines[0].startswith("A3 LAUNCH CHECKLIST: campaign c-win, profile windows")
     assert lines[-1] == "LAUNCH CHECKS: PASS"
 

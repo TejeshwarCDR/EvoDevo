@@ -14,7 +14,8 @@ The body is one JSON object (format ``evodevo-heartbeat-v1``)::
     units_skipped, progress_pct, trainings_done, trainings_planned,
     trainings_24h, temperature_c, temperature, frozen_reasons, last_event
     {ts, title, priority}, campaign_started_at, ts (epoch s), time
-    (local, configured zone), source (watchdog | ctl | screen), legacy
+    (local, configured zone), source (watchdog | ctl | screen), legacy,
+    and (F10, only where ``backup_dir`` is set) last_backup_ts, backup_status
 
 ``state`` is what the fleet check judges: the intent (RUNNING, FROZEN,
 DRAINED_BY_OWNER, STOPPED_BY_OWNER, STOPPED_OA, CRASHED), FROZEN also when
@@ -213,6 +214,11 @@ def build(campaign_dir, config: dict, *, now: float | None = None, legacy: bool 
         "source": source,
         "legacy": bool(legacy),
     }
+    from . import backup as backup_mod
+    backup = backup_mod.status(config)
+    if backup is not None:  # F10: only where backup_dir is set (the Windows laptops); the lab's beat is unchanged
+        payload["last_backup_ts"] = backup["last_ok_ts"]
+        payload["backup_status"] = backup["last_status"]
     return payload
 
 

@@ -602,6 +602,10 @@ class Watchdog:
             beat = progress_mod.read_json(os.path.join(self.dir, "heartbeat.json"), None)
             end = (beat or {}).get("ts") if alive is False and isinstance(beat, dict) else None
             lines.extend(heartbeat_mod.frozen_lines(heartbeat_mod.frozen_time(self.dir, now, end=end)))
+        from . import backup as backup_mod
+        backup_line = backup_mod.summary_line(backup_mod.status(self.config), self.when)
+        if backup_line:  # F10: only where backup_dir is set (the Windows laptops)
+            lines.append(backup_line)
         lines.append(f"last alert: {self._last_alert()}")
         lines.append(f"next milestone: {progress_mod.next_milestone(snap, self.config['progress_every_pct'])}")
         lines.append(f"as of {self.when(now)}")
