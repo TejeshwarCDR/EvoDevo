@@ -156,6 +156,7 @@ def export_run(campaign_dir, unit_id, out_dir=OUTBOX, *, plan=None, machine=None
     design = (plan.amendment3 or {}).get("design") or {}
     import platform
     source = {"machine": machine or design.get("machine"), "campaign_id": manifest.get("campaign_id", campaign_dir.name),
+              "campaign_started_at": manifest.get("started_at"),
               "os": platform.system(), "generation": int(state["generation"]), "evaluations_used": used}
     record = {"format": RUN_FORMAT, "unit_id": unit_id, "run_key": run_plan.run_key, "arm": run_plan.arm,
               "task": run_plan.task, "seed": run_plan.seed, "config_sha256": canonical_config_sha(run_plan.config),
@@ -205,8 +206,13 @@ def import_run(archive, campaign_dir, plan, *, machine=None) -> dict:
             os.fsync(handle.fileno())
     design = (plan.amendment3 or {}).get("design") or {}
     import platform
+    target_manifest = campaign_dir / "manifest.json"
+    target_start = (json.loads(target_manifest.read_text(encoding="utf-8")).get("started_at")
+                    if target_manifest.is_file() else None)
     segments = record["segments"] + [{"machine": machine or design.get("machine"), "os": platform.system(),
-                                      "imported_at": time.time(), "generation": record["generation"]}]
+                                      "campaign_id": design.get("campaign_id") or campaign_dir.name,
+                                      "campaign_started_at": target_start, "imported_at": time.time(),
+                                      "generation": record["generation"]}]
     (run_dir / "moved.json").write_text(json.dumps({"unit_id": record["unit_id"], "segments": segments},
                                                    indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return {"unit_id": record["unit_id"], "run_key": run_plan.run_key, "generation": record["generation"],
@@ -215,12 +221,45 @@ def import_run(archive, campaign_dir, plan, *, machine=None) -> dict:
 
 # --- decisions --------------------------------------------------------------------------------------
 
-def find_decisions(search_root=ROOT / "results") -> dict:
-    """{archive name: path} of this machine's screen decisions and bench records."""
+def _in_rehearsal_area(path: Path) -> bool:
+    return "rehearsal" in {part.lower() for part in path.parts} or any(
+        part.lower().startswith("rehearsal-") for part in path.parts)
+
+
+def find_decisions(search_root=ROOT / "results", *, machine=None, rehearsal=False, skipped=None) -> dict:
+    """{archive name: path} of this machine's screen decisions and bench records.
+
+    F8b (S7): only PRODUCTION decisions outside any rehearsal area (``results/a3/rehearsal``, a
+    ``rehearsal-...`` campaign), or with ``rehearsal`` only REHEARSAL ones. Everything passed over is
+    appended to ``skipped`` with the reason."""
     out = {}
     root = Path(search_root)
+    wanted = "REHEARSAL" if rehearsal else "PRODUCTION"
+    skipped = [] if skipped is None else skipped
     for path in sorted(root.glob("**/screens/S-*/A3_SCREEN_DECISIONS.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
+        label = record.get("label")
+        relative = path.relative_to(root)
+        campaign_dir = path.parents[2]
+        campaign_id = record.get("campaign_id")
+        manifest_path = campaign_dir / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+        if label != wanted:
+            reason = f"label {label!r}"
+        elif not rehearsal and _in_rehearsal_area(path.resolve()):
+            reason = "in a rehearsal area"
+        elif machine and (record.get("machine") or {}).get("name") not in (machine, None):
+            reason = "from another machine"
+        elif not rehearsal and manifest and (
+                manifest.get("mode") not in (None, "real")
+                or (campaign_id and campaign_id != manifest.get("campaign_id"))
+                or not (manifest.get("plan") or {}).get("amendment3")):
+            reason = "campaign manifest does not identify a production A3 run"
+        else:
+            reason = None
+        if reason:
+            skipped.append(f"{posix(relative)}: {reason}")
+            continue
         name = f"screens/{record.get('screen_id', path.parent.name)}.json"
         if name in out and out[name].read_bytes() != path.read_bytes():
             raise TransferError(f"two different decision files for {name}: {out[name]} and {path}")
@@ -228,6 +267,10 @@ def find_decisions(search_root=ROOT / "results") -> dict:
     for path in sorted((root / "a3/bench").glob("*.json")) if (root / "a3/bench").is_dir() else []:
         record = json.loads(path.read_text(encoding="utf-8"))
         if record.get("format") == "evodevo-a3-bench-v1":
+            if record.get("label") != wanted or (machine and
+                    (record.get("machine") or {}).get("name") not in (machine, None)):
+                skipped.append(f"{posix(path.relative_to(root))}: bench label {record.get('label')!r}")
+                continue
             out[f"bench/{path.name}"] = path
     return out
 
@@ -240,18 +283,35 @@ def local_machine(local_config=None):
         return None
 
 
-def export_decisions(machine=None, out_dir=OUTBOX, search_root=ROOT / "results", now=None) -> Path:
+def export_decisions(machine=None, out_dir=OUTBOX, search_root=ROOT / "results", now=None, *,
+                     rehearsal=False) -> Path:
     machine = machine or local_machine()
     if machine not in a3_units.MACHINES:
         raise TransferError(f"machine {machine!r} unknown; set machine_id in campaign.local.yaml or pass --machine")
-    found = find_decisions(search_root)
+    skipped = []
+    found = find_decisions(search_root, machine=machine, rehearsal=rehearsal, skipped=skipped)
     if not found:
-        raise TransferError(f"no screen or bench decision files under {search_root}")
+        raise TransferError(f"no {'REHEARSAL' if rehearsal else 'PRODUCTION'} screen or bench decision files "
+                            f"under {search_root}" + (f" ({len(skipped)} other file(s) skipped)" if skipped else ""))
     members = {name: path.read_bytes() for name, path in found.items()}
+    campaign_starts = {}
+    for name, path in found.items():
+        if name.startswith("screens/"):
+            screen = json.loads(members[name])
+            campaign_id = screen.get("campaign_id")
+            started_at = screen.get("campaign_started_at")
+            manifest = path.parents[2] / "manifest.json"
+            if started_at is None and manifest.is_file():
+                started_at = json.loads(manifest.read_text(encoding="utf-8")).get("started_at")
+            if campaign_id and started_at is not None:
+                if campaign_starts.setdefault(campaign_id, started_at) != started_at:
+                    raise TransferError(f"{campaign_id}: decisions came from multiple starts")
     record = {"format": DECISIONS_FORMAT, "machine": machine, "exported_at": now or time.time(),
-              "sources": {name: posix(path.relative_to(ROOT)) if path.resolve().is_relative_to(ROOT) else posix(path)
+              "sources": {name: posix(path.resolve().relative_to(ROOT)) if path.resolve().is_relative_to(ROOT) else posix(path)
                           for name, path in found.items()},
-              "files": {name: _sha(data) for name, data in members.items()}}
+              "files": {name: _sha(data) for name, data in members.items()},
+              "label": "REHEARSAL" if rehearsal else "PRODUCTION", "skipped": skipped,
+              "campaign_starts": campaign_starts}
     members["manifest.json"] = json.dumps(record, indent=2, sort_keys=True).encode("utf-8")
     digest = _sha(b"".join(members[n] for n in sorted(record["files"])))[:12]
     return _zip(Path(out_dir) / f"decisions_{machine}_{digest}.zip", members)
@@ -269,6 +329,12 @@ def import_decisions(archive, docs_root=a3_units.DOCS / "machines", *, allow_tes
     if machine not in a3_units.EXECUTORS:
         raise TransferError(f"{archive}: decisions from {machine!r}, which is not an executor")
     target_dir = Path(docs_root) / machine
+    starts = record.get("campaign_starts", {})
+    for prior in target_dir.glob("import_decisions_*.json"):
+        previous = json.loads(prior.read_text(encoding="utf-8")).get("campaign_starts", {})
+        for campaign_id in starts.keys() & previous.keys():
+            if starts[campaign_id] != previous[campaign_id]:
+                raise TransferError(f"{campaign_id}: started_at differs from the earlier import {prior.name}")
     planned = []
     for name in sorted(record["files"]):
         data = members[name]
@@ -301,7 +367,7 @@ def import_decisions(archive, docs_root=a3_units.DOCS / "machines", *, allow_tes
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     written = [target for target, _ in planned]
-    if written:
+    if written or (starts and not (target_dir / f"import_{Path(archive).stem}.json").is_file()):
         manifest_path = target_dir / f"import_{Path(archive).stem}.json"
         manifest_path.write_bytes(members["manifest.json"])
         written.append(manifest_path)

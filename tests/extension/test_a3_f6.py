@@ -208,7 +208,9 @@ def test_reassign_refuses_moves_that_break_the_pooling_rules(world, monkeypatch)
     assert "block 2" in problems(["U-Carrier-nca-s3"], "lab")
     assert "all-or-nothing" in problems(["U-Walker7x7-nca-s0"], "msi")
     assert problems([u["id"] for u in units["units"] if u["experiment"] == "E4"], "msi") == ""
-    assert problems(["U-Carrier-nca-s0"], "lab") == ""  # x86 machines pool runs of one experiment
+    assert "block 2" in problems(["U-Carrier-nca-s0"], "lab")
+    carrier = [u["id"] for u in units["units"] if u["id"].startswith("U-Carrier-")]
+    assert problems(carrier, "lab") == ""
     running = a3_ledger.mark(value, ["U-Walker-direct_v-s0"], "running", "x", now=NOW)
     assert "release" in problems(["U-Walker-direct_v-s0"], "lab", running)
     # Block 2 may go elsewhere once block 1 is done.
@@ -470,7 +472,7 @@ def test_throughput_block_is_validated():
 
 def _final(sched, run_key):
     final = json.loads((Path(sched.root) / "runs" / run_key / "run_final.json").read_text())
-    for key in ("written_at", "machine", "os", "os_release", "moved_from"):
+    for key in ("written_at", "machine", "os", "os_release", "moved_from", "campaign_id", "config_hash", "campaign_started_at"):
         final.pop(key, None)
     return final
 
@@ -510,13 +512,22 @@ def test_export_and_import_of_a_run_mid_campaign_matches_an_unmoved_run(world, m
     assert released["status"] == "released" and released["evaluations_used"] < 10
     receipt = runtime.receipts(moved_root)[unit]
     assert receipt["status"] == "released" and receipt["evaluations_used"] == released["evaluations_used"]
+    assert released["campaign_id"] == receipt["campaign_id"] == "acer-moving"
+    assert released["config_hash"] == acer_plan.config_hash
+    assert released["label"] == "SURROGATE"
+    assert released["ppo_timesteps"] == 1_200_000 and released["ppo_seeds"] == 2
+    assert runtime.receipts(moved_root)[reeval]["status"] == "not_started"
     assert any(e["kind"] == "unit_released" for e in events(moving))
     reeval_rows = [json.loads(l) for l in (moved_root / "reeval.jsonl").read_text().splitlines() if l.strip()]
     assert sorted({r["seed"] for r in reeval_rows}) == [0, 1, 2]  # seed 3 is re-evaluated where it moves
     # ... the ledger moves it to msi, which gets a new revision ...
     value = a3_ledger.mark(ledger(world), [unit], "running", "acer started", now=NOW)
     value = a3_ledger.release(value, [unit, reeval], "acer is slow", now=NOW)
-    value = a3_ledger.reassign(world["units"], value, [unit, reeval], "msi", "msi is free", now=NOW)
+    derived = {("acer", unit): {"acer-moving"}, ("acer", reeval): {"acer-moving"}}
+    with pytest.raises(a3_ledger.LedgerError, match="--release-receipt"):
+        a3_ledger.reassign(world["units"], value, [unit, reeval], "msi", "msi is free", derived=derived, now=NOW)
+    value = a3_ledger.reassign(world["units"], value, [unit, reeval], "msi", "msi is free", derived=derived,
+                              receipts={("acer", unit, "acer-moving"), ("acer", reeval, "acer-moving")}, now=NOW)
     a3_ledger.save(value, world["ledger_path"])
     a3_alloc.write("msi", **derive_kwargs(world))  # revision 1 (its own units)
     msi2 = a3_alloc.write("msi", **derive_kwargs(world))
@@ -533,11 +544,14 @@ def test_export_and_import_of_a_run_mid_campaign_matches_an_unmoved_run(world, m
     target = world["tmp"] / "campaigns" / "msi-receiving"
     result = a3_transfer.import_run(archive, target, msi_plan, machine="msi")
     assert result["evaluations_used"] == released["evaluations_used"]
+    assert manifest_json["source"]["campaign_started_at"] == state["started_at"]
     with pytest.raises(a3_transfer.TransferError, match="already has progress"):
         a3_transfer.import_run(archive, target, msi_plan)
     receiving = scheduler(world, msi_plan, "msi-receiving")
     receiving.run()
     assert manifest(receiving)["status"] == "complete"
+    projection = state["phase_status"]["UpStepper-v0:g5:s0-3"]["projection"]
+    assert projection["throughput_sha256"] == moving.throughput_hash and projection["available_worker_hours"] > 0
     assert _final(receiving, run_key) == _final(reference, run_key)
     assert _records(receiving, run_key) == _records(reference, run_key)
     moved_final = json.loads((target / "runs" / run_key / "run_final.json").read_text())
@@ -645,3 +659,167 @@ def test_committed_initial_configs_pass_check(machine):
     record = json.loads(a3_alloc.paths(machine)[1].read_text())
     assert plan.config_hash == record["plan_hash"] and record["label"] == "PRODUCTION"
     assert record["ledger_revision"] == 1 and record["campaign_id"] == f"a3-{machine}"
+
+
+def test_b1_production_cpu_timeout_leaves_the_seed_unsettled(world, monkeypatch):
+    from evodevo.campaign import intent, scheduler as scheduler_module
+    from tests.campaign.test_f8b_fixes import TIMEOUT_REASON, _result
+
+    class TimeoutPool:
+        worker_pids = ()
+
+        def __init__(self, *args, **kwargs):
+            self.tasks = []
+            self.aborted = False
+
+        def submit_ppo_task(self, task, timeout_s):
+            self.tasks.append(task)
+
+        def next_ppo_result(self, **kwargs):
+            return self.tasks.pop(0), _result(TIMEOUT_REASON, completed=False)
+
+        def abort_ppo(self):
+            self.tasks.clear()
+            self.aborted = True
+
+        def shutdown(self, *, wait):
+            assert not wait and self.aborted
+
+    record = a3_alloc.write("acer", **derive_kwargs(world))
+    sched = scheduler(world, a3_alloc.plan_of(tiny(record["campaign_spec"])), "a3-acer")
+    sched.mode = "real"
+    monkeypatch.setattr(scheduler_module, "EvaluationPool", TimeoutPool)
+    monkeypatch.setattr(scheduler_module, "validate_body", lambda *a, **k: type("Valid", (), {"valid": True})())
+    sched.run()
+    assert manifest(sched)["status"] == "stopped"
+    assert manifest(sched)["cpu_timeout"]["ppo_k"] in {0, 1}
+    assert sched.journal.records() == []
+    assert not list(Path(sched.root).rglob("run_final.json"))
+    assert intent.read(sched.root)["intent"] == intent.STOPPED_BY_OWNER
+    assert any(row["kind"] == "cpu_timeout" and row["priority"] == "high" for row in events(sched))
+
+
+def test_b4_reassign_requires_receipts_for_each_source_campaign(world, monkeypatch, capsys):
+    from evodevo.extension import a3_cli, amend3
+
+    unit, reeval = "U-UpStepper-direct_v-s3", "R-UpStepper-direct_v-s3"
+    args = ["--units", f"{unit},{reeval}", "--reason", "move", "--force-local"]
+    monkeypatch.setattr(a3_ledger, "LEDGER_PATH", world["ledger_path"])
+    monkeypatch.setattr(a3_cli, "_units", lambda: world["units"])
+    source = a3_alloc.write("acer", **derive_kwargs(world))
+    revisions = a3_alloc.existing_revisions
+    monkeypatch.setattr(a3_alloc, "existing_revisions",
+                        lambda machine, root, rehearsal: revisions(machine, world["out"], rehearsal))
+    untouched = world["ledger_path"].read_bytes()
+    with pytest.raises(SystemExit):
+        amend3.main(["reassign", *args, "--to", "msi"])
+    assert world["ledger_path"].read_bytes() == untouched
+    assert "release-receipt" in capsys.readouterr().err
+    output = world["tmp"] / "sources"
+    config = a3_alloc.paths("acer", output_root=world["out"])[0]
+    assert amend3.main(["release", *args, "--campaign-id", source["campaign_id"], "--config", str(config),
+                        "--output-root", str(output)]) == 0
+    receipt = output / source["campaign_id"] / runtime.RECEIPTS
+    assert {entry["status"] for entry in runtime.receipts(receipt.parent).values()} == {"not_started"}
+    with pytest.raises(SystemExit):
+        amend3.main(["reassign", *args, "--to", "msi"])
+    wrong = world["tmp"] / "wrong-receipt.json"
+    bad = json.loads(receipt.read_text())
+    for entry in bad["units"].values():
+        entry["campaign_id"] = "a3-acer-r2"
+    write_json(wrong, bad)
+    with pytest.raises(SystemExit):
+        amend3.main(["reassign", *args, "--to", "msi", "--release-receipt", str(wrong)])
+    assert amend3.main(["reassign", *args, "--to", "msi", "--release-receipt", str(receipt)]) == 0
+    assert {ledger(world)["units"][u]["state"] for u in (unit, reeval)} == {"assigned:msi"}
+
+
+def test_b4_real_v2_check_only_refuses_a_second_campaign_id(world, monkeypatch, capsys):
+    from evodevo.campaign import a3_launch, launch_checks, scheduler as scheduler_module
+    from evodevo.preflight import dirty_check
+
+    a3_alloc.write("acer", **derive_kwargs(world))
+    config = a3_alloc.paths("acer", output_root=world["out"])[0]
+    monkeypatch.setattr(a3_launch, "production_environment", lambda *a: ([], {}))
+    monkeypatch.setattr(launch_checks, "launch_refusals", lambda *a, **k: ([], {"notifier": {}}))
+    monkeypatch.setattr(dirty_check, "project_is_dirty", lambda *a: False)
+    args = ["--config", str(config), "--no-mirror", "--cpu-profile", "unpinned", "--check-only",
+            "--output-root", str(world["tmp"] / "campaigns")]
+    with pytest.raises(SystemExit):
+        scheduler_module.cli_main([*args, "--campaign-id", "a3-acer-b"])
+    assert "a second campaign would run its units twice" in capsys.readouterr().err
+    assert scheduler_module.cli_main([*args, "--campaign-id", "a3-acer"]) == 0
+    assert not (world["tmp"] / "campaigns").exists()
+
+
+def test_b4_check_runs_accepts_release_then_refuses_duplicate_and_nonproduction(tmp_path, capsys):
+    from evodevo.extension.amend3 import main
+
+    row = {"unit_id": "U-Walker-direct_v-s0", "campaign_id": "a3-acer", "machine": "acer",
+           "campaign_started_at": 100, "label": "PRODUCTION", "plan_kind": "registered"}
+    released = tmp_path / "a3-acer/runs/run_final.json"
+    received = tmp_path / "a3-msi/runs/run_final.json"
+    write_json(released, {**row, "status": "released"})
+    write_json(received, {**row, "campaign_id": "a3-msi", "machine": "msi", "status": "complete"})
+    assert main(["check-runs", str(tmp_path), str(received.parent)]) == 0  # overlapping roots
+    write_json(released, {**row, "status": "complete"})
+    assert main(["check-runs", str(tmp_path)]) == 1
+    assert "2 final records" in capsys.readouterr().out
+    new_start = tmp_path / "second-start/runs/run_final.json"
+    write_json(new_start, {**row, "unit_id": "U-Walker-direct_v-s1", "status": "complete", "campaign_started_at": 200})
+    assert main(["check-runs", str(tmp_path)]) == 1
+    assert "multiple campaign starts" in capsys.readouterr().out
+    for label in ("REHEARSAL", "SURROGATE"):
+        write_json(new_start, {**row, "status": "complete", "label": label})
+        assert main(["check-runs", str(tmp_path)]) == 1
+        assert label in capsys.readouterr().out
+
+
+def test_s4_entirely_released_first_phase_cannot_unlock_block_two(world):
+    plan = lenovo_plan(world)
+    root = world["tmp"] / "campaigns" / "lenovo-releasing"
+    # Complete only the surrogate screen to obtain the two resolved phases.
+    screen = scheduler(world, plan, "screen")
+    screen.run()
+    resolved = screen.plan
+    first, second = (p for p in resolved.phases if p.task == "Carrier-v0")
+    requests = {runtime.unit_of_run(resolved, r.run_key): r.run_key for r in first.runs}
+    runtime.request_release(root, requests, "move block")
+    sched = scheduler(world, resolved, "lenovo-releasing")
+    sched.run()
+    state = manifest(sched)["phase_status"]
+    assert state[first.key]["status"] == "released"
+    assert state[second.key]["rule"] == "required_block_not_complete"
+
+
+def test_s7_decision_exports_select_production_and_record_campaign_starts(tmp_path):
+    results = tmp_path / "results"
+    record = screen_record("S-Pusher", "msi", "Pusher-v0", "Pusher-v1", "Pusher-v0", "PRODUCTION")
+    record.update(campaign_id="a3-msi", campaign_started_at=100)
+    dest = "screens/S-Pusher/A3_SCREEN_DECISIONS.json"
+    write_json(results / "campaign/a3-msi" / dest, record)
+    write_json(results / "campaign/surrogate" / dest, {**record, "label": "SURROGATE"})
+    write_json(results / "a3/rehearsal/accidental-production" / dest, record)
+    write_json(results / "a3/rehearsal/rehearsal-a3-msi" / dest, {**record, "label": "REHEARSAL"})
+    archive = a3_transfer.export_decisions("msi", tmp_path / "out", results)
+    members = a3_transfer._read_zip(archive)
+    meta = json.loads(members["manifest.json"])
+    assert meta["campaign_starts"] == {"a3-msi": 100}
+    assert len(meta["skipped"]) == 3 and any("SURROGATE" in item for item in meta["skipped"])
+    assert json.loads(members["screens/S-Pusher.json"]) == record
+    docs = tmp_path / "docs"
+    a3_transfer.import_decisions(archive, docs, commit=False)
+    write_json(results / "campaign/a3-msi" / dest, {**record, "campaign_started_at": 200})
+    restarted = a3_transfer.export_decisions("msi", tmp_path / "out", results)
+    with pytest.raises(a3_transfer.TransferError, match="started_at differs"):
+        a3_transfer.import_decisions(restarted, docs, commit=False)
+
+
+def test_s1_screen_timeout_inputs_are_independent_of_wall_clock():
+    rows = [{"fitness": 1, "completed": True, "cpu_s": 3, "wall_clock_s": 10},
+            {"fitness": 2, "completed": True, "cpu_s": 5, "wall_clock_s": 60}]
+    summary = runtime.training_seconds(rows)
+    assert summary["mean"] == 4 and summary["sd"] == pytest.approx(2 ** 0.5)
+    assert runtime.training_seconds([{**r, "wall_clock_s": 60000} for r in rows]) == summary
+    old = runtime.training_seconds([{k: v for k, v in r.items() if k != "cpu_s"} for r in rows])
+    assert old["mean"] == 35 and "upper bound" in old["source"]

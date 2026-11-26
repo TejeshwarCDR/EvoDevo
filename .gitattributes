@@ -7,3 +7,7 @@
 *.md   text eol=lf
 *.sh   text eol=lf
 *.ps1  text eol=lf
+# F8b (N2): the other suffixes that evodevo/platform/hashing.py hashes as text.
+*.yml   text eol=lf
+*.jsonl text eol=lf
+*.txt   text eol=lf

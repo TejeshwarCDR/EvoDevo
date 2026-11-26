@@ -26,6 +26,35 @@ def _ledger_writable(args) -> bool:
         return False
 
 
+def _derived_units(args) -> dict:
+    """Campaign IDs that could still dispatch each unit, indexed by machine and unit."""
+    if _ledger_path(args) != a3_ledger.LEDGER_PATH:
+        if args.rehearsal_dir is None:
+            return {}
+        root = a3_alloc.rehearsal_input(_root(args.rehearsal_dir), "rehearsal plans directory")
+        rehearsal = True
+    else:
+        root, rehearsal = a3_alloc.ROOT, False
+    found = {}
+    for machine in a3_alloc.MACHINES:
+        for record in a3_alloc.existing_revisions(machine, root, rehearsal).values():
+            for unit in record.get("units", []):
+                found.setdefault((machine, unit), set()).add(record["campaign_id"])
+    return found
+
+
+def _release_evidence(paths) -> set:
+    evidence = set()
+    for path in paths:
+        record = json.loads(_root(path).read_text(encoding="utf-8"))
+        if record.get("format") != "evodevo-a3-release-receipts-v1":
+            raise a3_ledger.LedgerError(f"{path}: expected a release_receipts.json file")
+        for unit, receipt in record["units"].items():
+            if receipt.get("status") in ("released", "not_started") and receipt.get("at"):
+                evidence.add((receipt.get("machine"), unit, receipt.get("campaign_id")))
+    return evidence
+
+
 def _ledger_path(args) -> Path:
     """The registered ledger, or (F7 rehearsals, ``--ledger``) a copy that must live under results/."""
     given = getattr(args, "ledger", None)
@@ -116,7 +145,8 @@ def _run(args, parser) -> int:
         a3_ledger.require_mac(args.force_local)
         units = _units()
         ledger = a3_ledger.load(_ledger_path(args), units=units)
-        ledger = a3_ledger.reassign(units, ledger, _ids(args.units), args.to, args.reason, before=args.before)
+        ledger = a3_ledger.reassign(units, ledger, _ids(args.units), args.to, args.reason, before=args.before,
+                                    derived=_derived_units(args), receipts=_release_evidence(args.release_receipt))
         _save(ledger, args, f"{args.units} -> {args.to}")
         print(f"next: amend3 derive --machine {args.to} (a new revision when these units are new to it)")
         return 0
@@ -156,6 +186,9 @@ def _run(args, parser) -> int:
         except a3_ledger.LedgerError:
             if not args.force_local:
                 raise
+        expected_campaign = plan.amendment3["design"]["campaign_id"]
+        if args.campaign_id != expected_campaign:
+            parser.error(f"this config belongs to campaign {expected_campaign!r}, got {args.campaign_id!r}")
         campaign_dir = _root(args.output_root) / args.campaign_id
         from evodevo.campaign import a3_units_runtime as runtime
         if (campaign_dir / "manifest.json").is_file():
@@ -165,9 +198,20 @@ def _run(args, parser) -> int:
               f"({result['evaluations_used']} evaluations) into {result['run_dir']}")
         return 0
     if command == "export-decisions":
-        path = a3_transfer.export_decisions(args.machine, _root(args.out), _root(args.search_root))
+        rehearsal = bool(getattr(args, "rehearsal", False))
+        path = a3_transfer.export_decisions(args.machine, _root(args.out), _root(args.search_root),
+                                            rehearsal=rehearsal)
+        record = json.loads(a3_transfer._read_zip(path)["manifest.json"])
+        for skipped in record.get("skipped", []):
+            print(f"skipped: {skipped}")
         print(f"decisions exported to {path}")
         return 0
+    if command == "check-runs":
+        from . import a3_runs
+        rows = a3_runs.scan([_root(r) for r in args.roots])
+        problems = a3_runs.problems(rows)
+        print("\n".join(problems) or f"check-runs PASS: {len(rows)} final record(s), every unit counted once")
+        return 1 if problems else 0
     if command == "import-decisions":
         a3_ledger.require_mac(args.force_local)
         if getattr(args, "rehearsal_dir", None) is not None:
@@ -198,12 +242,25 @@ def _release(args) -> int:
     from evodevo.campaign.checkpoint import latest_checkpoint
     unit_ids = _ids(args.units)
     did = False
+    pending_receipts = False
     if args.campaign_id:
         campaign_dir = _root(args.output_root) / args.campaign_id
         from evodevo.campaign.plan import CampaignPlan
-        manifest = json.loads((campaign_dir / "manifest.json").read_text(encoding="utf-8"))
-        plan = CampaignPlan.from_dict(manifest["plan"])
+        manifest_path = campaign_dir / "manifest.json"
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            plan = CampaignPlan.from_dict(manifest["plan"])
+        elif args.config:
+            from evodevo.experiments.benchmark import BenchmarkConfig
+            from .a3_derive import is_rehearsal_config
+            config = BenchmarkConfig.from_yaml(str(_root(args.config)))
+            plan = CampaignPlan.from_benchmark(config, allow_test_record=is_rehearsal_config(config))
+            manifest = {}
+        else:
+            raise a3_transfer.TransferError(f"{args.campaign_id} has not started; give its derived --config")
         design = plan.amendment3["design"]
+        if args.campaign_id != design.get("campaign_id"):
+            raise a3_transfer.TransferError(f"release requires the config for {args.campaign_id!r}")
         known = design.get("units") or {}
         missing = [u for u in unit_ids if u not in known]
         if missing:
@@ -240,26 +297,34 @@ def _release(args) -> int:
         from evodevo.campaign.a3_launch import live_scheduler
         live = live_scheduler(str(_root(args.output_root)), args.campaign_id)
         if live:
+            pending_receipts = True
             print(f"release requested: the running scheduler drains {', '.join(unit_ids)} at their next generation "
                   "boundary (see release_receipts.json), then export them with amend3 export-run")
         else:
             for unit_id, run_key in requests.items():
-                state = latest_checkpoint(str(campaign_dir / "runs" / run_key / "checkpoint")) if run_key else None
+                run_dir = campaign_dir / "runs" / run_key if run_key else None
+                state = latest_checkpoint(str(run_dir / "checkpoint")) if run_dir else None
+                if run_dir and (final_path := run_dir / "run_final.json").is_file():
+                    from evodevo.platform.files import atomic_write_text
+                    final = json.loads(final_path.read_text(encoding="utf-8"))
+                    final["status"] = "released"
+                    atomic_write_text(final_path, json.dumps(final, indent=2, sort_keys=True) + "\n")
                 runtime.write_receipt(campaign_dir, unit_id, run_key=run_key,
+                                      campaign_id=args.campaign_id, machine=design.get("machine"),
                                       generation=None if state is None else int(state["generation"]),
                                       evaluations_used=None if state is None
                                       else int(state["counters"]["evaluations_used"]),
                                       status="released" if state else "not_started")
             print(f"released {', '.join(unit_ids)} (the campaign is not running)")
         did = True
-    if _ledger_writable(args):
+    if not pending_receipts and _ledger_writable(args):
         ledger = a3_ledger.load(_ledger_path(args), units=_units())
         ledger = a3_ledger.release(ledger, unit_ids, args.reason, machine=args.machine)
         _save(ledger, args, f"{', '.join(unit_ids)} released")
         did = True
     elif args.campaign_id:
-        print("A3_LEDGER.json not changed (only the Mac changes it): on the Mac run "
-              f"amend3 release --units {','.join(unit_ids)} --reason \"...\"")
+        print("When the source has acknowledged the release, copy release_receipts.json to the Mac, "
+              f"mark {','.join(unit_ids)} released there and pass --release-receipt to reassign.")
     if not did:
         raise a3_ledger.LedgerError("nothing to do: give --campaign-id on the old machine, or run on the Mac")
     return 0

@@ -142,7 +142,7 @@ def test_rehearsal_decisions_never_enter_the_registered_machines_directory(tmp_p
     results = tmp_path / "results"
     record = screen_record("S-Pusher", "msi", "Pusher-v0", "Pusher-v1", selected="Pusher-v1", label="REHEARSAL")
     write_json(results / "campaigns/rehearsal-a3-msi/screens/S-Pusher/A3_SCREEN_DECISIONS.json", record)
-    archive = a3_transfer.export_decisions("msi", tmp_path / "outbox", results)
+    archive = a3_transfer.export_decisions("msi", tmp_path / "outbox", results, rehearsal=True)
     with pytest.raises(a3_transfer.TransferError, match="never go into the registered"):
         a3_transfer.import_decisions(archive, tmp_path / "docs", allow_test=True, commit=False)
     written = a3_transfer.import_decisions(archive, tmp_path / "rehearsal" / "machines", rehearsal=True, commit=False)

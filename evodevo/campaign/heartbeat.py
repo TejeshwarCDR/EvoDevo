@@ -163,7 +163,11 @@ def build(campaign_dir, config: dict, *, now: float | None = None, legacy: bool 
     state, state_since, reasons = intent, intent_since, []
     if status in TERMINAL:
         manifest = progress_mod.read_json(os.path.join(root, "manifest.json"), {}) or {}
-        state, state_since = TERMINAL[status], manifest.get("ended_at") or manifest.get("updated_at") or intent_since
+        from .a3_units_runtime import later_cutoff_pending
+        if not legacy and status == "DRAINED" and later_cutoff_pending(manifest, now):
+            state, state_since = state or intent_mod.RUNNING, state_since or snap.get("started_at")
+        else:
+            state, state_since = TERMINAL[status], manifest.get("ended_at") or manifest.get("updated_at") or intent_since
     elif intent == intent_mod.FROZEN:
         reasons = ["owner"]
     elif intent in (intent_mod.RUNNING, None) and frozen and frozen["frozen_now"] and scheduler_alive is not False:

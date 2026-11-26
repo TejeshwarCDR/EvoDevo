@@ -103,33 +103,37 @@ def _run_ppo_task(task, timeout_s, attempt_token=0, timeout_clock="wall"):
     if active_tokens is not None and slot is not None:
         active_tokens[slot] = attempt_token
     try:
-        if cpu_watch is not None:
-            cpu_watch.start()
-        debug = getattr(task, "debug_meta", None)
-        validation = getattr(task, "validation_meta", None)
-        if validation is not None:
-            cpu_ids = list(_WORKER_STATE.get("cpu_ids", []))
-            is_e_core = bool(cpu_ids and cpu_ids[0] in set(validation["e_core_ids"]))
-            factor = validation["e_over_p_ratio"] if is_e_core else 1.0
-            planned = validation["base_duration_s"] * validation["time_scale"] * factor
-            time.sleep(planned)
-            result = PPOTaskResult(
-                validation["fitness"], True, None, time.time() - started,
-                _rss_mb(), None, [], None, None, None, None,
-                validation_base_duration_s=validation["base_duration_s"],
-                validation_planned_duration_s=planned,
-            )
-        elif debug is not None:
-            time.sleep(float(debug.get("sleep_s", 0.0)))
-            if debug.get("os_exit"):
-                os._exit(int(debug["os_exit"]))
-            result = PPOTaskResult(float(debug.get("fitness", 0.0)), True, None,
-                                   time.time() - started, None, None, [], None,
-                                   None, None, None)
-        else:
-            result = evaluate_ppo_task(task)
-        if cpu_watch is not None:
-            cpu_watch.cancel()
+        try:
+            if cpu_watch is not None:
+                cpu_watch.start()
+            debug = getattr(task, "debug_meta", None)
+            validation = getattr(task, "validation_meta", None)
+            if validation is not None:
+                cpu_ids = list(_WORKER_STATE.get("cpu_ids", []))
+                is_e_core = bool(cpu_ids and cpu_ids[0] in set(validation["e_core_ids"]))
+                factor = validation["e_over_p_ratio"] if is_e_core else 1.0
+                planned = validation["base_duration_s"] * validation["time_scale"] * factor
+                time.sleep(planned)
+                result = PPOTaskResult(
+                    validation["fitness"], True, None, time.time() - started,
+                    _rss_mb(), None, [], None, None, None, None,
+                    validation_base_duration_s=validation["base_duration_s"],
+                    validation_planned_duration_s=planned,
+                )
+            elif debug is not None:
+                time.sleep(float(debug.get("sleep_s", 0.0)))
+                if debug.get("os_exit"):
+                    os._exit(int(debug["os_exit"]))
+                result = PPOTaskResult(float(debug.get("fitness", 0.0)), True, None,
+                                       time.time() - started, None, None, [], None,
+                                       None, None, None)
+            else:
+                result = evaluate_ppo_task(task)
+        finally:
+            # F8b (N1): stop the CPU watcher before anything else runs, so a CPU-time raise can never
+            # land in the handlers below. No-op for every legacy pool (no watcher).
+            if cpu_watch is not None:
+                cpu_watch.cancel()
     except BaseException as exc:  # a task failure must return to the pool
         if cpu_watch is not None:
             cpu_watch.cancel()
@@ -149,11 +153,18 @@ def _run_ppo_task(task, timeout_s, attempt_token=0, timeout_clock="wall"):
 
     torch_threads = sys.modules["torch"].get_num_threads() if "torch" in sys.modules else None
     finished = time.time()
-    return dataclasses.replace(result, worker_slot=_WORKER_STATE.get("slot"),
-                               cpu_ids=list(_WORKER_STATE.get("cpu_ids", [])),
-                               worker_pid=os.getpid(), torch_num_threads=torch_threads,
-                               thread_env={var: os.environ.get(var) for var in THREAD_ENV_VARS},
-                               started_at=started, finished_at=finished)
+    out = dataclasses.replace(result, worker_slot=_WORKER_STATE.get("slot"),
+                              cpu_ids=list(_WORKER_STATE.get("cpu_ids", [])),
+                              worker_pid=os.getpid(), torch_num_threads=torch_threads,
+                              thread_env={var: os.environ.get(var) for var in THREAD_ENV_VARS},
+                              started_at=started, finished_at=finished)
+    if cpu_watch is not None:
+        # F8b (B1, S1), Amendment 3 pools only: the CPU seconds this training used and its limit, as
+        # attributes outside the dataclass fields, so asdict() (the journal's "result") is unchanged.
+        out.cpu_seconds = cpu_watch.used_s
+        out.cpu_limit_s = cpu_watch.limit_s
+        out.cpu_timed_out = bool(cpu_watch.fired)
+    return out
 
 
 def _worker_initializer(slot_queue, slots: tuple, ignore_sigint: bool = False,
@@ -527,6 +538,10 @@ class EvaluationPool:
         failure, should_retry = self._charge_ppo_failure(
             failed_task, failed_result.reason or failed_result.error or "infrastructure failure")
         if failure is not None:
+            if self.timeout_clock == "cpu":
+                failure.cpu_seconds = getattr(failed_result, "cpu_seconds", None)
+                failure.cpu_limit_s = getattr(failed_result, "cpu_limit_s", None)
+                failure.cpu_timed_out = getattr(failed_result, "cpu_timed_out", False)
             self._ppo_results.append((failed_task, failure))
         if should_retry:
             retry.append(failed_task)
@@ -603,14 +618,17 @@ class EvaluationPool:
         ends a worker that is suspended (frozen), where SIGTERM would stay
         pending. The pool is unusable afterwards; ``shutdown`` is a no-op."""
         executor, self._executor = self._executor, None
+        # ProcessPoolExecutor keeps its workers in the private ``_processes`` (CPython 3.10, pinned by
+        # R10); tests/campaign/test_f8b_fixes.py fails loudly if an upgrade renames it (F8b N8).
+        processes = (getattr(executor, "_processes", None) or {}) if executor is not None else {}
         if executor is not None:
-            for process in list(executor._processes.values()):
+            for process in list(processes.values()):
                 try:
                     if process.is_alive():
                         process.kill()
                 except (OSError, ValueError):
                     pass
-            for process in list(executor._processes.values()):
+            for process in list(processes.values()):
                 try:
                     process.join(timeout=5.0)
                 except (OSError, ValueError, AssertionError):

@@ -81,6 +81,7 @@ def _kernel32():
         "GetExitCodeProcess": (BOOL, [HANDLE, ctypes.POINTER(DWORD)]),
         "TerminateProcess": (BOOL, [HANDLE, ctypes.c_uint]),
         "GetCurrentProcess": (HANDLE, []),
+        "CreateMutexW": (HANDLE, [ctypes.c_void_p, BOOL, ctypes.c_wchar_p]),
         "CreateJobObjectW": (HANDLE, [ctypes.c_void_p, ctypes.c_wchar_p]),
         "OpenJobObjectW": (HANDLE, [DWORD, BOOL, ctypes.c_wchar_p]),
         "SetInformationJobObject": (BOOL, [HANDLE, ctypes.c_int, ctypes.c_void_p, DWORD]),
@@ -131,6 +132,19 @@ def terminate_pid(pid: int, exit_code: int = 1) -> bool:
         return bool(k.TerminateProcess(handle, exit_code))
     finally:
         k.CloseHandle(handle)
+
+
+def claim_singleton(name: str) -> bool:
+    """Hold a named Windows object until this process exits."""
+    k = _kernel32()
+    ctypes.set_last_error(0)
+    handle = k.CreateMutexW(None, False, name)
+    if not handle:
+        raise _error("CreateMutexW")
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        k.CloseHandle(handle)
+        return False
+    return True  # Windows closes the non-inheritable handle when this process exits
 
 
 def create_kill_on_close_job(name: str | None):

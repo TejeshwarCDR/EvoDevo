@@ -23,6 +23,7 @@ derive.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import math
 import os
@@ -186,21 +187,42 @@ def released_run_keys(plan, root) -> set:
     return out
 
 
-def released_champions(plan, root) -> set:
+def released_champions(plan, root, requests=None) -> set:
     """(arm, seed, phase key) of re-evaluation units released before their stage."""
     out = set()
     units = design_of(plan).get("units") or {}
-    for unit_id in release_requests(root):
+    for unit_id in (release_requests(root) if requests is None else requests):
         entry = units.get(unit_id)
         if entry and entry.get("kind") == "reevaluation":
             out.add((entry["arm"], entry["seed"], entry["key"]))
     return out
 
 
+def later_cutoff_pending(manifest: dict, now: float) -> bool:
+    """F8b (S12): does a DRAINED v2 campaign still hold a unit whose own cutoff is later than ``now``?
+
+    The lab drains at the 12-18 cutoff and may still start E4 (12-19). Standard library only (ctl uses it)."""
+    plan = manifest.get("unresolved_plan") or manifest.get("plan") or {}
+    design = (plan.get("amendment3") or {}).get("design") or {}
+    if design.get("format_version") != 2:
+        return False
+    from . import amend3
+    phase_status = manifest.get("phase_status") or {}
+    for key, text in (design.get("unit_cutoffs") or {}).items():
+        if phase_status.get(key, {}).get("status") in ("complete", "skipped", "released"):
+            continue
+        try:
+            if amend3.parse_instant(text).timestamp() > now:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
 # --- projections ----------------------------------------------------------------------------------------
 
 def projection_skip(scheduler, unit, key, now):
-    """("skip", details) / ("missing", details) / (None, None) for the measured-throughput block rule."""
+    """The measured-throughput rule returns a start, skip, missing, or inapplicable decision."""
     from .plan import PhasePlan
     from evodevo.extension.a3_derive import _band
     design = design_of(scheduler.plan)
@@ -234,15 +256,64 @@ def projection_skip(scheduler, unit, key, now):
                            "problem": f"campaign.local.yaml has no measured throughput for {task}|{grid}"}
     seconds = float(cell["mean"]) * budget / 1e6
     sd = float(cell.get("sd", 0.0)) * budget / 1e6
-    workers = int(throughput.get("effective_workers") or scheduler.affinity_plan.n_workers)
-    band = _band(count, seconds, sd, workers, float(throughput.get("utilization", 1.0)),
+    if throughput.get("effective_workers"):
+        workers, workers_source = float(throughput["effective_workers"]), "throughput.effective_workers"
+    else:
+        # F8b (S6): the workers the governor actually lets run (day/night counts, rest breaks), not the
+        # pool size: a laptop runs 2 workers for 14 h a day by default.
+        workers, workers_source = governed_workers(scheduler, now, cutoff)
+    utilization = float(throughput.get("utilization", 1.0))
+    band = _band(count, seconds, sd, max(1, workers), utilization * min(1, workers),
                  float(throughput.get("relative_error", 0.1)))
     projected = now + band["p95"] * 3600.0
     details = {"block": key, "rule": "p95_finish_before_cutoff", "p95_h": band["p95"],
                "trainings_upper_bound": count, "seconds_per_training": seconds, "workers": workers,
+               "workers_source": workers_source, "projected_at": amend3._iso(now),
+               "available_worker_hours": workers * max(0, cutoff - now) / 3600,
                "projected_p95_finish": amend3._iso(projected), "cutoff": cutoff_text,
-               "throughput_source": "campaign.local.yaml"}
-    return ("skip", details) if projected > cutoff else (None, details)
+               "throughput_source": "campaign.local.yaml", "throughput_sha256": getattr(scheduler, "throughput_hash", None) or throughput_sha256(throughput)}
+    return ("skip", details) if projected > cutoff else ("start", details)
+
+
+def throughput_sha256(throughput) -> str:
+    """sha256 of the ``throughput:`` block that a projection used (F8b S6: auditable, it is not hash-locked)."""
+    import hashlib
+    return hashlib.sha256(json.dumps(throughput, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def governed_workers(scheduler, start=None, end=None) -> tuple:
+    """Effective workers in the interval to cutoff, or over a full day when no interval is supplied.
+
+    Day hours run ``workers_day``, the rest ``workers_night`` (each capped by the pool), and rest breaks
+    take ``rest_minutes`` of every ``rest_every_minutes + rest_minutes``. Heat, battery and RAM limits are
+    not predictable and are left to ``throughput.utilization``. Without a governor: the pool size."""
+    pool = int(scheduler.affinity_plan.n_workers)
+    governor = getattr(scheduler, "governor", None)
+    if governor is None:
+        return float(pool), "pool size (no governor)"
+    from .governor import _minutes
+    s = governor.settings
+    start_min, end_min = _minutes(s["day_start"]), _minutes(s["day_end"])
+    day_share = ((end_min - start_min) % 1440 or 1440) / 1440
+    if start is not None and end > start and start_min != end_min:
+        zone = governor.zone
+        date = dt.datetime.fromtimestamp(start, zone).date() - dt.timedelta(days=1)
+        last = dt.datetime.fromtimestamp(end, zone).date()
+        daylight = 0.0
+        while date <= last:
+            midnight = dt.datetime.combine(date, dt.time(), tzinfo=zone)
+            left = (midnight + dt.timedelta(minutes=start_min)).timestamp()
+            right = (midnight + dt.timedelta(minutes=end_min + (1440 if start_min > end_min else 0))).timestamp()
+            daylight += max(0.0, min(end, right) - max(start, left))
+            date += dt.timedelta(days=1)
+        day_share = daylight / (end - start)
+    day, night = min(int(s["workers_day"]), pool), min(int(governor.night_workers), pool)
+    average = day * day_share + night * (1 - day_share)
+    every, rest = float(s.get("rest_every_minutes") or 0), float(s.get("rest_minutes") or 0)
+    if every > 0 and rest > 0:
+        average *= every / (every + rest)
+    return average, (f"governor: {day} day / {night} night workers ({s['day_start']}-{s['day_end']}), "
+                               f"rest {rest:g} of every {every + rest:g} min")
 
 
 # --- screens --------------------------------------------------------------------------------------------
@@ -294,6 +365,24 @@ def _surrogate_bodies(out):
                      for i, arm in enumerate(["rule_based"] * 4 + ["nca"] * 4 + ["direct_v"] * 4)}
     _write_json(out / "random_bodies.json", random_bodies)
     return value, random_bodies
+
+
+def training_seconds(noise) -> dict:
+    """Mean and sd of the screen's noise trainings at the chosen budget (the E3 timeout's input).
+
+    F8b (S1): CPU seconds when every complete row has them. Wall-clock seconds include time the
+    worker was frozen (owner freeze, governor, sleep), so pausing a screen would change the derived
+    timeout and the resolved plan hash; CPU seconds do not."""
+    rows = [r for r in noise if _complete(r)]
+    cpu = [r.get("cpu_s") for r in rows]
+    if rows and all(isinstance(v, (int, float)) and v > 0 for v in cpu):
+        seconds, source = [float(v) for v in cpu], "CPU seconds of the noise trainings at the chosen budget on this machine"
+    else:
+        seconds = [r["wall_clock_s"] for r in rows if r.get("wall_clock_s")]
+        source = ("wall-clock seconds of the noise trainings at the chosen budget on this machine "
+                  "(no CPU seconds recorded: an upper bound)")
+    return {"n": len(seconds), "mean": statistics.fmean(seconds) if seconds else None,
+            "sd": statistics.stdev(seconds) if len(seconds) > 1 else 0.0, "source": source}
 
 
 class ScreenRunner:
@@ -373,11 +462,16 @@ class ScreenRunner:
                 return None
             inflight -= 1
             task, result = completed
+            if s._stop_on_cpu_timeout(task, result):
+                self.pool.abort_ppo()
+                return None
             _append(path, {"key": task.run_key, **meta[task.run_key], "seed": task.seed,
                            "timesteps": task.timesteps, "fitness": result.fitness, "completed": result.completed,
                            "reason": result.reason, "curve": result.curve, "wall_clock_s": result.wall_clock_s,
                            "worker_slot": result.worker_slot, "worker_pid": result.worker_pid,
-                           "cpu_ids": result.cpu_ids})
+                           "cpu_ids": result.cpu_ids,
+                           # F8b (S1): CPU seconds (A3 pools); the E3 timeout is derived from these.
+                           "cpu_s": getattr(result, "cpu_seconds", None)})
             s._event("training_finished", result.wall_clock_s)
         return True
 
@@ -413,10 +507,7 @@ class ScreenRunner:
             if random is None:
                 return "stopped", None, None
             decision = a3_measure.screen_decision(task, curves, noise, random)
-            seconds = [r["wall_clock_s"] for r in noise if _complete(r) and r.get("wall_clock_s")]
-            decision["training_seconds"] = {"n": len(seconds), "mean": statistics.fmean(seconds) if seconds else None,
-                                            "sd": statistics.stdev(seconds) if len(seconds) > 1 else 0.0,
-                                            "source": "noise trainings at the chosen budget on this machine"}
+            decision["training_seconds"] = training_seconds(noise)
             measured[task] = decision
             if not decision["measurements_complete"]:
                 return "incomplete", task, None
@@ -444,6 +535,7 @@ class ScreenRunner:
                             "Fallback only after primary fails a gate",
                             "Applied automatically by the scheduler (F6) and fixed for every machine (3.1 change 8)"]}
         if not self.surrogate:
+            record["campaign_started_at"] = getattr(self.s, "started_at", None)
             names = ["bodies.json", "random_bodies.json", *MEASUREMENTS]
             record["provenance"] = input_provenance([self.out / n for n in names if (self.out / n).is_file()] +
                                                     measurement_sources(_read_json(self.out / "bodies.json")))
@@ -476,7 +568,7 @@ def run_screen_unit(scheduler, unit, pool, phase_status) -> bool:
     else:
         status, record, path = ScreenRunner(s, unit, pool).run()
         if status == "stopped":
-            if s.drained:
+            if s.drained and not s.stop_requested:
                 return s._drain(key, phase_status, started=True)
             s.unit_halt = True
             s._manifest(status="stopped", stopped_at=time.time())

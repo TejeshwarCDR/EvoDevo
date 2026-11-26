@@ -39,7 +39,16 @@ Set-StrictMode -Version 2.0
 $ProgramDataDir = $env:ProgramData
 if (-not $ProgramDataDir) { $ProgramDataDir = 'C:\ProgramData' }
 # [IO.Path]::Combine, not Join-Path: Join-Path refuses a drive that does not exist (tests off Windows).
-if (-not $LibDir) { $LibDir = [System.IO.Path]::Combine($ProgramDataDir, 'EvoDevo', 'LibreHardwareMonitor') }
+if (-not $LibDir) {
+    $LibDir = [IO.Path]::Combine($ProgramDataDir, 'EvoDevo', 'LibreHardwareMonitor')
+    $statePath = [IO.Path]::Combine($ProgramDataDir, 'EvoDevo', 'install_state.json')
+    if (Test-Path -LiteralPath $statePath) {
+        $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+        if ($state.PSObject.Properties['payload'] -and $state.payload -match '^payload-[a-f0-9]{32}$') {
+            $LibDir = [IO.Path]::Combine($ProgramDataDir, 'EvoDevo', $state.payload, 'LibreHardwareMonitor')
+        }
+    }
+}
 if (-not $Out) { $Out = [System.IO.Path]::Combine($ProgramDataDir, 'EvoDevo', 'sensors.json') }
 
 $Format = 'evodevo-sensors-v1'
@@ -119,7 +128,7 @@ function Write-Sensors([string]$Status, $Reading, [string]$Cpu, [string]$Reason)
     if ($directory -and -not (Test-Path -LiteralPath $directory)) {
         New-Item -ItemType Directory -Force -Path $directory | Out-Null
     }
-    $temporary = "$Out.$PID.tmp"
+    $temporary = "$Out.$([Guid]::NewGuid().ToString('N')).tmp"
     [System.IO.File]::WriteAllText($temporary, $text, (New-Object System.Text.UTF8Encoding($false)))
     for ($attempt = 1; $attempt -le 10; $attempt++) {
         try {
@@ -133,19 +142,44 @@ function Write-Sensors([string]$Status, $Reading, [string]$Cpu, [string]$Reason)
     }
 }
 
+function Test-AdminOnlyFolder([string]$Path) {
+    # F8b (B3): this script runs as SYSTEM. It loads code from $Path only when nobody but Administrators,
+    # SYSTEM and TrustedInstaller may write there; otherwise any user could plant a DLL for SYSTEM to load.
+    $trusted = @('S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+    $writeMask = 2 -bor 4 -bor 256 -bor 65536 -bor 262144 -bor 524288  # create/append/attributes/delete/ACL/owner
+    foreach ($rule in (Get-Acl -LiteralPath $Path).Access) {
+        if ($rule.AccessControlType -ne 'Allow') { continue }
+        if (($rule.PropagationFlags -band [System.Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
+        if (([int]$rule.FileSystemRights -band $writeMask) -eq 0) { continue }
+        try { $sid = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }
+        catch { $sid = [string]$rule.IdentityReference }
+        if ($trusted -notcontains $sid) {
+            throw "$Path is writable by $($rule.IdentityReference); refusing to load code from it as SYSTEM (run install.ps1 again)"
+        }
+    }
+}
+
 function Open-Library {
     $dll = [System.IO.Path]::Combine($LibDir, 'LibreHardwareMonitorLib.dll')
     if (-not (Test-Path -LiteralPath $dll)) {
         throw "LibreHardwareMonitorLib.dll not found in $LibDir (see WINDOWS_SETUP.md section 9)"
     }
+    if ($env:OS -eq 'Windows_NT') { Test-AdminOnlyFolder $LibDir }
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $dll).Hash.ToLowerInvariant()
     if ($hash -ne $PinnedLibSha256) {
         throw "LibreHardwareMonitorLib.dll sha256 mismatch: $hash, pinned $PinnedLibSha256"
     }
     $resolveDir = $LibDir
+    $allowlist = [IO.Path]::Combine($resolveDir, 'dependencies.json')
+    $allowed = if (Test-Path -LiteralPath $allowlist) {
+        @(Get-Content -LiteralPath $allowlist -Raw | ConvertFrom-Json)
+    } else {
+        @()  # manual use: regular assembly lookup still applies
+    }
     [System.AppDomain]::CurrentDomain.add_AssemblyResolve({
         param($source, $eventArgs)
         $name = (New-Object System.Reflection.AssemblyName($eventArgs.Name)).Name
+        if ($allowed -notcontains ($name + '.dll')) { return $null }
         $candidate = [System.IO.Path]::Combine($resolveDir, $name + '.dll')
         if (Test-Path -LiteralPath $candidate) { return [System.Reflection.Assembly]::LoadFrom($candidate) }
         return $null

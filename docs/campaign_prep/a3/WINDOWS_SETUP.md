@@ -23,9 +23,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\win\install.ps1
   - the power setting.
 - **Tasks.**
   - **"EvoDevo autoresume"**: the owner, at logon (2 min delay) and every 30 min. It runs `pythonw.exe scripts\win\evodevo_actions.py autoresume`, so no window opens, and logs to `results\a3\logs\_machine\autoresume.log`.
-  - **"EvoDevo sensors"**: SYSTEM, highest privileges, at logon, restarted every minute on failure, no time limit. Its access list lets the owner run and end it (`ctl stop-oa`, `resume-after-oa`) but not change it.
+  - **"EvoDevo sensors"**: SYSTEM, highest privileges, on demand, restarted every minute on failure, no time limit. Its access list lets the owner run and end it (`ctl stop-oa`, `resume-after-oa`) but not change it.
   - Neither task stops on battery.
-- **Power.** The active plan's AC "maximum processor state" is set to 99 % (turbo off). The old value is saved in `%ProgramData%\EvoDevo\install_state.json`. Sleep, lid and update settings are not touched: [TEAM_GUIDE.md](TEAM_GUIDE.md) covers them, and so does section 5.
+- **Power.** The active plan's AC "maximum processor state" is set to 99 % (turbo off). The original value for each changed plan is saved in `%ProgramData%\EvoDevo\install_state.json` and restored on uninstall. Sleep, lid and update settings are not touched: [TEAM_GUIDE.md](TEAM_GUIDE.md) covers them, and so does section 5.
 - **Desktop shortcuts** for the owner: EvoDevo Status, Freeze, Resume, Light mode, Stop for OA or shutdown, Resume after OA. Each runs `scripts\win\evodevo_button.ps1 -Action ...`; the guide explains them.
 - **Running it again** is safe: every step checks first. `-SkipBuild` redoes only the tasks, shortcuts and power setting. `-DryRun` changes nothing. `-Uninstall` removes both tasks and the six shortcuts and restores the saved power value; the repository, `.venv`, results and PawnIO are untouched, and a running campaign is not stopped.
 
@@ -292,7 +292,7 @@ Run these in order. Report to `results/a3/machine_reports/S2.md` (R8).
 
 ## 9. Temperature bridge (F4)
 
-The heat governor needs the CPU temperature, which Windows does not give a normal user. An elevated scheduled task, **"EvoDevo sensors"** (`install.ps1` installs it, section 0), runs `scripts\win\evodevo_sensors.ps1` in Windows PowerShell 5.1. Every 5 s it loads LibreHardwareMonitorLib, reads the CPU package temperature (Intel "CPU Package", AMD "Core (Tctl/Tdie)") and the hottest core, and writes them with a timestamp to `%ProgramData%\EvoDevo\sensors.json` (format `evodevo-sensors-v1`). If it cannot read a temperature (driver missing or blocked, unsupported CPU, library missing or not the pinned build) it writes `"status": "unavailable"` with the reason and keeps trying. The scheduler reads the file; a reading older than 30 s counts as none. After 5 minutes without a reading the governor sends one alert and falls back to duty cycling (40 min on, 10 min all frozen, at most the day worker count).
+The heat governor needs the CPU temperature, which Windows does not give a normal user. An elevated scheduled task, **"EvoDevo sensors"** (`install.ps1` installs it, section 0), runs a hash-pinned copy of `evodevo_sensors.ps1` in Windows PowerShell 5.1. The copy, DLLs extracted from the pinned archive and registration XML live in an Administrators/SYSTEM-writable payload directory under `%ProgramData%\EvoDevo`. Every 5 s it loads LibreHardwareMonitorLib, reads the CPU package temperature (Intel "CPU Package", AMD "Core (Tctl/Tdie)") and the hottest core, and writes them with a timestamp to `%ProgramData%\EvoDevo\sensors.json` (format `evodevo-sensors-v1`). If it cannot read a temperature (driver missing or blocked, unsupported CPU, library missing or not the pinned build) it writes `"status": "unavailable"` with the reason and keeps trying. The scheduler reads the file; a reading older than 30 s counts as none. After 5 minutes without a reading the governor sends one alert and falls back to duty cycling (40 min on, 10 min all frozen, at most the day worker count).
 
 **Pinned downloads** (both hashes checked against a download on 2026-11-26; GitHub reports the same digests):
 
@@ -325,9 +325,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\win\evodevo_sens
 Get-Content "$env:ProgramData\EvoDevo\sensors.json"      # "status": "ok", "package_c": ..., "hottest_core_c": ...
 ```
 
-The scheduled task runs the same command without `-Once`, at logon, as SYSTEM with highest privileges, restarting on failure. A named mutex keeps it to one copy. `ctl stop-oa` ends the task (`schtasks /End /TN "EvoDevo sensors"`) and `ctl resume-after-oa` starts it again (`schtasks /Run`); without the task, both say "not configured". The PawnIO driver itself stays installed while the task is stopped. Whether the online-assessment proctoring software objects to an installed PawnIO driver is not known; check on the first laptop.
+The launcher starts the SYSTEM task after a scheduler acknowledges its launch or relaunch. The task has no logon trigger. A named mutex keeps it to one copy. `ctl stop-oa` asks Task Scheduler to end the bridge and verifies the task state before reporting SAFE FOR OA. PawnIO stays installed when the bridge stops. Check Task Scheduler permissions, job containment and PawnIO on the first native Windows setup.
 
 **S2 additions:**
 - `-Once` gives `"status": "ok"` and a plausible temperature on each laptop (Intel msi and acer: "CPU Package"; AMD lenovo: "Core (Tctl/Tdie)");
 - `ctl status` of a running rehearsal shows `Governor: NN °C (sensors.json:CPU Package)`;
 - stop the task for 5 minutes: one "no temperature reading" alert arrives and duty cycling starts; start it again: "temperature readings back".
+
+## Lab legacy watchdog
+
+Run `python -m evodevo.campaign.watchdog --legacy` from a dedicated `amend3` clone such as
+`~/EvoGym_amend3`. Pass the absolute campaign directory in the existing a2 checkout to
+`--campaign-dir`. Keep the a2 checkout on its running revision because newly spawned a2 workers
+import code from that checkout. The watchdog only reads the a2 campaign directory.

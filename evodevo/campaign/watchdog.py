@@ -85,6 +85,9 @@ BOOT_TOLERANCE_S = 120.0
 RELAUNCH_GRACE_S = 180.0  # an intent set this recently is not marked CRASHED (relaunch window)
 TEMPERATURE_BUCKET_S = 600.0   # F5: temperature samples are kept as 10-min min/sum/count/max buckets
 HEARTBEAT_RETRY_S = 300.0      # F5: a failed heartbeat is retried after this long
+HEARTBEAT_POST_TIMEOUT_S = 30.0  # F8b (N4): a hanging post (DNS) never stalls the watchdog's other checks
+LAUNCHING_AFTER_S = 600.0        # F8b (N5): no manifest or intent this long after start -> state LAUNCHING
+REPO_ROOT = Path(__file__).resolve().parents[2]
 LEGACY_HEARTBEAT_FILES = ("dispatch_status.json", "journal.jsonl", "reeval.jsonl", "robustness.jsonl",
                           "manifest.json", "phase_metrics.json")
 INFORMATIONAL_ALERTS = ("daily_heartbeat", "campaign_started", "campaign_complete", "drained",
@@ -313,13 +316,20 @@ class Watchdog:
             # F7: the scheduler has written neither its manifest nor its intent yet (a watchdog started
             # with the launch). A stateless beat would hide a machine that dies before the next one from
             # the fleet check's silence rule, which needs RUNNING; wait for the next tick instead.
-            return False
+            first = self.state.setdefault("stateless_since", now)
+            if now - first < LAUNCHING_AFTER_S:
+                return False
+            # F8b (N5): a scheduler that never writes its manifest must not stay invisible to the fleet
+            # check: say LAUNCHING (it alerts when that lasts over an hour).
+            payload = {**payload, "campaign_id": payload.get("campaign_id") or Path(self.dir).name,
+                       "state": "LAUNCHING", "state_since": first}
+        else:
+            self.state.pop("stateless_since", None)
         self.state["last_heartbeat_attempt"] = now
         try:
-            if self.heartbeat_sender is not None:
-                self.heartbeat_sender(self.config, payload)
-            else:
-                heartbeat_mod.post(self.config, payload)
+            send = (lambda: self.heartbeat_sender(self.config, payload)) if self.heartbeat_sender is not None \
+                else (lambda: heartbeat_mod.post(self.config, payload))
+            _call_with_timeout(send, HEARTBEAT_POST_TIMEOUT_S)
         except Exception as exc:  # noqa: BLE001 -- retried later; never fatal
             self.state["last_heartbeat_error"] = {"ts": now, "error": f"{type(exc).__name__}: {exc}"}
             self.out(f"{self.when(now)} heartbeat NOT sent ({type(exc).__name__}: {exc})")
@@ -678,6 +688,45 @@ class Watchdog:
             sleep(interval_s)
 
 
+def _call_with_timeout(call, timeout_s):
+    """F8b (N4): ``call()`` in a daemon thread; TimeoutError when it has not returned within ``timeout_s``.
+
+    urllib's timeout does not bound a hanging name lookup, which would otherwise stall the watchdog loop."""
+    import threading
+    box = {}
+
+    def target():
+        try:
+            box["value"] = call()
+        except BaseException as exc:  # noqa: BLE001 -- re-raised in the caller
+            box["error"] = exc
+
+    thread = threading.Thread(target=target, name="watchdog-heartbeat-post", daemon=True)
+    thread.start()
+    thread.join(timeout_s)
+    if thread.is_alive():
+        raise TimeoutError(f"heartbeat post did not return within {timeout_s:.0f} s")
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+def legacy_same_checkout(campaign_dir, repo_root=None) -> bool:
+    """F8b (S13): is the watched (a2) campaign inside this watchdog's own checkout?
+
+    Then the a2 scheduler runs from this working tree too, and anything that changes it (a branch
+    switch to amend3, a pull) changes the code a2's freshly spawned workers import from disk."""
+    directory = Path(campaign_dir).resolve()
+    checkout = Path(repo_root or REPO_ROOT).resolve()
+    if directory.is_relative_to(checkout):
+        return True
+    manifest = platform_files.read_json(directory / "manifest.json", {}) or {}
+    launch = platform_files.read_json(directory / "launch_context.json", {}) or {}
+    return any(Path(root).resolve() == checkout
+               for root in (launch.get("repo_root"), manifest.get("repo_root"), manifest.get("repository"))
+               if isinstance(root, str) and Path(root).is_absolute())
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--campaign-dir", required=True)
@@ -691,6 +740,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not os.path.isfile(args.local_config):
         parser.error(f"--local-config {args.local_config} does not exist")
+    if args.legacy and legacy_same_checkout(args.campaign_dir):
+        parser.error(f"--legacy: {args.campaign_dir} is inside this checkout ({REPO_ROOT}); run the legacy watch "
+                     "from a separate clone of the amend3 branch, so a2's working tree is never switched (F8b S13)")
     try:
         config = localcfg.load(args.local_config)
         localcfg.zone(config)

@@ -18,9 +18,9 @@ import hashlib
 import subprocess
 from pathlib import Path, PurePosixPath
 
-# Hashed as text. The first six are the suffixes .gitattributes forces to LF.
+# Hashed as text; .gitattributes forces every one of them to LF (F8b N2: the same list in both places).
 TEXT_SUFFIXES = frozenset({".py", ".yaml", ".json", ".md", ".sh", ".ps1", ".yml", ".jsonl", ".txt"})
-LF_FORCED_PATTERNS = ("*.py", "*.yaml", "*.json", "*.md", "*.sh", "*.ps1")
+LF_FORCED_PATTERNS = ("*.py", "*.yaml", "*.json", "*.md", "*.sh", "*.ps1", "*.yml", "*.jsonl", "*.txt")
 _BLOCK = 1024 * 1024
 
 

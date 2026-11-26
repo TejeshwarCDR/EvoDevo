@@ -574,12 +574,13 @@ def test_stop_oa_reports_not_safe_when_a_process_survives(tmp_path, notify_confi
     # a live process of this test that the (no-op) end function leaves running
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "-m", "evodevo.campaign.watchdog"])
     try:
+        directory = _campaign(tmp_path, status="complete")
         table = [{"pid": child.pid, "ppid": os.getpid(), "pgid": child.pid,
-                  "command": "python -c sleep -m evodevo.campaign.watchdog"},
+                  "command": f"python -c sleep -m evodevo.campaign.watchdog --campaign-dir {directory}"},
                  {"pid": 4321, "ppid": 1, "pgid": 4321, "command": "python -m evodevo.campaign --resume gone"}]
         ended = []
         code, lines, sent = _ctl(tmp_path, "stop-oa", table=lambda: table, end=ended.append)
-        assert ended == [[4321, child.pid]] or sorted(ended[0]) == sorted([4321, child.pid])
+        assert ended == [[child.pid]]
         assert code == 1 and lines[-1].startswith("NOT SAFE FOR OA: 1 EvoDevo process(es) still running: "
                                                   f"{child.pid}")  # 4321 is not alive, so not left over
         assert sent[-1]["priority"] == "high" and "NOT SAFE" in sent[-1]["title"]

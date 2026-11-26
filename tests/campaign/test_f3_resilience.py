@@ -35,7 +35,7 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX process control (
 
 REPO = Path(__file__).resolve().parents[2]
 DRIVER = Path(__file__).with_name("f3_driver.py")
-TIMING = {"wall_clock_s", "written_at", "completed_at", "finished_at", "started_at", "worker_pid", "worker_slot",
+TIMING = {"wall_clock_s", "cpu_s", "written_at", "completed_at", "finished_at", "started_at", "worker_pid", "worker_slot",
           "cpu_ids", "core_kind", "rss_mb", "peak_rss_mb", "torch_num_threads", "thread_env", "ts",
           "validation_planned_duration_s"}
 
@@ -435,14 +435,15 @@ def test_watchdog_marks_a_killed_scheduler_crashed_and_autoresume_relaunches_it(
 
 # --- OA mode --------------------------------------------------------------------------------------
 
-def test_stop_oa_stops_everything_of_ours_and_says_safe(world):
+def test_stop_oa_stops_the_a3_campaign_but_leaves_unrelated_processes_alone(world):
     tmp_path, sink = world
     token = f"f3oa{os.getpid()}"
     run = Driver(tmp_path, "oa", "--mode", "real", "--workers", "3", "--sleep", "600", "--phases", "1")
     stray = []
     try:
         wait_for(lambda: len((intent.read_control_state(run.root) or {}).get("busy_pids") or ()) == 3, timeout=60)
-        # a "watchdog loop" and a stray evodevo process of this test (sleeping children, marked by the token)
+        # One process stands in for the matching watchdog and the other for an unrelated module.
+        # Both are children of this test, so no real process can be targeted.
         for name in ("evodevo.campaign.watchdog", f"evodevo.campaign.{token}"):
             stray.append(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)", "-m", name,
                                            "--campaign-dir", str(run.root), token], start_new_session=True))
@@ -454,10 +455,11 @@ def test_stop_oa_stops_everything_of_ours_and_says_safe(world):
         assert lines[-1] == "SAFE FOR OA: no EvoDevo processes running", lines
         assert any(line.startswith("watchdog loops: 1 stopped") for line in lines), lines
         assert time.monotonic() - started < 90
-        for proc in stray:
-            proc.wait(10)
+        watchdog, unrelated = stray
+        watchdog.wait(10)
         run.wait(10)
-        assert not [p for p in ours if ctl.running(p)]
+        assert not [p for p in ours - {unrelated.pid} if ctl.running(p)]
+        assert unrelated.poll() is None
         assert intent.read(run.root)["intent"] == intent.STOPPED_OA
         assert any("SAFE FOR OA" in t for t in sink.titles())
         code, lines, _ = ctl_run(tmp_path, "autoresume", sink=sink)
@@ -466,4 +468,5 @@ def test_stop_oa_stops_everything_of_ours_and_says_safe(world):
         for proc in stray:
             if proc.poll() is None:
                 proc.kill()
+                proc.wait(10)
         run.close()

@@ -27,9 +27,13 @@
   3. Scheduled tasks. "EvoDevo autoresume" (this user, at logon and every 30
      minutes: scripts\win\evodevo_actions.py autoresume, windowless, logging to
      results\a3\logs\_machine\autoresume.log) and, elevated, "EvoDevo sensors"
-     (SYSTEM, highest privileges, at logon, restarted on failure:
-     scripts\win\evodevo_sensors.ps1). This user may run and end the sensors
-     task (ctl stop-oa / resume-after-oa do), not change it.
+     (SYSTEM, highest privileges, restarted on failure). The sensors task has no
+     trigger: a launch, a relaunch and resume-after-oa start it, stop-oa ends it,
+     so it never comes back by itself after a restart before an OA. It runs a
+     copy of evodevo_sensors.ps1 under %ProgramData%\EvoDevo (checked against
+     a pinned sha256), never the file in this user-writable repository, and
+     %ProgramData%\EvoDevo is writable only by Administrators and SYSTEM (F8b).
+     This user may run and end the sensors task, not change it.
   4. LibreHardwareMonitorLib 0.9.6 downloaded to %ProgramData%\EvoDevo and
      checked against the pinned sha256 (zip and DLL); the PawnIO 2.1.0 driver
      installer is downloaded, checked and started (its own window) only when
@@ -89,6 +93,8 @@ $LhmDllSha256 = "6ebc194316536ba61af5be24508ad9fcbb2ecc685e716c12e787c79530f66bf
 $PawnIoUrl = "https://github.com/namazso/PawnIO.Setup/releases/download/2.1.0/PawnIO_setup.exe"
 $PawnIoSha256 = "a3a46226c5e2824f4cdd42be0eecbabfc672c86f7889710f5ab1e6ad385b47a0"
 $MaxProcessorStateAc = 99
+# F8b (B3): the sensors task (SYSTEM) runs a protected copy of this file; the copy must have this sha256.
+$SensorsScriptSha256 = "cbb66308a87e50dd42b2ef430f1d91171a81c5819d90745ff1a34fbc4be6d755"
 $AutoresumeTask = "EvoDevo autoresume"
 $SensorsTask = "EvoDevo sensors"
 $Shortcuts = [ordered]@{
@@ -154,7 +160,18 @@ function Missing([string]$Text, [string]$Fix) {
     [void]$script:Problems.Add("$Text :: $Fix")
 }
 function Die([string]$Text) {
-    if ($ElevatedPart) { throw $Text }  # reported back to the owner's window through -ResultFile
+    function Write-ElevatedResult($Value) {
+    if (-not $ResultFile) { return }
+    $stream = [IO.File]::Open($ResultFile, [IO.FileMode]::CreateNew)
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes(($Value | ConvertTo-Json -Depth 4))
+        $stream.Write($bytes, 0, $bytes.Length)
+    } finally {
+        $stream.Dispose()
+    }
+}
+
+if ($ElevatedPart) { throw $Text }  # reported back to the owner's window through -ResultFile
     Write-Host ""
     Write-Host "SETUP STOPPED: $Text" -ForegroundColor Red
     exit 1
@@ -285,7 +302,11 @@ $ProgramDataDir = Sim-Value "programdata" $env:ProgramData
 if (-not $ProgramDataDir) { $ProgramDataDir = "C:\ProgramData" }
 $EvoDir = Join-Path $ProgramDataDir "EvoDevo"
 $StatePath = Join-Path $EvoDir "install_state.json"
-$LhmDir = Join-Path $EvoDir "LibreHardwareMonitor"
+$PayloadDir = Join-Path $EvoDir ("payload-" + [Guid]::NewGuid().ToString("N"))
+$LhmDir = Join-Path $PayloadDir "LibreHardwareMonitor"
+$BinDir = Join-Path $PayloadDir "bin"
+$TaskXmlDir = Join-Path $PayloadDir "tasks"
+$SensorsCopy = Join-Path $BinDir "evodevo_sensors.ps1"
 $Venv = Join-Path $RepoRoot ".venv"
 $VenvPython = Join-Path $Venv "Scripts\python.exe"
 $VenvPythonw = Join-Path $Venv "Scripts\pythonw.exe"
@@ -377,8 +398,9 @@ function Sensors-Sddl([string]$Sid) {
 
 function Sensors-TaskXml([string]$Sid) {
     $command = Xml-Escape $PowerShellExe
-    $arguments = Xml-Escape ("-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$SensorsScript`"")
-    $cwd = Xml-Escape $RepoRoot
+    $arguments = Xml-Escape ("-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden " +
+        "-File `"$SensorsCopy`" -LibDir `"$LhmDir`" -Out `"$(Join-Path $EvoDir 'sensors.json')`"")
+    $cwd = Xml-Escape $EvoDir
     $sddl = Xml-Escape (Sensors-Sddl $Sid)
     $settings = Task-Settings "PT0S" $true
     return @"
@@ -386,12 +408,10 @@ function Sensors-TaskXml([string]$Sid) {
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Author>EvoDevo install.ps1 (F7)</Author>
-    <Description>EvoDevo temperature bridge: writes the CPU temperature to %ProgramData%\EvoDevo\sensors.json every 5 s (LibreHardwareMonitorLib 0.9.6 on PawnIO). Installed by scripts\win\install.ps1; remove with install.ps1 -Uninstall.</Description>
+    <Description>EvoDevo temperature bridge: writes the CPU temperature to %ProgramData%\EvoDevo\sensors.json every 5 s (LibreHardwareMonitorLib 0.9.6 on PawnIO) while a campaign runs. No trigger: the campaign launcher starts it and ctl stop-oa ends it. Installed by scripts\win\install.ps1; remove with install.ps1 -Uninstall.</Description>
     <SecurityDescriptor>$sddl</SecurityDescriptor>
   </RegistrationInfo>
-  <Triggers>
-    <LogonTrigger><Enabled>true</Enabled></LogonTrigger>
-  </Triggers>
+  <Triggers />
   <Principals>
     <Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal>
   </Principals>
@@ -403,8 +423,11 @@ $settings
 "@
 }
 
-function Register-Task([string]$Name, [string]$Xml) {
-    $file = Join-Path ([System.IO.Path]::GetTempPath()) ("evodevo_task_" + ($Name -replace "\W", "_") + ".xml")
+function Register-Task([string]$Name, [string]$Xml, [string]$Dir = "") {
+    # F8b (B3): the elevated step writes its XML in the admin-only $TaskXmlDir, never in the user's %TEMP%,
+    # where another program could swap it between writing and schtasks /Create.
+    if (-not $Dir) { $Dir = [System.IO.Path]::GetTempPath() }
+    $file = Join-Path $Dir ("evodevo_task_" + ($Name -replace "\W", "_") + ".xml")
     if ($Sim -and (Has-Prop $Sim "task_dir")) {
         $file = Join-Path $Sim.task_dir (($Name -replace "\W", "_") + ".xml")
     }
@@ -419,11 +442,13 @@ function Task-Exists([string]$Name) {
     return ($result.Code -eq 0)
 }
 
-function Remove-Task([string]$Name) {
+function Remove-Task([string]$Name, [bool]$Required = $false) {
     if (-not (Task-Exists $Name)) { Ok "task '$Name' not present"; return }
     [void](Invoke-Native "schtasks.exe" @("/End", "/TN", $Name) -Changes -AllowFail)
     $result = Invoke-Native "schtasks.exe" @("/Delete", "/TN", $Name, "/F") -Changes -AllowFail
-    if ($result.Code -eq 0) { Ok "task '$Name' removed" } else { Warn "could not remove task '$Name': $($result.Out)" }
+    if ($result.Code -eq 0) { Ok "task '$Name' removed" }
+    elseif ($Required) { Die "could not remove task '$Name': $($result.Out)" }
+    else { Warn "could not remove task '$Name': $($result.Out)" }
 }
 
 function Set-TaskSddl([string]$Name, [string]$Sddl) {
@@ -478,10 +503,13 @@ function Get-ActiveScheme {
 }
 
 function Get-MaxProcessorAc([string]$Scheme) {
-    $out = (Invoke-Native "powercfg.exe" @("/query", $Scheme, "SUB_PROCESSOR", "PROCTHROTTLEMAX")).Out
-    $match = [regex]::Match($out, "Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)")
-    if (-not $match.Success) { Die "cannot read the maximum processor state from powercfg: $out" }
-    return [Convert]::ToInt32($match.Groups[1].Value, 16)
+    $out = (Invoke-Native "powercfg.exe" @("/query", $Scheme, "SUB_PROCESSOR")).Out
+    # Select PROCTHROTTLEMAX by GUID because Windows translates the heading and the AC/DC labels.
+    $guid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
+    $section = [regex]::Match($out, "(?ims)^[^\r\n]*bc5038f7-23e0-4960-96da-33abaf5935ec[^\r\n]*\r?\n(.*?)(?=^[^\r\n]*${guid}|\z)")
+    $values = [regex]::Matches($section.Groups[1].Value, "(?m):[ \t]*0x([0-9a-fA-F]{8})[ \t]*\r?$")
+    if ($values.Count -lt 2) { Die "cannot read the maximum processor state from powercfg: $out" }
+    return [Convert]::ToInt32($values[$values.Count - 2].Groups[1].Value, 16)
 }
 
 function Set-MaxProcessorAc([string]$Scheme, [int]$Value) {
@@ -491,34 +519,84 @@ function Set-MaxProcessorAc([string]$Scheme, [int]$Value) {
 }
 
 # --- the elevated part -----------------------------------------------------------------------------
+function Protect-InstallFolder {
+    if ($Sim -or $DryRun) {
+        Record "acl" "$EvoDir : Administrators and SYSTEM full control, Users read and execute"
+        Ensure-Dir $EvoDir
+        return
+    }
+    $security = New-Object System.Security.AccessControl.DirectorySecurity
+    $security.SetSecurityDescriptorSddlForm("O:BAG:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1200a9;;;BU)")
+    $folder = [IO.Directory]::CreateDirectory($EvoDir, $security)
+    if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { Die "$EvoDir is a reparse point" }
+    Set-Acl -LiteralPath $EvoDir -AclObject $security
+}
+
+function Write-InstallState($State) {
+    $temporary = Join-Path $EvoDir ("state-" + [Guid]::NewGuid().ToString("N") + ".tmp")
+    if ($DryRun -and -not $Sim) { Record "write" $StatePath; return }
+    Write-File $temporary ($State | ConvertTo-Json -Depth 5)
+    if (Test-Path -LiteralPath $StatePath) {
+        $existing = Get-Item -LiteralPath $StatePath -Force
+        if ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) { Die "$StatePath is a reparse point" }
+        $backup = "$temporary.bak"
+        [IO.File]::Replace($temporary, $StatePath, $backup)
+        Remove-Item -LiteralPath $backup -Force
+    } else {
+        [IO.File]::Move($temporary, $StatePath)
+    }
+}
+
 function Invoke-ElevatedInstall([string]$Sid, [bool]$WithUserTask) {
     $result = [ordered]@{ ok = $true; notes = @() }
-    Step "Folder $EvoDir"
-    Ensure-Dir $EvoDir
+    Step "Folder $EvoDir (Administrators and SYSTEM write, users read)"
+    Protect-InstallFolder
+    # Fresh paths inherit the protected ACL. Never reuse components of F7's previously writable payload.
+    Ensure-Dir $PayloadDir
     Ensure-Dir $LhmDir
+    Ensure-Dir $BinDir
+    Ensure-Dir $TaskXmlDir
     Ok $EvoDir
+
+    Step "Sensor bridge script for the SYSTEM task (pinned sha256)"
+    $source = Get-Sha256 $SensorsScript
+    if ($Checking -and $source -ne $SensorsScriptSha256) {
+        Die "scripts\win\evodevo_sensors.ps1 sha256 is $source, not the pinned $SensorsScriptSha256 (an edited checkout?)"
+    }
+    if ((Get-Sha256 $SensorsCopy) -ne $SensorsScriptSha256) {
+        if ($DryRun -and -not $Sim) { Record "copy" "$SensorsScript -> $SensorsCopy" }
+        else { Copy-Item -LiteralPath $SensorsScript -Destination $SensorsCopy -Force }
+    }
+    if ($Checking -and (Get-Sha256 $SensorsCopy) -ne $SensorsScriptSha256) { Die "the copy $SensorsCopy is not the pinned script" }
+    Ok "$SensorsCopy ($SensorsScriptSha256)"
 
     Step "LibreHardwareMonitorLib 0.9.6 (pinned sha256)"
     $dll = Join-Path $LhmDir "LibreHardwareMonitorLib.dll"
-    if ((Get-Sha256 $dll) -eq $LhmDllSha256) {
-        Ok "already present: $dll"
-    } else {
-        $zip = Join-Path $EvoDir "LibreHardwareMonitor.zip"
-        if ((Get-Sha256 $zip) -ne $LhmZipSha256) { Get-Download $LhmUrl $zip }
-        $got = Get-Sha256 $zip
-        if ($Checking) {
-            if ($got -ne $LhmZipSha256) {
-                Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-                Die "LibreHardwareMonitor.zip sha256 is $got, not the pinned $LhmZipSha256 (deleted; nothing installed)"
-            }
-            Expand-Archive -LiteralPath $zip -DestinationPath $LhmDir -Force
-            if (-not $Sim) { Get-ChildItem -LiteralPath $LhmDir -Recurse | Unblock-File }
-            $gotDll = Get-Sha256 $dll
-            if ($gotDll -ne $LhmDllSha256) { Die "LibreHardwareMonitorLib.dll sha256 is $gotDll, not the pinned $LhmDllSha256" }
-        }
-        if ($DryRun -and -not $Sim) { Info "would download, verify (zip $LhmZipSha256, DLL $LhmDllSha256) and unpack" }
-        else { Ok "downloaded and verified: zip $LhmZipSha256, DLL $LhmDllSha256" }
+    $zip = Join-Path $PayloadDir "LibreHardwareMonitor.zip"
+    $oldState = Read-State $StatePath
+    $cachedZip = Join-Path $EvoDir "LibreHardwareMonitor.zip"
+    if ((Has-Prop $oldState "payload") -and $oldState.payload -match '^payload-[a-f0-9]{32}$') {
+        $cachedZip = Join-Path (Join-Path $EvoDir $oldState.payload) "LibreHardwareMonitor.zip"
     }
+    if ((Get-Sha256 $cachedZip) -eq $LhmZipSha256 -and $Checking) {
+        Copy-Item -LiteralPath $cachedZip -Destination $zip
+    } else {
+        Get-Download $LhmUrl $zip
+    }
+    if ($Checking) {
+        $got = Get-Sha256 $zip
+        if ($got -ne $LhmZipSha256) {
+            Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+            Die "LibreHardwareMonitor.zip sha256 is $got, not the pinned $LhmZipSha256 (deleted; nothing installed)"
+        }
+        Expand-Archive -LiteralPath $zip -DestinationPath $LhmDir
+        if (-not $Sim) { Get-ChildItem -LiteralPath $LhmDir -Recurse | Unblock-File }
+        $gotDll = Get-Sha256 $dll
+        if ($gotDll -ne $LhmDllSha256) { Die "LibreHardwareMonitorLib.dll sha256 is $gotDll, not the pinned $LhmDllSha256" }
+        $allowed = @(Get-ChildItem -LiteralPath $LhmDir -File -Filter "*.dll" | ForEach-Object { $_.Name })
+        Write-File (Join-Path $LhmDir "dependencies.json") (ConvertTo-Json -InputObject $allowed)
+    }
+    Ok "verified: zip $LhmZipSha256, DLL $LhmDllSha256"
 
     Step "PawnIO driver 2.1.0"
     $pawn = $false
@@ -530,7 +608,7 @@ function Invoke-ElevatedInstall([string]$Sid, [bool]$WithUserTask) {
     if ($pawn) {
         Ok "already installed"
     } else {
-        $setup = Join-Path $EvoDir "PawnIO_setup.exe"
+        $setup = Join-Path $PayloadDir "PawnIO_setup.exe"
         if ((Get-Sha256 $setup) -ne $PawnIoSha256) { Get-Download $PawnIoUrl $setup }
         $got = Get-Sha256 $setup
         if ($Checking -and $got -ne $PawnIoSha256) {
@@ -542,16 +620,19 @@ function Invoke-ElevatedInstall([string]$Sid, [bool]$WithUserTask) {
         $result.notes += "PawnIO installer run"
     }
 
-    Step "Scheduled task '$SensorsTask' (SYSTEM, highest privileges, at logon)"
-    $reg = Register-Task $SensorsTask (Sensors-TaskXml $Sid)
+    Step "Scheduled task '$SensorsTask' (SYSTEM, highest privileges, started with a campaign)"
+    [void](Invoke-Native "icacls.exe" @($PayloadDir, "/setowner", "*S-1-5-32-544", "/T") -Changes)
+    if (Task-Exists $SensorsTask) {
+        [void](Invoke-Native "schtasks.exe" @("/End", "/TN", $SensorsTask) -Changes -AllowFail)
+    }
+    $reg = Register-Task $SensorsTask (Sensors-TaskXml $Sid) $TaskXmlDir
     if ($reg.Code -ne 0) { Die "could not register '$SensorsTask': $($reg.Out)" }
     [void](Set-TaskSddl $SensorsTask (Sensors-Sddl $Sid))
-    [void](Invoke-Native "schtasks.exe" @("/Run", "/TN", $SensorsTask) -Changes -AllowFail)
-    Ok "registered and started; the owner may run and end it, not change it"
+    Ok "registered for on-demand use with a running campaign; the owner may run and end it"
 
     if ($WithUserTask) {
         Step "Scheduled task '$AutoresumeTask' (registered elevated for $Sid)"
-        $reg = Register-Task $AutoresumeTask (Autoresume-TaskXml $Sid)
+        $reg = Register-Task $AutoresumeTask (Autoresume-TaskXml $Sid) $TaskXmlDir
         if ($reg.Code -ne 0) { Die "could not register '$AutoresumeTask': $($reg.Out)" }
         Ok "registered"
     }
@@ -560,50 +641,82 @@ function Invoke-ElevatedInstall([string]$Sid, [bool]$WithUserTask) {
     $state = Read-State $StatePath
     $scheme = Get-ActiveScheme
     $current = Get-MaxProcessorAc $scheme
-    $saved = $null
-    if (Has-Prop $state "power") { $saved = $state.power }
-    if ($saved -and $saved.scheme -eq $scheme) {
-        Info "original value already saved ($($saved.ac_max_processor_state) % on plan $scheme); not overwritten"
+    $schemes = Saved-Schemes $state
+    if (Has-Prop $schemes $scheme) {
+        Info "original value already saved ($($schemes.$scheme.ac_max_processor_state) % on plan $scheme); not overwritten"
     } else {
-        if ($saved) { Warn "the active power plan changed since the last install ($($saved.scheme) -> $scheme)" }
-        Set-StateValue $state "power" ([ordered]@{ scheme = $scheme; ac_max_processor_state = $current;
-                                                   saved_at = (Get-Date).ToString("s") })
+        if (@($schemes.PSObject.Properties).Count -gt 0) { Warn "the active power plan changed since the last install; plan $scheme is saved too" }
+        # F8b (S8): one original value per plan, written once; -Uninstall restores every plan it changed.
+        $schemes | Add-Member -NotePropertyName $scheme -NotePropertyValue ([ordered]@{
+            ac_max_processor_state = $current; saved_at = (Get-Date).ToString("s") })
         Info "saved the original value: $current % on plan $scheme"
     }
+    Set-StateValue $state "power_schemes" $schemes
+    Set-StateValue $state "power" ([ordered]@{ scheme = $scheme; ac_max_processor_state = $schemes.$scheme.ac_max_processor_state;
+                                               saved_at = $schemes.$scheme.saved_at })
     if ($current -ne $MaxProcessorStateAc) { Set-MaxProcessorAc $scheme $MaxProcessorStateAc }
     Ok "plan $scheme, AC maximum processor state $MaxProcessorStateAc % (was $current %)"
+    Set-StateValue $state "payload" (Split-Path -Leaf $PayloadDir)
     Set-StateValue $state "installed_at" (Get-Date).ToString("s")
     Set-StateValue $state "repo_root" $RepoRoot
-    Write-File $StatePath ($state | ConvertTo-Json -Depth 5)
+    Write-InstallState $state
     return $result
+}
+
+function Saved-Schemes($State) {
+    # F8b (S8): {plan GUID: {ac_max_processor_state, saved_at}}; F7's single "power" entry is carried over.
+    $schemes = New-Object PSObject
+    if ((Has-Prop $State "power_schemes") -and $State.power_schemes) {
+        foreach ($prop in $State.power_schemes.PSObject.Properties) {
+            $schemes | Add-Member -NotePropertyName $prop.Name -NotePropertyValue $prop.Value
+        }
+    }
+    if ((Has-Prop $State "power") -and $State.power -and (Has-Prop $State.power "scheme") -and
+            -not (Has-Prop $schemes $State.power.scheme)) {
+        $schemes | Add-Member -NotePropertyName $State.power.scheme -NotePropertyValue ([ordered]@{
+            ac_max_processor_state = $State.power.ac_max_processor_state; saved_at = $State.power.saved_at })
+    }
+    return $schemes
 }
 
 function Invoke-ElevatedUninstall {
     Step "Scheduled tasks"
-    Remove-Task $SensorsTask
+    Remove-Task $SensorsTask $true
+    # F8b (S8): when registering it as the owner failed, the elevated step registered the autoresume task,
+    # and only an elevated process may delete it again.
+    Remove-Task $AutoresumeTask $true
     Step "Power: restore the saved maximum processor state"
+    Protect-InstallFolder
     $state = Read-State $StatePath
-    if (-not (Has-Prop $state "power") -or -not $state.power) {
+    $schemes = Saved-Schemes $state
+    $names = @($schemes.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($names.Count -eq 0) {
         Ok "nothing saved, nothing to restore"
         return @{ ok = $true; notes = @() }
     }
-    $saved = $state.power
-    Set-MaxProcessorAc $saved.scheme ([int]$saved.ac_max_processor_state)
-    Ok "plan $($saved.scheme): AC maximum processor state back to $($saved.ac_max_processor_state) %"
+    $active = Get-ActiveScheme
+    foreach ($name in $names) {
+        $value = [int]$schemes.$name.ac_max_processor_state
+        [void](Invoke-Native "powercfg.exe" @("/setacvalueindex", $name, "SUB_PROCESSOR", "PROCTHROTTLEMAX", "$value") -Changes)
+        Ok "plan ${name}: AC maximum processor state back to $value %"
+    }
+    [void](Invoke-Native "powercfg.exe" @("/setactive", $active) -Changes)
     Set-StateValue $state "power" $null
+    Set-StateValue $state "power_schemes" $null
     Set-StateValue $state "uninstalled_at" (Get-Date).ToString("s")
-    Write-File $StatePath ($state | ConvertTo-Json -Depth 5)
+    Write-InstallState $state
     return @{ ok = $true; notes = @() }
 }
 
 if ($ElevatedPart) {
     try {
         if ($Uninstall) { $out = Invoke-ElevatedUninstall } else { $out = Invoke-ElevatedInstall $UserSid ([bool]$RegisterUserTask) }
-        if ($ResultFile) { Write-File $ResultFile (($out | ConvertTo-Json -Depth 4)) }
+        Write-ElevatedResult $out
         exit 0
     } catch {
         Write-Host "ELEVATED STEP FAILED: $_" -ForegroundColor Red
-        if ($ResultFile) { Write-File $ResultFile ((@{ ok = $false; error = "$_" }) | ConvertTo-Json) }
+        try { Write-ElevatedResult @{ ok = $false; error = "$_" } }
+        catch { Warn "could not write the status file: $_" }
         if (-not $Sim) { [void](Read-Host "Press Enter to close this window") }
         exit 1
     }
@@ -666,6 +779,15 @@ if ($Uninstall) {
 # 1. prerequisites -------------------------------------------------------------------------------------
 Step "1. Prerequisites"
 if ($RepoRoot -match "\s") { Missing "the repository path has a space: $RepoRoot" "clone it to C:\evodevo\EvoGym_Project" }
+# F8b (N7): OneDrive holds file handles while it syncs (a replace can fail) and would upload every result.
+foreach ($oneDrive in @((Sim-Value "onedrive" $env:OneDrive), $env:OneDriveConsumer, $env:OneDriveCommercial)) {
+    if (-not $oneDrive) { continue }
+    $root = $oneDrive.TrimEnd("\")
+    if ($RepoRoot -eq $root -or $RepoRoot.StartsWith($root + "\", [StringComparison]::OrdinalIgnoreCase)) {
+        Missing "the repository is inside OneDrive ($oneDrive): $RepoRoot" "clone it to C:\evodevo\EvoGym_Project"
+        break
+    }
+}
 if (Test-Tool "git") {
     $autocrlf = (Invoke-Native "git" @("-C", $RepoRoot, "config", "--get", "core.autocrlf") -AllowFail).Out.Trim()
     if ($autocrlf -ne "false") { Missing "git core.autocrlf is '$autocrlf', must be false" "git config --global core.autocrlf false" }
@@ -781,12 +903,16 @@ exit `$LASTEXITCODE
 # 3. the user task and shortcuts ------------------------------------------------------------------------
 Step "3. Scheduled task '$AutoresumeTask' (you, at logon and every 30 minutes)"
 Ensure-Dir $MachineLogDir
-$needElevatedUserTask = $false
-$reg = Register-Task $AutoresumeTask (Autoresume-TaskXml $User.Sid)
-if ($reg.Code -eq 0) { Ok "registered: pythonw.exe evodevo_actions.py autoresume (log results\a3\logs\_machine\autoresume.log)" }
-else {
-    Warn "registering it without administrator rights failed ($($reg.Out.Trim())); the elevated step registers it"
-    $needElevatedUserTask = $true
+$needElevatedUserTask = Test-Elevated
+if ($needElevatedUserTask) {
+    Info "this window is elevated; task XML will be written to the protected folder"
+} else {
+    $reg = Register-Task $AutoresumeTask (Autoresume-TaskXml $User.Sid)
+    if ($reg.Code -eq 0) { Ok "registered: pythonw.exe evodevo_actions.py autoresume (log results\a3\logs\_machine\autoresume.log)" }
+    else {
+        Warn "registering it without administrator rights failed ($($reg.Out.Trim())); the elevated step registers it"
+        $needElevatedUserTask = $true
+    }
 }
 
 Step "4. Desktop shortcuts"

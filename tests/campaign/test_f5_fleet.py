@@ -131,9 +131,9 @@ def test_healthy_fleet_summary_has_one_line_per_machine_and_no_alert(tmp_path):
     assert "heartbeat 25 min ago" in lines[1] and "82 °C" in lines[1]
     assert "screen-carrier" in lines[3] and "not available" in lines[3]  # lenovo has no temperature reading
     assert "no alerts" in lines and lines[-1] == "as of 2026-12-05 18:00 IST"
-    # since=latest answered every machine: no fallback poll
-    assert sorted(get[0] for get in sink.gets) == ["hb-acer", "hb-lab", "hb-lenovo", "hb-msi"]
-    assert {get[1] for get in sink.gets} == {"latest"} and {get[2] for get in sink.gets} == {"1"}
+    assert sorted((topic, since) for topic, since, _ in sink.gets) == sorted(
+        (topic, since) for topic in ("hb-acer", "hb-lab", "hb-lenovo", "hb-msi") for since in ("latest", "3h"))
+    assert {get[1] for get in sink.gets} == {"latest", "3h"} and {get[2] for get in sink.gets} == {"1"}
 
 
 def test_healthy_fleet_check_mode_posts_nothing(tmp_path):
@@ -179,7 +179,7 @@ def test_missing_secrets_mean_not_configured_and_no_fleet_topic_posts_nothing(tm
     with FakeNtfy({("hb-msi", "latest"): "silent_msi.latest.json"}) as sink:
         code, lines = _run(sink, mode="summary", env=env, state=str(tmp_path / "s.json"))
     assert code == 0 and sink.posts == []
-    assert [get[0] for get in sink.gets] == ["hb-msi"]  # unconfigured machines are never polled
+    assert [get[0] for get in sink.gets] == ["hb-msi", "hb-msi"]  # unconfigured machines are never polled
     assert "lab: not configured yet (no HB_TOPIC_LAB secret)" in lines
     assert "acer: not configured yet (no HB_TOPIC_ACER secret)" in lines
     assert "lenovo: not configured yet (no HB_TOPIC_LENOVO secret)" in lines
@@ -311,7 +311,7 @@ def test_the_script_runs_isolated_on_the_standard_library(tmp_path):
     source = SCRIPT.read_text(encoding="utf-8")
     imports = {line.split()[1].split(".")[0] for line in source.splitlines()
                if line.startswith(("import ", "from ")) and "__future__" not in line}
-    assert imports <= {"argparse", "base64", "datetime", "json", "os", "sys", "time", "urllib"}
+    assert imports <= {"argparse", "base64", "datetime", "http", "json", "os", "sys", "time", "urllib"}
 
 
 def test_the_workflow_schedules_secrets_and_modes():

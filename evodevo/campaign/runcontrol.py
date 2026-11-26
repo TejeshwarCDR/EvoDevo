@@ -202,8 +202,15 @@ class RunControl:
 
     def apply_once(self) -> dict:
         """Read the intent and apply it once. Returns the applied state (control_state.json)."""
-        record = intent_mod.read(self.dir)
+        record, readable = intent_mod.read_checked(self.dir)
         now = self.clock()
+        if not readable:
+            # F8b (S10): intent.json exists but is unreadable this poll. Keep what was applied (an owner's
+            # freeze must not thaw for a second); the governor still runs on the last owner limit.
+            self.errors.append("intent.json unreadable; kept the last applied intent")
+            del self.errors[:-20]
+            record = {"intent": self.intent or intent_mod.FROZEN, "revision": self.revision, "worker_cap": self.owner_cap,
+                      "until": None}
         if intent_mod.frozen_expired(record, now):
             _before, after, changed = intent_mod.update(
                 self.dir, intent=intent_mod.RUNNING, by=intent_mod.who("scheduler"), command="freeze expired",
@@ -216,7 +223,9 @@ class RunControl:
                     f"the freeze set by {frozen_by} ran out at {intent_mod.when(_before.get('until'))}",
                     f"worker cap {after.get('worker_cap') or 'normal'}"], notify=True)
             else:
-                record = intent_mod.read(self.dir)
+                latest, readable = intent_mod.read_checked(self.dir)
+                if readable:
+                    record = latest
         with self._lock:
             self.intent = (record or {}).get("intent") or intent_mod.RUNNING
             self.revision = (record or {}).get("revision", 0)
@@ -445,6 +454,7 @@ class RunControl:
         record = {**state, "applied_at": now}
         try:
             platform_files.atomic_write_text(os.path.join(self.dir, intent_mod.CONTROL_STATE_FILE),
-                                             json.dumps(record, indent=2, sort_keys=True) + "\n")
+                                             json.dumps(record, indent=2, sort_keys=True) + "\n",
+                                             fsync=True)  # F8b (S11)
         except OSError as exc:
             self.errors.append(f"control_state.json: {exc}")

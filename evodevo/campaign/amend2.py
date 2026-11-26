@@ -297,7 +297,7 @@ def latest_rows(path) -> dict:
 def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers: int, prefetch: int = 4,
               stop_requested=lambda: False, grace_s: float = 120, core_kinds: dict | None = None,
               eval_episodes: int = 1, on_progress=None, repo_root: Path | None = None,
-              dispatch_allowed=lambda: True, should_abort=None) -> dict:
+              dispatch_allowed=lambda: True, should_abort=None, stop_on_result=None) -> dict:
     """Run (or resume) one re-training stage; returns its metrics.
 
     Idempotent: a training whose row is already settled in the output file is
@@ -325,7 +325,10 @@ def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers:
 
     def record(champion, k, seed, task, result):
         nonlocal busy, finished
-        append_row(output, result_row(campaign_id, stage, champion, k, seed, task, result, core_kinds))
+        row = result_row(campaign_id, stage, champion, k, seed, task, result, core_kinds)
+        if stop_on_result is not None and getattr(result, "cpu_seconds", None) is not None:
+            row.update(cpu_s=result.cpu_seconds, cpu_limit_s=result.cpu_limit_s)
+        append_row(output, row)
         if result.started_at is not None and result.finished_at is not None:
             busy += result.finished_at - result.started_at
         finished += 1
@@ -381,6 +384,10 @@ def run_stage(root, campaign_id: str, plan: dict, stage: dict, pool, *, workers:
                 stopped = True
                 break
             task, result = completed
+            if stop_on_result is not None and stop_on_result(task, result):
+                pool.abort_ppo()
+                stopped = True
+                break
             champion, k, seed, _task = inflight.pop((task.run_key, task.eval_index, task.ppo_k))
             record(champion, k, seed, task, result)
     ended = time.time()

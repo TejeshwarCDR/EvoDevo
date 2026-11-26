@@ -20,11 +20,13 @@ class ResultJournal:
             handle.flush()
             os.fsync(handle.fileno())
 
-    def append_task(self, task, result, genome_hash: str) -> None:
+    def append_task(self, task, result, genome_hash: str, extra: dict | None = None) -> None:
+        # ``extra`` (F8b, Amendment 3 plans only: the training's CPU seconds) adds top-level keys
+        # next to "result"; without it the row is exactly as before.
         self.append({"run_key": task.run_key, "generation": task.generation,
                      "genome_id": task.genome_id, "eval_index": task.eval_index,
                      "ppo_k": task.ppo_k, "genome_hash": genome_hash,
-                     "completed_at": time.time(), "result": asdict(result)})
+                     "completed_at": time.time(), "result": asdict(result), **(extra or {})})
 
     def records(self):
         if not os.path.exists(self.path):

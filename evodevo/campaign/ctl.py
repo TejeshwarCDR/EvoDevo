@@ -82,6 +82,12 @@ OUR_COMMAND = re.compile(r"(^|[\s\"'])-m\s+evodevo\.|evodevo\.ps1|(run|stop|stat
                          r"(run|stop|status)_campaign\.sh|with_cpu_power_cap\.sh|evodevo[._]temperature_bridge|"
                          r"evodevo_sensors\.ps1")
 MP_CHILD = re.compile(r"multiprocessing\.(spawn|resource_tracker|forkserver)|--multiprocessing-fork")
+# F8b (S3): a Windows spawn worker names its parent on its command line (spawn_main(parent_pid=N, ...)).
+PARENT_PID = re.compile(r"parent_pid=(\d+)")
+# F8b (B2): a campaign scheduler (python -m evodevo.campaign) and the pre-Amendment-3 launchers. stop-oa
+# never ends one that is not an Amendment 3 campaign's own (the lab's a2-production, for example).
+SCHEDULER_COMMAND = re.compile(r"(^|[\s\"'])-m\s+evodevo\.campaign(\.scheduler)?(\s|[\"']|$)")
+LEGACY_LAUNCHER = re.compile(r"(^|[/\\\s\"'])(run|stop|status)_campaign\.sh")
 WATCHDOG = re.compile(r"-m\s+evodevo\.campaign\.watchdog")
 TRANSCRIPT_TEE = re.compile(r"(^|/)tee\s.*transcript\.log")
 DURATION = re.compile(r"^\s*(?:(\d+(?:\.\d+)?)\s*d)?\s*(?:(\d+(?:\.\d+)?)\s*h)?\s*(?:(\d+(?:\.\d+)?)\s*m)?"
@@ -209,21 +215,25 @@ def scheduler_pid(campaign: Campaign, *, table=None):
     beat = platform_files.read_json(campaign.dir / platform_paths.HEARTBEAT, {}) or {}
     if beat.get("pid") and beat.get("state") == "running":
         candidates.append(int(beat["pid"]))
+    rows = table if table is not None else platform_system.list_process_table()
+    target = re.compile(r"(--resume|--campaign-id)[=\s]+[\"']?" + re.escape(campaign.id) + r"(?=[\s\"']|$)")
     for pid in dict.fromkeys(candidates):
         if not running(pid):
             continue
-        rows = table if table is not None else platform_system.list_process_table()
         if rows is None:
             return pid  # cannot list processes: trust liveness
-        for row in rows:
-            if row["pid"] == pid and re.search(r"-m\s+evodevo\.campaign(\s|$)", row["command"]) \
-                    and campaign.id in row["command"]:
-                return pid
+        if any(row["pid"] == pid and SCHEDULER_COMMAND.search(row["command"]) and target.search(row["command"])
+               for row in rows):
+            return pid
     if not candidates:
-        # No launch context and no heartbeat yet: fall back to scheduler.pgid (I5/F2 meaning).
         ident = _pid_file(campaign)
         if ident and platform_process.group_alive(ident):
-            return ident
+            if rows is None:
+                return ident
+            for row in rows:
+                if (ident in (row["pid"], row.get("pgid")) and SCHEDULER_COMMAND.search(row["command"])
+                        and target.search(row["command"])):
+                    return row["pid"]
     return None
 
 
@@ -298,6 +308,25 @@ def end_dead_group(campaign: Campaign, *, out=print, end=None, table=None) -> No
         out(f"ended {len(leftovers)} leftover process(es) of the dead scheduler's group {_pid_file(campaign)}")
 
 
+def foreign_campaign_processes(table, a3_schedulers, a3_groups, *, exclude=(), scope=None, alive=None) -> list:
+    """F8b (B2): [(pid, command)] of campaign schedulers and legacy launchers that are not an Amendment 3
+    campaign's own. stop-oa refuses while any exists: ending them would stop, for example, the lab's
+    a2-production campaign. ``a3_schedulers``: live A3 scheduler pids; ``a3_groups``: their recorded
+    process groups (POSIX)."""
+    exclude = set(exclude)
+    rows = [row for row in table or () if row["pid"] not in exclude and (scope is None or scope(row))
+            and (alive is None or alive(row["pid"]))]
+    foreign = []
+    for row in rows:
+        command = row["command"]
+        if LEGACY_LAUNCHER.search(command):
+            foreign.append((row["pid"], command))
+        elif SCHEDULER_COMMAND.search(command) and row["pid"] not in a3_schedulers \
+                and (row.get("pgid") not in a3_groups or re.search(r"a2[-_]|20260930T044002Z", command, re.I)):
+            foreign.append((row["pid"], command))
+    return foreign
+
+
 def process_ancestors(table, pid) -> set:
     parents = {row["pid"]: row["ppid"] for row in table or ()}
     seen = set()
@@ -307,7 +336,7 @@ def process_ancestors(table, pid) -> set:
     return seen
 
 
-def our_processes(table, *, exclude=(), groups=(), extra_pids=(), scope=None) -> dict:
+def our_processes(table, *, exclude=(), groups=(), extra_pids=(), scope=None, campaigns=None) -> dict:
     """{pid: (command, why)} of every EvoDevo process in ``table``.
 
     Ours: a command running an evodevo module (``-m evodevo.``), the
@@ -324,10 +353,19 @@ def our_processes(table, *, exclude=(), groups=(), extra_pids=(), scope=None) ->
         command = row["command"]
         if pid in exclude:
             continue
-        if OUR_COMMAND.search(command):
+        if campaigns is None:
+            command_matches = OUR_COMMAND.search(command)
+        else:
+            command_matches = (SCHEDULER_COMMAND.search(command) and (pid in groups or row.get("pgid") in groups)
+                               or WATCHDOG.search(command) and "--legacy" not in command
+                               and any(str(c.dir) in command for c in campaigns))
+        if command_matches:
             ours[pid] = (command, "evodevo command")
         elif row.get("pgid") in groups and MP_CHILD.search(command):
             ours[pid] = (command, f"worker of scheduler group {row['pgid']}")
+        elif MP_CHILD.search(command) and (parent := PARENT_PID.search(command)) and int(parent.group(1)) in groups:
+            # F8b (S3), Windows: no process groups there; an orphaned worker still names its dead scheduler.
+            ours[pid] = (command, f"worker of scheduler {parent.group(1)}")
         elif pid in extra_pids:
             ours[pid] = (command, "temperature bridge")
     children = {}
@@ -638,6 +676,33 @@ def bridge_task(action: str, *, run=subprocess.run, windows=None) -> str | None:
             + (f" ({detail[-1]})" if detail else f" (exit {result.returncode})"))
 
 
+def bridge_task_running(*, run=subprocess.run, sleep=time.sleep, windows=None, wait_s: float = 10.0) -> bool:
+    """F8b (S2), Windows: True when the "EvoDevo sensors" task is still Running after ``wait_s`` seconds.
+
+    Asks the Task Scheduler (Get-ScheduledTask ... .State, whose value is not localised); an unreadable
+    state counts as running, so SAFE FOR OA is never claimed on a guess."""
+    windows = platform_base.is_windows() if windows is None else windows
+    if not windows:
+        return False
+    command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+               "$ErrorActionPreference = 'Stop'; "
+               f"$task = Get-ScheduledTask -TaskPath ([string][char]92) | Where-Object TaskName -eq '{BRIDGE_TASK}'; "
+               "if ($task) { $task.State } else { 'Absent' }"]
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            result = run(command, capture_output=True, text=True, timeout=30)
+            state = (result.stdout or "").strip().splitlines()[-1].strip() if result.returncode == 0 and \
+                (result.stdout or "").strip() else None
+        except (OSError, subprocess.SubprocessError, IndexError):
+            state = None
+        if state in {"Ready", "Disabled", "Absent"}:
+            return False
+        if time.monotonic() >= deadline:
+            return True
+        sleep(1.0)
+
+
 def start_bridge(config_path, *, start=None, run=subprocess.run) -> str:
     command = bridge_command(config_path)
     if not command:
@@ -680,7 +745,7 @@ class Controller:
                         publish=self.publish, clock=self.clock)
 
     def _refuse_if_terminal(self, campaign, verb):
-        if campaign.status in TERMINAL:
+        if campaign.status in TERMINAL and not later_work(campaign, self.clock()):
             raise CtlError(f"campaign {campaign.id} is {campaign.status}; there is nothing to {verb}")
 
     def _finish(self, campaign, report, verb, before, after, changed, words, lines=(), suffix=""):
@@ -874,8 +939,37 @@ class Controller:
     def stop_oa(self, campaigns) -> int:
         report = self.reporter(campaigns[0] if campaigns else None)
         code = 0
-        initial = self.table() or []
-        initial_ours = our_processes(initial, exclude=process_ancestors(initial, os.getpid()), scope=self.scope)
+        config_path = local_config_path(self.args, campaigns[0] if campaigns else None)
+        try:
+            machine = localcfg.read_raw(config_path).get("machine_id")
+        except Exception:  # noqa: BLE001 -- an unreadable file names no machine
+            machine = None
+        if machine == "lab":
+            # F8b (B2): OA mode is for the laptops. On the lab it would end every EvoDevo process,
+            # the a2-production campaign included.
+            self.out("REFUSED: stop-oa is for the laptops; the lab never needs OA mode (it would end the lab's "
+                     "other campaigns). Use ctl stop --campaign-id ID for one Amendment 3 campaign.")
+            return 2
+        initial = self.table()
+        if initial is None:
+            self.out("NOT SAFE FOR OA: the process list cannot be read")
+            return 1
+        everything = list({c.dir: c for c in [*a3_campaigns(output_root(self.args.output_root)), *campaigns]}.values())
+        campaigns = [c for c in everything if c.status not in TERMINAL or scheduler_pid(c, table=initial)]
+        live = [c for c in everything if scheduler_pid(c, table=initial)]
+        foreign = foreign_campaign_processes(
+            initial, {scheduler_pid(c, table=initial) for c in live}, {g for g in (_pid_file(c) for c in live) if g},
+            exclude=process_ancestors(initial, os.getpid()), scope=self.scope, alive=running)
+        if foreign:
+            listing = "; ".join(f"{pid} {command[:100]}" for pid, command in foreign)
+            self.out(f"REFUSED: a campaign that is not an Amendment 3 campaign of this machine is running "
+                     f"({listing}). stop-oa ends nothing while it runs; stop it with its own launcher first.")
+            report.event(None, "stop-oa: REFUSED (another campaign is running)", [listing], priority="high",
+                         by=intent_mod.who("ctl"), reason=getattr(self.args, "reason", None))
+            return 2
+        groups = [g for g in (_pid_file(c) for c in everything) if g]
+        initial_ours = our_processes(initial, exclude=process_ancestors(initial, os.getpid()),
+                                    groups=groups, scope=self.scope, campaigns=everything)
         watchdog_count = len([pid for pid, (command, _w) in initial_ours.items() if WATCHDOG.search(command)])
         for campaign in campaigns:
             one, words, (before, after, changed) = self._stop_one(campaign, intent_mod.STOPPED_OA, "stop-oa")
@@ -886,7 +980,6 @@ class Controller:
         sessions = {c.dir: c for c in [*a3_campaigns(output_root(self.args.output_root)), *campaigns]}
         for campaign in sessions.values():
             tmux_cleanup(campaign.launch, campaign.id)
-        groups = [g for g in (_pid_file(c) for c in campaigns) if g]
         extra = [pid for pid in (bridge_pid(),) if pid]
         table = self.table()
         if table is None:
@@ -894,18 +987,27 @@ class Controller:
             report.event(None, "stop-oa: NOT SAFE (process list unreadable)", priority="high")
             return 1
         mine = process_ancestors(table, os.getpid())
-        found = our_processes(table, exclude=mine, groups=groups, extra_pids=extra, scope=self.scope)
+        found = our_processes(table, exclude=mine, groups=groups, extra_pids=extra, scope=self.scope, campaigns=everything)
         self.out(f"watchdog loops: {watchdog_count} stopped" if watchdog_count else "watchdog loops: none running")
         task = bridge_task("end", run=self.run) if not extra else None
         self.out(task or f"temperature bridge: {'stopped (pid ' + str(extra[0]) + ')' if extra else 'not running'}")
+        # F8b (S2): the bridge task runs as SYSTEM, whose command line a non-elevated process list cannot
+        # see; ask the Task Scheduler whether it is still running instead of trusting /End.
+        bridge_still = bridge_task_running(run=self.run, sleep=self.sleep)
         if found:
             self.out(f"ending {len(found)} EvoDevo process(es): "
                      + "; ".join(f"{pid} ({why})" for pid, (_c, why) in sorted(found.items())))
             self.end(sorted(found))
-        table = self.table() or []
+        table = self.table()
+        if table is None:
+            self.out("NOT SAFE FOR OA: the final process list cannot be read")
+            return 1
         left = our_processes(table, exclude=process_ancestors(table, os.getpid()), groups=groups,
-                             extra_pids=extra, scope=self.scope)
+                             extra_pids=extra, scope=self.scope, campaigns=everything)
         left = {pid: value for pid, value in left.items() if running(pid)}
+        if bridge_still:
+            left[0] = (f"scheduled task '{BRIDGE_TASK}' (temperature bridge, runs as SYSTEM)",
+                       "the task is still running")
         if left:
             listing = "; ".join(f"{pid} {command[:80]}" for pid, (command, _w) in sorted(left.items()))
             self.out(f"NOT SAFE FOR OA: {len(left)} EvoDevo process(es) still running: {listing}")
@@ -924,13 +1026,14 @@ class Controller:
         return code
 
     def resume_after_oa(self, campaigns) -> int:
-        config_path = local_config_path(self.args, campaigns[0] if campaigns else None)
-        self.out(start_bridge(config_path, start=self.start, run=self.run))
         code = 0
         for campaign in campaigns:
             record = intent_mod.read(campaign.dir)
-            if campaign.status in TERMINAL:
+            if campaign.status in TERMINAL and not later_work(campaign):
                 self.out(f"{campaign.id}: {campaign.status}; not relaunched")
+                continue
+            if campaign.manifest.get("cpu_timeout_pending"):
+                self.out(f"{campaign.id}: CPU-time limit reached; inspect the host and resume explicitly")
                 continue
             if scheduler_pid(campaign):
                 self.out(f"{campaign.id}: scheduler already running (unchanged)")
@@ -943,6 +1046,8 @@ class Controller:
             suffix, gap = self._gap(campaign, record)
             before, after, changed = set_intent(campaign, "resume-after-oa", self.args, intent=intent_mod.RUNNING)
             ok = relaunch(campaign, out=self.out, start=self.start, wait_s=self.relaunch_wait_s)
+            if ok and not platform_base.is_windows():
+                self.out(start_bridge(local_config_path(self.args, campaign), start=self.start, run=self.run))
             code = max(code, 0 if ok else 1)
             self._finish(campaign, report, "resume-after-oa", before, after, changed,
                          "relaunched with resume" if ok else "relaunch FAILED (see the launcher log)", [gap], suffix)
@@ -954,10 +1059,18 @@ class Controller:
         now = self.clock()
         code = 0
         for campaign in campaigns:
-            record = intent_mod.read(campaign.dir)
+            record, readable = intent_mod.read_checked(campaign.dir)
+            if not readable:
+                self.out(f"{campaign.id}: intent is unreadable; try again on the next scheduled check")
+                continue
+            if campaign.manifest.get("cpu_timeout_pending"):
+                self.out(f"{campaign.id}: CPU-time limit reached; inspect the host and resume explicitly")
+                continue
             pid = scheduler_pid(campaign)
             attempts = recent_attempts(campaign, now)
-            action, why = autoresume_decision(record, campaign.status, bool(pid), now, attempts)
+            # F8b (S12): DRAINED at one cutoff with a later unit (E4) still to start is not finished.
+            status = "running" if campaign.status == "DRAINED" and later_work(campaign, now) else campaign.status
+            action, why = autoresume_decision(record, status, bool(pid), now, attempts)
             self.out(f"{campaign.id}: {action} ({why})")
             if action in ("nothing", "report"):
                 continue
@@ -993,6 +1106,14 @@ class Controller:
                          priority="default" if ok else "high", by=intent_mod.who("autoresume"))
             report.heartbeat(campaign)
         return code
+
+
+def later_work(campaign: Campaign, now: float | None = None) -> bool:
+    """F8b (S12): a DRAINED v2 campaign whose later unit (lab E4, cutoff 12-19) may still start."""
+    if campaign.status != "DRAINED":
+        return False
+    from .a3_units_runtime import later_cutoff_pending
+    return later_cutoff_pending(campaign.manifest, time.time() if now is None else now)
 
 
 def recent_attempts(campaign: Campaign, now: float) -> int:
@@ -1094,9 +1215,9 @@ def main(argv=None, **controller_options) -> int:
             if args.campaign_id:
                 campaigns = [resolve_campaign(args)]
             elif args.command == "stop-oa":
-                campaigns = [c for c in a3_campaigns(root) if c.status not in TERMINAL or scheduler_pid(c)]
+                campaigns = a3_campaigns(root)
             else:
-                campaigns = [c for c in a3_campaigns(root) if c.status not in TERMINAL]
+                campaigns = [c for c in a3_campaigns(root) if c.status not in TERMINAL or later_work(c)]
             if args.command != "autoresume":
                 return {"stop-oa": controller.stop_oa,
                         "resume-after-oa": controller.resume_after_oa}[args.command](campaigns)

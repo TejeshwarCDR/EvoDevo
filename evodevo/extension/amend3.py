@@ -8,7 +8,7 @@ from pathlib import Path
 MACHINE_CHOICES = ("lab", "msi", "mac", "i7", "acer", "lenovo")
 F6_MACHINES = ("acer", "msi", "lenovo", "lab")
 F6_COMMANDS = ("units", "assign", "reassign", "release", "ledger", "export-run", "import-run",
-               "export-decisions", "import-decisions", "throughput")
+               "export-decisions", "import-decisions", "throughput", "check-runs")
 
 
 def f7_rehearsal(args) -> bool:
@@ -47,12 +47,18 @@ def _f6_parsers(commands):
     reassign.add_argument("--to", required=True, dest="to")
     reassign.add_argument("--reason", required=True)
     reassign.add_argument("--before", help="place them before this unit in the target's queue")
+    reassign.add_argument("--rehearsal-dir", type=Path,
+                          help="F8b, with --ledger COPY: the rehearsal plans derived from that copy (their units "
+                               "move only once released)")
+    reassign.add_argument("--release-receipt", action="append", type=Path, default=[],
+                          help="acknowledged release_receipts.json copied from a source campaign (repeatable)")
     force(reassign)
     ledger_option(reassign)
     release = commands.add_parser("release", help="drain units at their next generation boundary and give them up")
     release.add_argument("--units", required=True)
     release.add_argument("--reason", default="released for reassignment")
     release.add_argument("--campaign-id", help="the campaign that runs them (on the old machine)")
+    release.add_argument("--config", type=Path, help="the source config if the campaign has not started")
     release.add_argument("--output-root", default="results/campaign")
     release.add_argument("--machine", help="the machine giving them up (default: the ledger owner)")
     force(release)
@@ -82,6 +88,8 @@ def _f6_parsers(commands):
     export_decisions.add_argument("--machine")
     export_decisions.add_argument("--out", type=Path, default=Path("results/a3/outbox"))
     export_decisions.add_argument("--search-root", type=Path, default=Path("results"))
+    export_decisions.add_argument("--rehearsal", action="store_true",
+                                  help="F8b: export REHEARSAL decisions (from results/a3/rehearsal) instead of PRODUCTION")
     import_decisions = commands.add_parser("import-decisions", help="Mac: verify and commit a decisions archive")
     import_decisions.add_argument("archive", type=Path)
     import_decisions.add_argument("--no-commit", action="store_true")
@@ -91,6 +99,9 @@ def _f6_parsers(commands):
     force(import_decisions)
     throughput = commands.add_parser("throughput", help="print the campaign.local.yaml throughput block of a bench")
     throughput.add_argument("bench", type=Path)
+    check_runs = commands.add_parser("check-runs", help="F8b: refuse a unit with two final records, or a rehearsal/"
+                                                        "surrogate run, under the given result directories")
+    check_runs.add_argument("roots", nargs="+", type=Path)
 
 
 def main(argv=None):

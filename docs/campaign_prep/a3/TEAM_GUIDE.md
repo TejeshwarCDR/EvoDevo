@@ -9,11 +9,11 @@
 | EvoDevo Status | you want to know what it is doing | one line per campaign in plain words, refreshed every 30 s |
 | EvoDevo Freeze | you need the whole laptop for a while | everything pauses (no CPU used) until you press Resume |
 | EvoDevo Light mode | heavy use: games, video calls, editing | half speed until you press Resume |
-| EvoDevo Resume | you are done with Freeze or Light mode | back to normal (also restarts it if it was stopped) |
+| EvoDevo Resume | you are done with Freeze or Light mode | back to normal (also restarts it after a crash); if Tejeshwar stopped or drained it, it says "ask Tejeshwar" and changes nothing |
 | EvoDevo Stop for OA or shutdown | before any online assessment (OA) | stops every EvoDevo program; wait for **SAFE FOR OA** |
 | EvoDevo Resume after OA | after the OA | starts it again where it stopped |
 
-**Before an OA.** 1. Double-click **EvoDevo Stop for OA or shutdown**. 2. Wait (under a minute) until the window shows **SAFE FOR OA: no EvoDevo program is running**. 3. Only then start the OA. If it says **NOT SAFE FOR OA**, press it once more; if it still says NOT SAFE, restart the laptop (that stops everything too) and tell Tejeshwar. **After the OA:** double-click **EvoDevo Resume after OA**. Until you do, it stays stopped, even after a restart.
+**Before an OA.** 1. Double-click **EvoDevo Stop for OA or shutdown**. 2. Wait (under a minute) until the window shows **SAFE FOR OA: no EvoDevo program is running**. 3. Only then start the OA. If it says **NOT SAFE FOR OA**, press it once more; if it still says NOT SAFE, restart the laptop, press **EvoDevo Stop for OA or shutdown** once more and wait for **SAFE FOR OA**, and tell Tejeshwar. **After the OA:** double-click **EvoDevo Resume after OA**. Until you do, everything stays stopped, even after a restart: the campaign and its temperature reader both start only from a shortcut or a running campaign.
 
 **Heavy use.** Use **EvoDevo Light mode**, or **EvoDevo Freeze** if you need everything. Press **EvoDevo Resume** when you are done.
 
@@ -36,6 +36,7 @@
 | freeze (ram) | memory is low | close some programs |
 | disk low (urgent) | C: is nearly full | delete your own big files (never C:\evodevo) and tell Tejeshwar |
 | scheduler process GONE (urgent) | it crashed | nothing: it restarts itself within 30 minutes |
+| a training hit its CPU-time limit, too little CPU-time timeout headroom (urgent) | the laptop is slower than the experiment allows | tell Tejeshwar |
 | auto-resume GAVE UP, stall, infra failure (urgent) | it cannot fix itself | tell Tejeshwar |
 | campaign complete, final summary | this part is finished | nothing |
 

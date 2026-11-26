@@ -68,7 +68,7 @@ def _ctl():
 
 def unfinished(output_root: str):
     ctl = _ctl()
-    return [c for c in ctl.a3_campaigns(ctl.output_root(output_root)) if c.status not in ctl.TERMINAL]
+    return [c for c in ctl.a3_campaigns(ctl.output_root(output_root)) if c.status not in ctl.TERMINAL or ctl.later_work(c)]
 
 
 def plain_line(campaign) -> str:
@@ -150,6 +150,20 @@ def action_light(args) -> int:
     return each(args, "light")
 
 
+def owner_can_resume(record, campaign, args) -> bool:
+    from evodevo.campaign import intent as intent_mod
+    ctl = _ctl()
+    local = intent_mod.who("ctl").rsplit(" (", 1)[0].casefold()
+    actor = str(record.get("set_by") or "")
+    owner = ctl.load_config(ctl.local_config_path(args, campaign)).get("owner")
+    if actor.casefold() == intent_mod.who("autoresume").casefold():
+        return True
+    if actor.rsplit(" (", 1)[0].casefold() != local or not actor.endswith(" (ctl)"):
+        return False
+    return (record.get("reason") in SHORTCUT_REASON.values()
+            or bool(owner and local.split("@", 1)[0] == str(owner).casefold()))
+
+
 def action_resume(args) -> int:
     """Back to normal: after Stop for OA it is resume-after-oa; otherwise resume, then normal."""
     from evodevo.campaign import intent as intent_mod
@@ -157,7 +171,8 @@ def action_resume(args) -> int:
     if not campaigns:
         print("Nothing to do: no unfinished EvoDevo campaign on this laptop.")
         return 0
-    stopped_oa = [c for c in campaigns if ((intent_mod.read(c.dir) or {}).get("intent")) == intent_mod.STOPPED_OA]
+    stopped_oa = [c for c in campaigns if not c.manifest.get("cpu_timeout_pending")
+                  and (intent_mod.read(c.dir) or {}).get("intent") == intent_mod.STOPPED_OA]
     code = 0
     if stopped_oa:
         print("A campaign was stopped for an OA: doing what 'EvoDevo Resume after OA' does.")
@@ -174,6 +189,14 @@ def action_resume(args) -> int:
         if record.get("intent") == intent_mod.DRAINED_BY_OWNER:
             print(f"{campaign.id}: it was told to finish and stop (drain); left alone. "
                   "Ask Tejeshwar before starting it again.")
+            continue
+        if campaign.manifest.get("cpu_timeout_pending"):
+            print(f"{campaign.id}: stopped at a CPU-time limit. Ask Tejeshwar before starting it again.")
+            continue
+        if record.get("intent") == intent_mod.STOPPED_BY_OWNER and not owner_can_resume(record, campaign, args):
+            # F8b (S14): a stop made with ctl (Tejeshwar, or a stop signal) had a reason; one click must not undo it.
+            print(f"{campaign.id}: it was stopped by {record.get('set_by') or 'someone'} "
+                  f"({record.get('reason') or 'no reason given'}); left alone. Ask Tejeshwar before starting it again.")
             continue
         result = run_ctl(["resume", *_common(args, campaign)])
         code = max(code, result)
@@ -195,8 +218,8 @@ def action_stop_oa(args) -> int:
         print("!" * 60)
         print("!  NOT SAFE FOR OA: something is still running.            !")
         print("!  Press this shortcut once more. If it still says NOT     !")
-        print("!  SAFE, restart the laptop (that stops everything) and    !")
-        print("!  call Tejeshwar.                                         !")
+        print("!  SAFE, restart the laptop, then press 'EvoDevo Stop for   !")
+        print("!  OA or shutdown' once more, and call Tejeshwar.          !")
         print("!" * 60)
     return code
 

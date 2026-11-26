@@ -83,6 +83,22 @@ def read(campaign_dir) -> dict | None:
     return data if isinstance(data, dict) and data.get("intent") in INTENTS else None
 
 
+def read_checked(campaign_dir) -> tuple:
+    """F8b (S10): (record or None, readable). ``readable`` is False when ``intent.json`` exists but could
+    not be read or parsed now (on Windows a reader can hold it for a moment); None then means "unknown",
+    not "no intent", and a caller must keep what it last applied."""
+    file = path(campaign_dir)
+    try:
+        data = json.loads(platform_files.read_text(file))
+    except FileNotFoundError:
+        return None, True
+    except (OSError, ValueError):
+        return None, False
+    if isinstance(data, dict) and data.get("intent") in INTENTS:
+        return data, True
+    return None, False
+
+
 def read_control_state(campaign_dir) -> dict | None:
     data = platform_files.read_json(os.path.join(os.fspath(campaign_dir), CONTROL_STATE_FILE), None)
     return data if isinstance(data, dict) else None
@@ -130,7 +146,11 @@ def update(campaign_dir, *, intent: str | None = None, until="keep", worker_cap=
     fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         with platform_files.locked(fd, sidecar=lock_path):
-            before = read(directory)
+            before, readable = read_checked(directory)
+            if not readable:
+                if expect_revision is not None or only_from is not None:
+                    return None, None, False
+                raise OSError(f"cannot update unreadable {path(directory)}")
             current = dict(before or {"intent": None, "revision": 0, "until": None, "worker_cap": None})
             conditional = expect_revision is not None or only_from is not None
             if expect_revision is not None and int(current.get("revision", 0)) != int(expect_revision):

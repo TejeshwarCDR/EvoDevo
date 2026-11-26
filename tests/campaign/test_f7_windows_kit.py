@@ -171,7 +171,8 @@ class Sim:
         self.log = tmp_path / "log.txt"
 
     def config(self, *, fresh=True, tools=("git", "cmake", "uv"), autocrlf="false", pawnio=False, current=0x64,
-               check_env=None, elevated=False):
+               check_env=None, elevated=False, scheme="381b4222-f694-41f0-9685-ff5bb260df2e",
+               query_answers=None, delete_answers=None, language="en"):
         if check_env is None:
             check_env = [{"code": 1, "out": "check-env: FAIL"}, {"code": 0, "out": "check-env: PASS"}] if fresh \
                 else [{"code": 0, "out": "check-env: PASS"}]
@@ -199,11 +200,19 @@ class Sim:
                     {"match": "check-env", "seq": check_env},
                     {"match": "importlib.metadata", "code": 1, "out": ""},
                     {"match": "evogym OK|import evogym", "out": "evogym OK 2.14.0+cpu 1.26.4"},
-                    {"match": "/getactivescheme", "out": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e "
-                                                         " (Balanced)"},
-                    {"match": "PROCTHROTTLEMAX$", "out": f"    Current AC Power Setting Index: 0x{current:08x}\n"
-                                                         "    Current DC Power Setting Index: 0x00000064"},
-                    {"match": "schtasks.exe /Query", "code": 0 if not fresh else 1, "out": ""},
+                    {"match": "/getactivescheme", "out": f"Power Scheme GUID: {scheme} (Balanced)"},
+                    {"match": "/query .* SUB_PROCESSOR$", "out": (
+                        "Power Setting GUID: bc5038f7-23e0-4960-96da-33abaf5935ec\n" +
+                        (f"    Current AC Power Setting Index: 0x{current:08x}\n"
+                         "    Current DC Power Setting Index: 0x00000064\n" if language == "en" else
+                         f"    Indice secteur actuel: 0x{current:08x}\n"
+                         "    Indice batterie actuel: 0x00000064\n") +
+                        "Power Setting GUID: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n"
+                        "    Indice secteur actuel: 0x00000001\n    Indice batterie actuel: 0x00000001")},
+                    {"match": "schtasks.exe /Query", **({"seq": query_answers} if query_answers else
+                                                      {"code": 0 if not fresh else 1, "out": ""})},
+                    *([{"match": "schtasks.exe /Delete /TN EvoDevo autoresume", "seq": delete_answers}]
+                      if delete_answers else []),
                 ]}
 
     def run(self, *extra, **config):
@@ -251,7 +260,7 @@ def test_install_on_a_fresh_laptop_does_every_step_once(tmp_path):
     creates = _runs(log, r"schtasks\.exe /Create /TN ")
     assert [re.search(r"/TN (EvoDevo \w+)", line).group(1) for line in creates] == \
         ["EvoDevo autoresume", "EvoDevo sensors"]
-    assert _runs(log, r"schtasks\.exe /Run /TN EvoDevo sensors$")
+    assert not _runs(log, r"schtasks\.exe /Run /TN EvoDevo sensors$")
     assert [line for line in log if line.startswith("[elevate]")] == ["[elevate] in-process (simulated UAC)"]
     assert _runs(log, r"PawnIO_setup\.exe$")  # not installed yet: its own installer window
     assert _runs(log, r"powercfg\.exe /setacvalueindex 381b4222-f694-41f0-9685-ff5bb260df2e SUB_PROCESSOR "
@@ -263,8 +272,9 @@ def test_install_on_a_fresh_laptop_does_every_step_once(tmp_path):
         "EvoDevo Status", "EvoDevo Freeze", "EvoDevo Resume", "EvoDevo Light mode",
         "EvoDevo Stop for OA or shutdown", "EvoDevo Resume after OA"))
     assert "-Action stop-oa" in (tmp_path / "desk" / "EvoDevo Stop for OA or shutdown.lnk").read_text()
-    lhm = tmp_path / "pd" / "EvoDevo" / "LibreHardwareMonitor"
+    lhm = tmp_path / "pd" / "EvoDevo" / sim.state()["payload"] / "LibreHardwareMonitor"
     assert (lhm / "LibreHardwareMonitorLib.dll").is_file() and (lhm / "HidSharp.dll").is_file()
+    assert set(json.loads((lhm / "dependencies.json").read_text())) == {"LibreHardwareMonitorLib.dll", "HidSharp.dll"}
     assert sim.state()["power"]["ac_max_processor_state"] == 100
     assert sim.state()["power"]["scheme"] == "381b4222-f694-41f0-9685-ff5bb260df2e"
 
@@ -287,12 +297,17 @@ def test_the_scheduled_tasks_are_what_ctl_and_the_guide_expect(tmp_path):
     sensors = sim.task("sensors")
     assert sensors.find("t:Principals/t:Principal/t:UserId", NS).text == "S-1-5-18"
     assert sensors.find("t:Principals/t:Principal/t:RunLevel", NS).text == "HighestAvailable"
-    assert sensors.find("t:Triggers/t:LogonTrigger", NS) is not None
+    assert len(sensors.find("t:Triggers", NS)) == 0
     assert sensors.find("t:RegistrationInfo/t:SecurityDescriptor", NS).text == \
         f"D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;{SID})"  # the owner may run and end it, never change it
     assert sensors.find("t:Settings/t:ExecutionTimeLimit", NS).text == "PT0S"
     assert sensors.find("t:Settings/t:RestartOnFailure/t:Interval", NS).text == "PT1M"
-    assert "evodevo_sensors.ps1" in sensors.find("t:Actions/t:Exec/t:Arguments", NS).text
+    arguments = sensors.find("t:Actions/t:Exec/t:Arguments", NS).text
+    payload = tmp_path / "pd" / "EvoDevo" / sim.state()["payload"]
+    installed = payload / "bin" / "evodevo_sensors.ps1"
+    assert str(installed) in arguments and str(sim.repo) not in arguments
+    assert str(payload / "LibreHardwareMonitor") in arguments
+    assert installed.read_bytes() == (WIN / "evodevo_sensors.ps1").read_bytes()
     for task in (auto, sensors):
         settings = task.find("t:Settings", NS)
         assert settings.find("t:DisallowStartIfOnBatteries", NS).text == "false"
@@ -314,7 +329,7 @@ def test_install_again_changes_nothing_and_keeps_the_saved_power_value(tmp_path)
     log = again.log
     assert not _runs(log, r"uv (python|venv)|pip install|git clone|evodevo_build|PawnIO_setup|setacvalueindex")
     assert not [line for line in log if line.startswith("[download]")]
-    assert "already exactly the lab manifest" in again.stdout and "already present" in again.stdout
+    assert "already exactly the lab manifest" in again.stdout and "verified: zip" in again.stdout
     assert "original value already saved (100 %" in again.stdout
     assert sim.state()["power"]["ac_max_processor_state"] == 100  # never overwritten with 99
     assert len(_runs(log, r"schtasks\.exe /Create")) == 2  # re-registered with /F: the same definition
@@ -324,7 +339,8 @@ def test_install_again_changes_nothing_and_keeps_the_saved_power_value(tmp_path)
 def test_uninstall_removes_tasks_and_shortcuts_and_restores_the_power_setting(tmp_path):
     sim = Sim(tmp_path)
     assert sim.run().returncode == 0
-    result = sim.run("-Uninstall", fresh=False, current=99)
+    result = sim.run("-Uninstall", fresh=False, current=99,
+                     query_answers=[{"code": 0}, {"code": 0}, {"code": 1}])
     assert result.returncode == 0, result.stdout + result.stderr
     assert list((tmp_path / "desk").iterdir()) == []
     deletes = _runs(result.log, r"schtasks\.exe /Delete /TN ")
@@ -359,7 +375,7 @@ def test_a_download_that_is_not_the_pinned_file_is_deleted_and_stops_the_setup(t
     result = subprocess.run([_pwsh(), "-NoProfile", "-NonInteractive", "-File", str(sim.repo / "scripts/win/install.ps1"),
                              "-Simulate", str(path), "-RepoRoot", str(sim.repo)], capture_output=True, text=True)
     assert result.returncode == 1 and "not the pinned" in result.stdout
-    assert not (tmp_path / "pd" / "EvoDevo" / "LibreHardwareMonitor.zip").exists()
+    assert not list((tmp_path / "pd" / "EvoDevo").rglob("LibreHardwareMonitor.zip"))
     assert not (tmp_path / "tasks" / "EvoDevo_sensors.xml").exists()
 
 
@@ -372,13 +388,13 @@ def campaigns(tmp_path, monkeypatch):
     calls, alive = [], set()
     made = {}
 
-    def make(name, intent=None, cap=None, status="running"):
+    def make(name, intent=None, cap=None, status="running", by="test", reason=None):
         directory = tmp_path / "out" / name
         directory.mkdir(parents=True)
         (directory / "manifest.json").write_text(json.dumps({"campaign_id": name, "status": status,
                                                              "plan": {"amendment3": {"design": {}}}}))
         if intent is not None or cap is not None:
-            intent_mod.update(directory, intent=intent or "RUNNING", worker_cap=cap, by="test", command="test")
+            intent_mod.update(directory, intent=intent or "RUNNING", worker_cap=cap, by=by, reason=reason, command="test")
         made[name] = ctl.Campaign.at(directory)
         return made[name]
 
@@ -419,13 +435,17 @@ def test_resume_is_back_to_normal_whatever_the_state(campaigns, capsys):
     campaigns.alive.add("c-light")
     campaigns.make("d-oa", intent="STOPPED_OA")
     campaigns.make("e-drained", intent="DRAINED_BY_OWNER")
-    campaigns.make("f-stopped", intent="STOPPED_BY_OWNER")
+    campaigns.make("f-stopped", intent="STOPPED_BY_OWNER", by=intent_mod.who("ctl"),
+                   reason=a.SHORTCUT_REASON["freeze"])
+    campaigns.make("g-maintenance", intent="STOPPED_BY_OWNER", by="Tejeshwar@mac (ctl)",
+                   reason=a.SHORTCUT_REASON["freeze"])
     assert a.main(["resume", "--output-root", campaigns.root]) == 0
     out = capsys.readouterr().out
     assert _verbs(campaigns.calls) == [("resume-after-oa", None), ("resume", "b-frozen"), ("resume", "c-light"),
                                        ("normal", "c-light"), ("resume", "f-stopped")]
     assert "a-running: already running normally; nothing to do." in out  # no "(no change)" notification
     assert "e-drained: it was told to finish and stop (drain); left alone." in out
+    assert "g-maintenance: it was stopped by Tejeshwar@mac (ctl)" in out
 
 
 def test_stop_oa_prints_safe_only_when_ctl_says_so(campaigns, capsys, monkeypatch):
@@ -508,3 +528,32 @@ def test_the_watchdog_holds_a_stateless_first_heartbeat_until_the_scheduler_has_
     dog.state.pop("last_heartbeat_attempt")
     _fake_campaign(root, heartbeat=NOW - 5)
     assert dog.maybe_heartbeat(NOW + 60) is True and beats[-1]["state"] == "RUNNING"
+
+
+@needs_pwsh
+def test_s8_restores_two_schemes_and_retries_autoresume_deletion_elevated(tmp_path):
+    sim = Sim(tmp_path)
+    first = "381b4222-f694-41f0-9685-ff5bb260df2e"
+    second = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+    assert sim.run().returncode == 0
+    install = sim.run("-SkipBuild", fresh=False, pawnio=True, scheme=second, current=93, language="fr")
+    assert install.returncode == 0, install.stdout + install.stderr
+    assert {key: value["ac_max_processor_state"] for key, value in sim.state()["power_schemes"].items()} == {
+        first: 100, second: 93}
+    uninstall = sim.run("-Uninstall", fresh=False, scheme=second, delete_answers=[{"code": 5}, {"code": 0}])
+    assert uninstall.returncode == 0, uninstall.stdout + uninstall.stderr
+    assert len(_runs(uninstall.log, r"/Delete /TN EvoDevo autoresume")) == 2
+    assert _runs(uninstall.log, f"/setacvalueindex {first} SUB_PROCESSOR PROCTHROTTLEMAX 100$")
+    assert _runs(uninstall.log, f"/setacvalueindex {second} SUB_PROCESSOR PROCTHROTTLEMAX 93$")
+    assert _runs(uninstall.log, f"/setactive {second}$")
+    assert sim.state()["power_schemes"] is None
+
+
+@needs_pwsh
+def test_b3_rejects_a_changed_sensors_payload_before_registering_it(tmp_path):
+    sim = Sim(tmp_path)
+    script = sim.repo / "scripts/win/evodevo_sensors.ps1"
+    script.write_text(script.read_text() + "\n# changed\n")
+    result = sim.run("-SkipBuild")
+    assert result.returncode == 1 and "edited checkout" in result.stdout
+    assert not _runs(result.log, r"/Create /TN EvoDevo sensors")

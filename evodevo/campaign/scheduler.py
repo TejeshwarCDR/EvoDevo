@@ -35,6 +35,7 @@ from evodevo.evolution.logging import RunLogger
 from evodevo.parallel.affinity import current_affinity, pin_current_process
 from evodevo.parallel.topology import AffinityPlan, allocation_order, cpu_slots, detect_topology
 from evodevo.parallel.worker_pool import EvaluationPool
+from evodevo.platform import base as platform_base
 from evodevo.platform import files as platform_files
 from evodevo.platform import process as platform_process
 from evodevo.morphology.metrics import body_hash as compute_body_hash
@@ -161,6 +162,7 @@ class CampaignScheduler:
         # F6: measured throughput (campaign.local.yaml ``throughput:``) for the
         # block start rule of Amendment 3.1 plans; None for every other plan.
         self.throughput = localcfg.throughput_settings(local) if self.v2 else None
+        self.throughput_hash = a3_units.throughput_sha256(local["throughput"]) if self.throughput else None
         # F4: the governor block of campaign.local.yaml (Amendment 3 plans only).
         # A malformed block refuses the launch rather than running ungoverned.
         self.governor_settings = localcfg.governor_settings(local) if plan.amendment3 is not None else None
@@ -210,6 +212,9 @@ class CampaignScheduler:
         # F6: an Amendment 3.1 unit stopped the campaign (a screen whose every
         # candidate failed, missing throughput). Always False for other plans.
         self.unit_halt = False
+        # F8b (S6): the block-start projection of every unit that started (v2), kept in phase_status.
+        self._projections = {}
+        self.started_at = None
         # F3 run control (freeze, worker cap, drain, stop): Amendment 3 plans
         # only. None for every other plan, and then nothing below changes.
         self._signal_stop = False
@@ -304,6 +309,10 @@ class CampaignScheduler:
         temporary = path + ".tmp"
         with open(temporary, "w") as handle:
             json.dump(current, handle, indent=2, sort_keys=True)
+            if self.plan.amendment3 is not None:
+                # F8b (S11): laptops lose power; a renamed but unflushed manifest can come back empty.
+                handle.flush()
+                os.fsync(handle.fileno())
         platform_files.replace(temporary, path)
 
     @staticmethod
@@ -529,8 +538,16 @@ class CampaignScheduler:
             core.mark_run_complete(rp.run_key)
             amend3.write_run_final(directory, rp, run, "released", extra=self._run_extra(rp))
             unit_id = a3_units.unit_of_run(self.plan, rp.run_key)
+            design = a3_units.design_of(self.plan)
             a3_units.write_receipt(self.root, unit_id, run_key=rp.run_key, generation=int(run.generation),
+                                   campaign_id=self.campaign_id, machine=design.get("machine"),
                                    evaluations_used=int(run.tracker.evaluations_used), status="released")
+            for other_id in a3_units.release_requests(self.root):
+                entry = design.get("units", {}).get(other_id, {})
+                if (entry.get("kind") == "reevaluation" and (entry["arm"], entry["seed"]) == (rp.arm, rp.seed)
+                        and entry["key"] == f"reeval:{phase.key}"):
+                    a3_units.write_receipt(self.root, other_id, run_key=None, campaign_id=self.campaign_id,
+                                           machine=design.get("machine"), status="not_started")
             self._control_event("unit_released", f"{unit_id} released at generation {run.generation}",
                                 [f"run {rp.run_key}", f"{int(run.tracker.evaluations_used)} evaluations kept",
                                  "export it with amend3 export-run"], notify=True,
@@ -587,6 +604,9 @@ class CampaignScheduler:
             if completed is None:
                 break
             task, result = completed
+            if self._stop_on_cpu_timeout(task, result):
+                pool.abort_ppo()
+                break
             if result.started_at is not None and result.finished_at is not None:
                 task_intervals.append((result.started_at, result.finished_at,
                                        result.worker_slot, task.run_key,
@@ -596,11 +616,16 @@ class CampaignScheduler:
             state = generations[task.run_key]
             candidate = next(c for c in state["candidates"] if c.eval_index == task.eval_index)
             h = genome_hash(by_run[task.run_key][1], candidate.genome)
-            self.journal.append_task(task, result, h)
+            extra = self._journal_extra(result)
+            if extra is None:
+                self.journal.append_task(task, result, h)
+            else:
+                self.journal.append_task(task, result, h, extra=extra)
             journaled[identity] = {"genome_hash": h, "result": dataclasses.asdict(result)}
             self._event("training_finished", result.wall_clock_s)
             if str(result.reason or "").startswith("infra_failure:"):
                 self._event("infra_failure", task.run_key, task.eval_index, task.ppo_k, result.error or result.reason)
+                self._note_cpu_timeout(task, result)
             wall_finished = time.time()
             component_busy["journal"] += time.perf_counter() - measured_started
             scheduler_intervals.append((wall_started, wall_finished, "journal"))
@@ -684,7 +709,14 @@ class CampaignScheduler:
             # F6: released run units (and released re-evaluation units) are
             # not re-evaluated here; they moved to another machine.
             released = self._released()
-            champions = a3_units.released_champions(self.plan, self.root)
+            requests = a3_units.release_requests(self.root)
+            champions = a3_units.released_champions(self.plan, self.root, requests)
+            design = a3_units.design_of(self.plan)
+            for unit_id in requests:
+                entry = design.get("units", {}).get(unit_id, {})
+                if entry.get("kind") == "reevaluation" and entry.get("key") == stage.stage_id:
+                    a3_units.write_receipt(self.root, unit_id, run_key=None, campaign_id=self.campaign_id,
+                                           machine=design.get("machine"), status="not_started")
             for phase in plan["phases"]:
                 phase["runs"] = [r for r in phase["runs"] if RunPlanKey(r) not in released
                                  and (r["arm"], r["seed"], stage.stage_id) not in champions]
@@ -700,6 +732,7 @@ class CampaignScheduler:
             core_kinds=self._core_kinds(), eval_episodes=self._eval_episodes(), on_progress=progress,
             dispatch_allowed=lambda: not self._cutoff_reached() and (
                 self.control is None or self._gate(pool.inflight_count if pool is not None else 0)),
+            **({"stop_on_result": self._stop_on_cpu_timeout} if self.v2 else {}),
             **self._abort_kwargs())
         metrics = {"task": stage.task, "stage_id": stage.stage_id, **metrics}
         self._record_phase_metrics(stage.stage_id, metrics)
@@ -752,7 +785,12 @@ class CampaignScheduler:
         """F3: a starting scheduler means RUNNING, except that a freeze still in force is kept."""
         if self.control is None:
             return
-        record = intent_mod.read(self.root)
+        record, readable = intent_mod.read_checked(self.root)
+        if not readable:
+            # F8b (S10): intent.json exists but cannot be read now (a reader holds it on Windows): never
+            # overwrite what may be an owner's freeze; the control thread applies it once readable.
+            campaign_events.LOG.warning("intent.json unreadable at scheduler start; left as it is")
+            return
         if record and record["intent"] == intent_mod.FROZEN and not intent_mod.frozen_expired(record, time.time()):
             return
         intent_mod.update(self.root, intent=intent_mod.RUNNING, by=intent_mod.who("scheduler"),
@@ -816,8 +854,10 @@ class CampaignScheduler:
 
     def _run(self):
         prior = self._read_manifest() if os.path.isfile(os.path.join(self.root, "manifest.json")) else {}
-        self._manifest(status="running", started_at=prior.get("started_at", time.time()),
-                       phase_status=prior.get("phase_status", {}))
+        self.started_at = prior.get("started_at", time.time())
+        self._manifest(status="running", started_at=self.started_at,
+                       phase_status=prior.get("phase_status", {}),
+                       **({"cpu_timeout_pending": False} if prior.get("cpu_timeout_pending") else {}))
         if not prior:
             if self.plan.amendment3 is None:
                 self._alert("campaign_started", self._started_details())
@@ -901,8 +941,8 @@ class CampaignScheduler:
         """Run one phase or stage to completion; False when it was stopped."""
         is_phase = isinstance(unit, PhasePlan)
         key = unit.key if is_phase else unit.stage_id
-        if phase_status.get(key, {}).get("status") == "complete":
-            return True
+        if phase_status.get(key, {}).get("status") in (("complete", "released") if self.v2 else ("complete",)):
+            return True  # F8b (S4): a v2 phase whose runs were released moved; it is not rerun here
         if self._owner_halt():
             # F3: a drain or stop that arrived between units starts no further unit.
             self._manifest(status="stopped", stopped_at=time.time())
@@ -941,7 +981,10 @@ class CampaignScheduler:
                 self._event("block_skipped", key, skip)
                 return True
         phase_start = phase_status.get(key, {}).get("started_at", time.time())
+        projection = self._projections.get(key) or phase_status.get(key, {}).get("projection")
         phase_status[key] = {"status": "running", "started_at": phase_start}
+        if projection is not None:
+            phase_status[key]["projection"] = projection  # F8b (S6), v2 plans only; kept across a resume
         self._manifest(phase=key, phase_status=phase_status)
         if self.plan.amendment3 is None:
             self._notification_status()
@@ -961,13 +1004,22 @@ class CampaignScheduler:
                         logger.close()
         else:
             complete = self._run_stage(unit, pool, phase_start)
-        if not complete and self.drained:
+        if not complete and self.drained and (not self.v2 or not self.stop_requested):
             return self._drain(key, phase_status, started=True,
                                active=active if is_phase else ())
         if not complete:
             self._manifest(status="stopped", stopped_at=time.time())
             return False
-        phase_status[key] = {"status": "complete", "started_at": phase_start, "ended_at": time.time()}
+        status = "complete"
+        released = (self._released() & {rp.run_key for rp in unit.runs}) if (self.v2 and is_phase) else set()
+        if released and len(released) == len(unit.runs):
+            # F8b (S4): runs of this phase moved to another machine; a block that depends on this one
+            # must wait for them there, so this phase is "released", never "complete".
+            status = "released"
+        phase_status[key] = {**({"projection": phase_status[key]["projection"]}
+                                if "projection" in phase_status.get(key, {}) else {}),
+                             "status": status, "started_at": phase_start, "ended_at": time.time(),
+                             **({"released_runs": sorted(released)} if released else {})}
         self._manifest(status="running", phase=key, phase_status=phase_status)
         # Package generation is isolated in a subprocess.  A report bug
         # cannot roll back completed EvolutionRun checkpoints or logs.
@@ -1009,7 +1061,8 @@ class CampaignScheduler:
             return None
         if is_phase:
             dependencies = ((self.plan.amendment3 or {}).get("design") or {}).get("phase_dependencies", {}).get(key, [])
-            if any(phase_status.get(p, {}).get("status") != "complete" for p in dependencies):
+            if any((phase_status.get(p, {}).get("status") != "complete"
+                   or phase_status.get(p, {}).get("released_runs")) for p in dependencies):
                 return {"block": key, "rule": "required_block_not_complete", "sources": dependencies}
             if self.v2:
                 return self._projection_skip(unit, key)
@@ -1051,7 +1104,11 @@ class CampaignScheduler:
         kind, details = a3_units.projection_skip(self, unit, key, self.clock())
         if kind == "missing":
             return {**details, "rule": "throughput_missing"}
-        return details if kind == "skip" else None
+        if kind == "skip":
+            return details
+        if details is not None:
+            self._projections[key] = details  # F8b (S6): recorded in phase_status when the unit starts
+        return None
 
     def _pending_unit(self, unit, key, phase_status) -> bool:
         if unit.unrunnable:
@@ -1080,7 +1137,73 @@ class CampaignScheduler:
         if os.path.isfile(moved):
             with open(moved, encoding="utf-8") as handle:
                 extra["moved_from"] = json.load(handle).get("segments", [])
+        # F8b (B4): enough identity for ``amend3 check-runs`` to find a unit that ran twice, and to
+        # keep rehearsal and surrogate runs (same unit IDs) out of the analysis. (B1): CPU timeouts.
+        config = getattr(run_plan, "config", None) or {}
+        label = ("REHEARSAL" if design.get("rehearsal") is not None
+                 else "PRODUCTION" if self.mode == "real" else self.mode.upper())
+        extra.update({"campaign_id": self.campaign_id, "config_hash": self.config_plan.config_hash,
+                      "campaign_started_at": self.started_at, "label": label,
+                      "plan_kind": ("rehearsal" if design.get("rehearsal") is not None else
+                                    "registered" if label == "PRODUCTION" and self.mode == "real" else self.mode),
+                      "ppo_timesteps": config.get("ppo_timesteps"), "ppo_seeds": config.get("ppo_seeds"),
+                      "cpu_timeouts": self._cpu_timeouts_of(run_plan.run_key)})
         return extra
+
+    def _cpu_timeouts_of(self, run_key) -> int:
+        """Journalled trainings of ``run_key`` that hit their CPU-time limit (all segments, resumes too)."""
+        count = 0
+        for row in self.journal.records():
+            if row.get("run_key") != run_key:
+                continue
+            result = row.get("result") or {}
+            if "CPU-time limit" in f"{result.get('reason') or ''} {result.get('error') or ''}":
+                count += 1
+        return count
+
+    def _journal_extra(self, result) -> dict | None:
+        """F8b (B1), Amendment 3 plans only: the training's CPU seconds next to its journal row."""
+        if self.plan.amendment3 is None:
+            return None
+        seconds = getattr(result, "cpu_seconds", None)
+        if seconds is None:
+            return None
+        return {"cpu_s": round(float(seconds), 3), "cpu_limit_s": getattr(result, "cpu_limit_s", None)}
+
+    def _stop_on_cpu_timeout(self, task, result) -> bool:
+        """Halt a real v2 campaign before the timed-out seed can enter any result."""
+        design = a3_units.design_of(self.plan)
+        if (not self.v2 or self.mode != "real" or design.get("rehearsal") is not None
+                or not (getattr(result, "cpu_timed_out", False)
+                        or "CPU-time limit" in f"{result.reason or ''} {result.error or ''}")):
+            return False
+        details = {"run_key": task.run_key, "eval_index": task.eval_index, "ppo_k": task.ppo_k,
+                   "cpu_s": getattr(result, "cpu_seconds", None),
+                   "cpu_limit_s": getattr(result, "cpu_limit_s", None), "at": time.time()}
+        self.stop_requested = True
+        self._manifest(status="stopped", stopped_at=details["at"], cpu_timeout=details, cpu_timeout_pending=True)
+        intent_mod.update(self.root, intent=intent_mod.STOPPED_BY_OWNER, by=intent_mod.who("scheduler"),
+                          command="cpu timeout", reason="CPU-time limit: inspect host and resume explicitly",
+                          only_from=(None, intent_mod.RUNNING, intent_mod.FROZEN))
+        self._control_event("cpu_timeout", f"{task.run_key}: CPU-time limit reached; campaign stopped",
+                            ["the timed-out training was discarded", "inspect the host before resuming"],
+                            notify=True, priority="high", details=details)
+        return True
+
+    def _note_cpu_timeout(self, task, result) -> None:
+        """F8b (B1): a CPU-time timeout changes the run's record (its genome scores a failure), so it is
+        counted per run (run_final.json ``cpu_timeouts``) and raised as a HIGH alert for disclosure."""
+        if self.plan.amendment3 is None:
+            return
+        text = f"{result.reason or ''} {result.error or ''}"
+        if "CPU-time limit" not in text:
+            return
+        self._control_event("cpu_timeout", f"{task.run_key}: a training hit its CPU-time limit",
+                            [f"evaluation {task.eval_index}, PPO seed {task.ppo_k}",
+                             "the evaluation is recorded as an infrastructure failure; this run must be disclosed",
+                             "check the timeout headroom of this machine (campaign.local.yaml throughput:)"],
+                            notify=True, priority="high",
+                            details={"run_key": task.run_key, "eval_index": task.eval_index, "ppo_k": task.ppo_k})
 
     def _released(self) -> set:
         return a3_units.released_run_keys(self.plan, self.root) if self.v2 else set()
@@ -1208,11 +1331,22 @@ def write_launch_context(root, campaign_id, argv, args):
                                      json.dumps(record, indent=2, sort_keys=True) + "\n")
 
 
+def job_refusal(tree, plan):
+    """F8b (S3), Windows: an Amendment 3 scheduler runs only inside its kill-on-close Job Object; without
+    it, a crashed scheduler's workers outlive it, unseen by stop-oa. None means the start may proceed."""
+    if plan.amendment3 is None or (tree or {}).get("applied"):
+        return None
+    return (f"the Job Object could not be applied ({(tree or {}).get('reason')}); workers would outlive a "
+            "crashed scheduler")
+
+
 def drained_resume_refusal(manifest: dict, plan, override_cutoff: bool, now: float):
     """Amendment 3: a DRAINED campaign is not resumed past its dispatch cutoff
     unless --override-cutoff is given. None means the resume may proceed."""
     if manifest.get("status") != amend3.DRAINED or override_cutoff:
         return None
+    if a3_units.later_cutoff_pending(manifest, now):
+        return None  # F8b (S12): a later unit (E4, cutoff 12-19) may still start
     cutoff = amend3.cutoff_epoch(plan.amendment3)
     if cutoff is None or now < cutoff:
         return None
@@ -1399,11 +1533,24 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         launch_record["amendment3"] = {"environment": environment}
         if a3_design.get("workers") is not None and args.workers != a3_design["workers"]:
             refusals.append(f"A3 plan requires {a3_design['workers']} workers, got {args.workers}")
+        if a3_design.get("format_version") == 2 and a3_design.get("campaign_id") \
+                and campaign_id != a3_design["campaign_id"]:
+            # F8b (B4): one registered machine config, one campaign: a second campaign ID would run
+            # every unit of the config a second time.
+            refusals.append(f"this config is campaign {a3_design['campaign_id']!r}; got --campaign-id/--resume "
+                            f"{campaign_id!r} (a second campaign would run its units twice)")
     if refusals:
         parser.error("refusing to start:\n  - " + "\n  - ".join(refusals))
     if args.check_only:
         print(f"launch checks passed for {campaign_id}: {json.dumps(launch_record, sort_keys=True)}")
         return 0
+    if platform_base.is_windows() and plan.amendment3 is not None:
+        try:
+            single = platform_process.winapi.claim_singleton(r"Global\EvoDevo-A3-Scheduler")
+        except OSError as exc:
+            parser.error(f"could not acquire the machine-wide scheduler lock: {exc}")
+        if not single:
+            parser.error("another Amendment 3 scheduler is running on this machine")
     try:
         scheduler = CampaignScheduler(plan, campaign_id, args.output_root, args.workers,
             args.mode, args.grace_s, args.mirror_dir, args.no_mirror,
@@ -1447,8 +1594,11 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
         # is cleared, a new one stops the run gracefully (there is no SIGINT for
         # a detached process); idle sleep is blocked while the scheduler runs.
         platform_process.clear_stop_request(scheduler.root)
-        scheduler._manifest(process_tree=platform_process.contain_process_tree(
-            platform_process.job_name(campaign_id)), sleep_inhibitor_held=platform_process.keep_awake())
+        tree = platform_process.contain_process_tree(platform_process.job_name(campaign_id))
+        scheduler._manifest(process_tree=tree, sleep_inhibitor_held=platform_process.keep_awake())
+        refusal = job_refusal(tree, plan)
+        if refusal:
+            parser.error(f"refusing to start: {refusal}")
         platform_process.watch_stop_requests(scheduler.root, lambda: scheduler._request_stop(None, None))
     if plan.amendment3 is not None:
         write_launch_context(scheduler.root, campaign_id, argv if argv is not None else sys.argv[1:], args)

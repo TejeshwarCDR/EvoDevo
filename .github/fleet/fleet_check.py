@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import datetime as dt
 import json
 import os
@@ -70,6 +71,10 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30), "IST")
 STOPS = ("STOPPED_BY_OWNER", "STOPPED_OA")
 TERMINAL = ("COMPLETE", "DRAINED")
 ZERO_CHECKED = ("RUNNING", "FROZEN", "CRASHED")
+LAUNCHING_AFTER_S = 3600   # F8b (N5): a campaign whose scheduler never started, for more than this long
+CAMPAIGN_KEEP_S = 24 * 3600  # F8b (S9): forget a finished campaign's last beat after this long
+# F8b (N3): what one poll or post may raise; an IncompleteRead is an HTTPException, not an OSError.
+NET_ERRORS = (OSError, ValueError, http.client.HTTPException)
 
 
 # --- helpers ---------------------------------------------------------------------------------------
@@ -159,31 +164,33 @@ def parse_heartbeat(message: dict):
     return payload
 
 
-def newest_heartbeat(messages):
-    for message in reversed(messages):
-        payload = parse_heartbeat(message)
-        if payload is not None:
-            return payload
-    return None
+def heartbeat_order(beat):
+    return beat.get("_received") or 0, beat.get("ts") or 0
 
 
-def latest_heartbeat(client: Ntfy, topic: str):
-    """(payload | None, note). ``since=latest`` first, then ``since=3h``."""
-    notes = []
-    try:
-        found = newest_heartbeat(client.poll(topic, "latest"))
-        if found is not None:
-            return found, None
-        notes.append("the latest message is not a heartbeat")
-    except (OSError, ValueError) as exc:
-        notes.append(f"since=latest failed ({type(exc).__name__}: {exc})")
-    try:
-        found = newest_heartbeat(client.poll(topic, "3h"))
-    except (OSError, ValueError) as exc:
-        return None, "; ".join([*notes, f"since=3h failed ({type(exc).__name__}: {exc})"])
-    if found is not None:
-        return found, None
-    return None, "; ".join([*notes, "no heartbeat in the last 3 h"])
+def merge_campaigns(known, beats):
+    for beat in beats:
+        if beat and (campaign := beat.get("campaign_id")):
+            prior = known.get(campaign, {})
+            if heartbeat_order(beat) >= heartbeat_order(prior):
+                known[campaign] = {k: v for k, v in beat.items() if k != "_from_state"}
+
+
+def fetch_heartbeats(client: Ntfy, topic: str):
+    """Get the newest heartbeat and one recent beat per campaign on this machine."""
+    notes, beats = [], []
+    for since in ("latest", "3h"):
+        try:
+            found = [beat for msg in client.poll(topic, since) if (beat := parse_heartbeat(msg))]
+            beats.extend(found)
+            if not found:
+                notes.append("the latest message is not a heartbeat" if since == "latest"
+                             else "no heartbeat in the last 3 h")
+        except NET_ERRORS as exc:
+            notes.append(f"since={since} failed ({type(exc).__name__}: {exc})")
+    campaigns = {}
+    merge_campaigns(campaigns, beats)
+    return max(beats, key=heartbeat_order, default=None), "; ".join(notes), campaigns
 
 
 # --- judging ---------------------------------------------------------------------------------------
@@ -198,9 +205,13 @@ def conditions(machine: str, beat: dict | None, now: float) -> list:
     received = beat.get("_received") or beat.get("ts")
     age = now - float(received) if received is not None else None
     since = beat.get("state_since") or beat.get("intent_since")
-    if age is not None and age > SILENT_AFTER_S and intent == "RUNNING" and state not in TERMINAL:
+    if age is not None and age > SILENT_AFTER_S and (intent == "RUNNING" or state == "LAUNCHING") \
+            and state not in TERMINAL:
         found.append(("silent", f"no heartbeat for {ago(age)} while the intent was RUNNING "
                                 f"(last {local(received)}, state {state})"))
+    if state == "LAUNCHING" and since is not None and now - float(since) > LAUNCHING_AFTER_S:
+        found.append(("launching", f"campaign {beat.get('campaign_id')} has not started for "
+                                   f"{ago(now - float(since))}: no manifest or intent (since {local(since)})"))
     if state in STOPS and since is not None and now - float(since) > STOPPED_AFTER_S:
         found.append(("stopped", f"{state} for {ago(now - float(since))} (since {local(since)})"))
     if state == "FROZEN" and since is not None and now - float(since) > FROZEN_AFTER_S:
@@ -273,32 +284,53 @@ def run(mode: str, env, *, now=None, client=None, state_path=None, dry_run=False
     for machine, var in MACHINES:
         topic = topics[machine]
         beat, note = (None, None)
+        recent = {}
         if topic is not None:
-            beat, note = latest_heartbeat(client, topic)
+            beat, note, recent = fetch_heartbeats(client, topic)
             record = state["machines"].get(machine) or {}
             known = record.get("heartbeat")
+            if known:
+                merge_campaigns(recent, [known])
             if beat is not None:
-                if known and (known.get("_received") or 0) > (beat.get("_received") or 0):
+                if known and heartbeat_order(known) > heartbeat_order(beat):
                     beat = dict(known, _from_state=True)  # never go back to an older beat
                 else:
-                    state["machines"][machine] = {"heartbeat": beat, "seen_at": now}
+                    state["machines"][machine] = {**record, "heartbeat": beat, "seen_at": now}
             elif known:
                 beat = dict(known, _from_state=True)
         line = machine_line(machine, topic, beat, note, now, var)
         lines.append(line)
         out(line)
-        for kind, text in conditions(machine, beat, now):
-            key = f"{machine}:{kind}"
-            active_keys.add(key)
-            alert = state["alerts"].get(key) or {"since": now, "notified_at": None, "text": text}
-            alert["text"] = text
-            if alert.get("notified_at") is None or now - float(alert["notified_at"]) >= REALERT_S:
-                outgoing.append((f"[fleet] {machine}: {text.split(' (')[0]}",
-                                 "\n".join([text, line, f"checked {local(now)}"]), "high",
-                                 ("rotating_light",), key))
-                alert["previous_notified_at"] = alert.get("notified_at")
-                alert["notified_at"] = now
-            state["alerts"][key] = alert
+        judged = [(f"{machine}", beat)]
+        if topic is not None:
+            # F8b (S9): every other campaign on this machine's topic is judged by its own newest beat.
+            record = state["machines"].setdefault(machine, {})
+            campaigns = dict(record.get("campaigns") or {})
+            merge_campaigns(campaigns, recent.values())
+            campaigns = {cid: b for cid, b in campaigns.items()
+                         if not (b.get("state") in TERMINAL and now - float(b.get("_received") or 0) > CAMPAIGN_KEEP_S)}
+            record["campaigns"] = campaigns
+            newest = beat.get("campaign_id") if beat else None
+            for cid, other in sorted(campaigns.items()):
+                if cid != newest:
+                    judged.append((f"{machine}:{cid}", dict(other, _from_state=True)))
+                    extra = f"  also {cid}: {other.get('state')} (intent {other.get('intent')}), heartbeat " \
+                            f"{ago(now - float(other.get('_received') or now))} ago"
+                    lines.append(extra)
+                    out(extra)
+        for prefix, judged_beat in judged:
+            for kind, text in conditions(machine, judged_beat, now):
+                key = f"{prefix}:{kind}"
+                active_keys.add(key)
+                alert = state["alerts"].get(key) or {"since": now, "notified_at": None, "text": text}
+                alert["text"] = text
+                if alert.get("notified_at") is None or now - float(alert["notified_at"]) >= REALERT_S:
+                    outgoing.append((f"[fleet] {prefix}: {text.split(' (')[0]}",
+                                     "\n".join([text, line, f"checked {local(now)}"]), "high",
+                                     ("rotating_light",), key))
+                    alert["previous_notified_at"] = alert.get("notified_at")
+                    alert["notified_at"] = now
+                state["alerts"][key] = alert
     for key in sorted(set(state["alerts"]) - active_keys):
         alert = state["alerts"].pop(key)
         if alert.get("notified_at") is not None:
@@ -319,7 +351,7 @@ def run(mode: str, env, *, now=None, client=None, state_path=None, dry_run=False
         try:
             client.post(fleet_topic, title=title, body=body, priority=priority, tags=tags)
             out(f"posted [{priority}] {title}")
-        except (OSError, ValueError) as exc:
+        except NET_ERRORS as exc:
             out(f"POST FAILED [{priority}] {title}: {type(exc).__name__}: {exc}")
             code = 1
             if key in state["alerts"]:  # not delivered: due again on the next run

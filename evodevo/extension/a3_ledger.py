@@ -223,14 +223,17 @@ def assign(units: dict, ledger: dict | None = None, *, now=None) -> dict:
                   reason="initial allocation (AMENDMENT_3_1 section 4)", now=now or now_ist())
 
 
-def reassign_problems(units: dict, ledger: dict, unit_ids, target: str) -> list:
+def reassign_problems(units: dict, ledger: dict, unit_ids, target: str, derived=None, receipts=()) -> list:
     """Why moving ``unit_ids`` to ``target`` would break a rule ([] = allowed).
 
     Rules: 3.1 change 4 (executors; the Mac runs no experiments), change 5
     (an ARM machine takes only whole tasks), the unit must not be running or
     done (release it first), a re-evaluation stays with its run unit, block 2
     of an E3 slot runs where block 1 runs unless block 1 is done, and the E4
-    block (one all-or-nothing start gate) stays on one machine."""
+    block (one all-or-nothing start gate) stays on one machine.
+
+    A unit in a derived config needs both a released ledger state and a receipt from each source
+    campaign that could dispatch it. Check block dependencies whenever either block moves."""
     catalog = a3_units.by_id(units)
     problems = []
     unknown = [u for u in unit_ids if u not in catalog]
@@ -243,6 +246,11 @@ def reassign_problems(units: dict, ledger: dict, unit_ids, target: str) -> list:
     moving = set(unit_ids)
     for unit_id in unit_ids:
         kind, machine = parse_state(ledger["units"][unit_id]["state"])
+        campaigns = (derived or {}).get((machine, unit_id), ()) if machine != target else ()
+        for campaign_id in sorted(campaigns):
+            if kind != "released" or (machine, unit_id, campaign_id) not in receipts:
+                problems.append(f"{unit_id} is in derived campaign {campaign_id} on {machine}: release it there, "
+                                "mark it released on the Mac, and pass its --release-receipt")
         if kind in {"running", "done"}:
             problems.append(f"{unit_id} is {kind}:{machine}; only an assigned, planned or released unit moves "
                             f"(run amend3 release on {machine} first)" if kind == "running" else
@@ -263,13 +271,17 @@ def reassign_problems(units: dict, ledger: dict, unit_ids, target: str) -> list:
             if (unit_id in moving or run in moving) and after[unit_id] != after[run]:
                 problems.append(f"{unit_id} must run where its run unit {run} runs "
                                 f"({after[run]}), not on {after[unit_id]}: move them together")
-    for unit_id, unit in catalog.items():
-        if unit["experiment"] == "E3" and unit["kind"] == "run" and unit["block"] == "block_2" and unit_id in moving:
-            label = unit_id.split("-")[1]
-            first = [u for u, v in catalog.items() if v["kind"] == "run" and v["experiment"] == "E3"
-                     and u.startswith(f"U-{label}-") and v["block"] == "block_1"]
-            elsewhere = [u for u in first if after[u] != target
-                         and parse_state(ledger["units"][u]["state"])[0] != "done"]
+    e3_runs = {u: v for u, v in catalog.items() if v["kind"] == "run" and v["experiment"] == "E3"}
+    for label in sorted({u.split("-")[1] for u in e3_runs}):
+        slot = {u: v for u, v in e3_runs.items() if u.startswith(f"U-{label}-")}
+        if not moving & set(slot):
+            continue
+        first = [u for u, v in slot.items() if v["block"] == "block_1"
+                 and parse_state(ledger["units"][u]["state"])[0] != "done"]
+        second = [u for u, v in slot.items() if v["block"] == "block_2"
+                  and parse_state(ledger["units"][u]["state"])[0] != "done"]
+        for unit_id in second:
+            elsewhere = [u for u in first if after[u] != after[unit_id]]
             if elsewhere:
                 problems.append(f"{unit_id} is block 2 of {label}: it starts only after block 1, so it runs where "
                                 f"block 1 runs unless block 1 is done ({len(elsewhere)} block-1 units are not)")
@@ -279,13 +291,13 @@ def reassign_problems(units: dict, ledger: dict, unit_ids, target: str) -> list:
     return sorted(set(problems))
 
 
-def reassign(units, ledger, unit_ids, target, reason, *, before=None, now=None) -> dict:
+def reassign(units, ledger, unit_ids, target, reason, *, before=None, now=None, derived=None, receipts=()) -> dict:
     """Move units to ``target``: appended to its queue, or placed just before ``before``.
 
     Other units keep their state and position; positions are numbers, so a
     unit placed between two others gets a fractional position."""
     unit_ids = list(dict.fromkeys(unit_ids))
-    problems = reassign_problems(units, ledger, unit_ids, target)
+    problems = reassign_problems(units, ledger, unit_ids, target, derived, receipts)
     if problems:
         raise LedgerError("reassign refused:\n  - " + "\n  - ".join(problems))
     queue = [(ledger["units"][u]["order"], u) for u, _ in machine_queue(ledger, target) if u not in unit_ids]

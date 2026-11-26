@@ -95,8 +95,15 @@ class CpuTimeout:
                 return
 
     def cancel(self) -> None:
-        """Stop watching. A raise scheduled but not yet delivered is withdrawn."""
+        """Stop watching. A raise scheduled but not yet delivered is withdrawn.
+
+        F8b: the first cancel also records in ``used_s`` the CPU seconds the task used."""
         with self._lock:
+            if not self._done.is_set() and self._baseline is not None:
+                try:
+                    self.used_s = max(self.used_s, self.cpu_clock() - self._baseline)
+                except Exception:  # noqa: BLE001 -- telemetry only
+                    pass
             self._done.set()
             if self.fired:
                 try:

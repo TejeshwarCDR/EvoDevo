@@ -141,7 +141,8 @@ def production_environment(design, notifier):
     if is_mac:
         compatible = system == "Darwin" and arch in {"arm64", "aarch64"}
     else:
-        compatible = arch in {"x86_64", "amd64"} and system == "Linux"
+        windows_laptop = design.get("format_version") == 2 and machine_id in {"acer", "msi", "lenovo"}
+        compatible = arch in {"x86_64", "amd64"} and system == ("Windows" if windows_laptop else "Linux")
     if not compatible:
         problems.append(f"A3 machine {machine_id!r} cannot run on {system} {arch}")
     if notifier.get("machine_id") != machine_id:
@@ -408,6 +409,23 @@ def running_watchdog(campaign_id, campaign_dir, *, listing=None):
     return None
 
 
+def other_live_schedulers(output_root, campaign_id) -> list:
+    """[(campaign ID, pid)] of every other campaign under ``output_root`` whose scheduler is alive (F8b S5)."""
+    root = platform_paths.CampaignFiles.at(output_root, campaign_id).root.parent
+    found = []
+    try:
+        entries = sorted(root.iterdir())
+    except OSError:
+        return []
+    for entry in entries:
+        if entry.name == campaign_id or not (entry / "scheduler.pgid").is_file():
+            continue
+        pid = live_scheduler(output_root, entry.name)
+        if pid:
+            found.append((entry.name, pid))
+    return found
+
+
 def launch_windows(args, *, python=None, start=None, run=subprocess.run, out=print, sleep=time.sleep,
                    start_timeout_s=120.0, monotonic=time.monotonic) -> int:
     """Start the scheduler, then the watchdog, as detached background processes (Windows profile).
@@ -435,6 +453,11 @@ def launch_windows(args, *, python=None, start=None, run=subprocess.run, out=pri
         running = live_scheduler(args.output_root, args.campaign_id)
         if running:
             refusals.append(f"campaign {args.campaign_id} already has a running scheduler ({running})")
+        # F8b (S5): one campaign at a time per laptop. Two would each run their own governor and
+        # worker count on the same CPU (and make every training slower, see B1).
+        for other, pid in other_live_schedulers(args.output_root, args.campaign_id):
+            refusals.append(f"campaign {other} is running on this machine (scheduler {pid}); finish or drain it "
+                            "first")
     env = windows_environment(args.local_config)
     command = windows_scheduler_command(args, python)
     if not refusals:
@@ -469,6 +492,12 @@ def launch_windows(args, *, python=None, start=None, run=subprocess.run, out=pri
                 f"see {scheduler_log}")
             return 1
         sleep(0.5)
+    # F8b (S2): the temperature bridge runs only while a campaign does (the task has no logon trigger),
+    # so a reboot before an OA never brings it back. Started here, by every launch and relaunch.
+    from .ctl import bridge_task
+    bridge = bridge_task("run", run=run)
+    if bridge:
+        out(bridge)
     watchdog_command = [python, "-m", "evodevo.campaign.watchdog", "--campaign-dir", str(files.root.resolve()),
                         "--local-config", str(args.local_config)]
     watchdog_log = platform_paths.watchdog_log(args.campaign_id)

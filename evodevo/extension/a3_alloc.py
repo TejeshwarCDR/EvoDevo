@@ -269,6 +269,19 @@ def _run_key_group(unit):
             json.dumps(unit["ppo"], sort_keys=True))
 
 
+
+def _covered_units(ledger, records, through_revision):
+    """Units already covered by a config from their current assignment."""
+    covered = set()
+    for record in records:
+        for unit_id in record["units"]:
+            if not any(record["ledger_revision"] < state["rev"] <= through_revision
+                       and state["state"] == f"released:{record['machine']}"
+                       for state in ledger["units"][unit_id]["history"]):
+                covered.add(unit_id)
+    return covered
+
+
 def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNITS_PATH,
            ledger_path=a3_ledger.LEDGER_PATH, grid=DEFAULT_GRID, lab_estimate=DEFAULT_LAB, bench=None,
            output_root=ROOT, imported_root=IMPORTED, commit=None, allow_test=False, rehearsal=None):
@@ -297,7 +310,7 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
         for r in range(1, revision):
             if r not in records:
                 raise AllocError(f"{machine} revision {revision} needs revision {r} first")
-            earlier |= set(records[r]["units"])
+        earlier = _covered_units(ledger, (records[r] for r in range(1, revision)), ledger_revision)
     queue = [(u, s) for u, s in queue if u not in earlier]
     if not queue:
         raise AllocError(f"no units for {machine} at ledger revision {ledger_revision}"
@@ -581,7 +594,7 @@ def write(machine, *, revision=None, output_root=ROOT, **kwargs):
         ledger_path = resolve_path(kwargs.get("ledger_path", a3_ledger.LEDGER_PATH))
         units = a3_units.load(units_path)
         ledger = a3_ledger.load(ledger_path, units)
-        covered = set().union(*(set(r["units"]) for r in existing.values())) if existing else set()
+        covered = _covered_units(ledger, existing.values(), a3_ledger.revision(ledger))
         new = [u for u, _ in a3_ledger.machine_queue(ledger, machine) if u not in covered]
         if new or not existing:
             revision = max(existing, default=0) + 1

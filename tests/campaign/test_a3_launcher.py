@@ -137,6 +137,14 @@ def test_production_environment_enforces_pooling_identity_and_versions(monkeypat
     monkeypatch.setattr(launch.platform, "machine", lambda: "x86_64")
     reasons, evidence = launch.production_environment({"machine": "msi"}, {"machine_id": "msi"})
     assert not reasons and evidence["installed_versions"] == versions
+    laptop = {"machine": "msi", "format_version": 2}
+    lab = {"machine": "lab", "format_version": 2}
+    assert "cannot run on Linux" in launch.production_environment(laptop, {"machine_id": "msi"})[0][0]
+    assert launch.production_environment(lab, {"machine_id": "lab"})[0] == []
+    monkeypatch.setattr(launch.platform, "system", lambda: "Windows")
+    assert launch.production_environment(laptop, {"machine_id": "msi"})[0] == []
+    assert "cannot run on Windows" in launch.production_environment(lab, {"machine_id": "lab"})[0][0]
+    monkeypatch.setattr(launch.platform, "system", lambda: "Linux")
     versions["numpy"] = "0"
     assert "numpy" in launch.production_environment({"machine": "msi"}, {"machine_id": "msi"})[0][0]
     versions["numpy"] = None

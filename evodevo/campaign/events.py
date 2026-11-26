@@ -89,6 +89,7 @@ TAGS = {
     # F6: Amendment 3.1 screens and work units.
     "screen_decision": ["microscope"], "screen_failed": ["warning", "rotating_light"],
     "unit_released": ["outbox_tray"], "throughput_missing": ["warning"],
+    "cpu_timeout": ["warning", "rotating_light"],
 }
 
 
@@ -203,6 +204,8 @@ class CampaignEvents:
         temporary = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
         with open(temporary, "w", encoding="utf-8") as handle:
             json.dump(data, handle, indent=2, sort_keys=True, default=str)
+            handle.flush()
+            os.fsync(handle.fileno())  # F8b (S11): heartbeat/progress survive a power cut (A3 only)
         platform_files.replace(temporary, path)
 
     def emit(self, kind: str, text: str, lines=(), *, priority: str = "low", details=None, notify=True) -> dict:
