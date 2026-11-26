@@ -26,10 +26,23 @@ def _ledger_writable(args) -> bool:
         return False
 
 
+def _ledger_path(args) -> Path:
+    """The registered ledger, or (F7 rehearsals, ``--ledger``) a copy that must live under results/."""
+    given = getattr(args, "ledger", None)
+    if given is None:
+        return a3_ledger.LEDGER_PATH
+    path = _root(given)
+    if path.resolve() == a3_ledger.LEDGER_PATH.resolve():
+        return a3_ledger.LEDGER_PATH
+    return a3_alloc.rehearsal_input(path, "ledger")
+
+
 def _save(ledger, args, what):
-    a3_ledger.save(ledger)
+    path = _ledger_path(args)
+    a3_ledger.save(ledger, path)
     note = " (--force-local: a local copy; commit it from the Mac)" if getattr(args, "force_local", False) else ""
-    print(f"A3_LEDGER.json revision {a3_ledger.revision(ledger)}: {what}{note}")
+    name = "A3_LEDGER.json" if path == a3_ledger.LEDGER_PATH else f"rehearsal ledger {path}"
+    print(f"{name} revision {a3_ledger.revision(ledger)}: {what}{note}")
 
 
 def run(args, parser) -> int:
@@ -61,6 +74,24 @@ def _run(args, parser) -> int:
             problems += a3_alloc.check(args.machine, revision=args.revision)
         print("\n".join(problems) or "byte-for-byte check PASS")
         return 1 if problems else 0
+    if command == "derive" and getattr(args, "rehearsal", None) is not None:
+        # F7: an Amendment 3.1 machine-shaped REHEARSAL plan (spec evodevo-a3-rehearsal-v2).
+        if args.out is None:
+            parser.error("--rehearsal and --out go together")
+        extra = {"ledger_path": _ledger_path(args)}
+        if args.imported is not None:
+            extra["imported_root"] = a3_alloc.rehearsal_input(_root(args.imported), "imported-decisions directory")
+        record = a3_alloc.write(args.machine, revision=args.revision, grid=args.grid, lab_estimate=args.lab_estimate,
+                                bench=(args.bench[0] if args.bench else None), rehearsal=args.rehearsal,
+                                output_root=_root(args.out), **extra)
+        print(f"{record['campaign_id']}: revision {record['revision']} ledger r{record['ledger_revision']} "
+              f"label={record['label']} lock={record['lock_hash']} plan={record['plan_hash']}")
+        return 0
+    if command == "check" and getattr(args, "rehearsal_dir", None):
+        problems = a3_alloc.check(args.machine, revision=args.revision, output_root=_root(args.rehearsal_dir),
+                                  rehearsal=True)
+        print("\n".join(problems) or f"rehearsal-a3-{args.machine}: byte-for-byte check PASS")
+        return 1 if problems else 0
     if command == "derive":
         record = a3_alloc.write(args.machine, revision=args.revision, grid=args.grid, lab_estimate=args.lab_estimate,
                                 bench=(args.bench[0] if args.bench else None))
@@ -84,14 +115,14 @@ def _run(args, parser) -> int:
     if command == "reassign":
         a3_ledger.require_mac(args.force_local)
         units = _units()
-        ledger = a3_ledger.load(units=units)
+        ledger = a3_ledger.load(_ledger_path(args), units=units)
         ledger = a3_ledger.reassign(units, ledger, _ids(args.units), args.to, args.reason, before=args.before)
         _save(ledger, args, f"{args.units} -> {args.to}")
         print(f"next: amend3 derive --machine {args.to} (a new revision when these units are new to it)")
         return 0
     if command == "ledger":
         units = _units()
-        ledger = a3_ledger.load(units=units)
+        ledger = a3_ledger.load(_ledger_path(args), units=units)
         if args.action == "show":
             print("\n".join(a3_ledger.summary(ledger)))
             return 0
@@ -110,11 +141,14 @@ def _run(args, parser) -> int:
     if command == "import-run":
         from evodevo.campaign.plan import CampaignPlan
         from evodevo.experiments.benchmark import BenchmarkConfig
-        plan = CampaignPlan.from_benchmark(BenchmarkConfig.from_yaml(str(_root(args.config))))
+        from .a3_derive import is_rehearsal_config
+        benchmark = BenchmarkConfig.from_yaml(str(_root(args.config)))
+        # F7: a REHEARSAL receiver (amend3 derive --rehearsal) builds like the launcher's --rehearsal does.
+        plan = CampaignPlan.from_benchmark(benchmark, allow_test_record=is_rehearsal_config(benchmark))
         machine = plan.amendment3["design"]["machine"]
         record = json.loads(a3_transfer._read_zip(args.archive)["manifest.json"])
         try:
-            ledger = a3_ledger.load(units=_units())
+            ledger = a3_ledger.load(_ledger_path(args), units=_units())
             state = ledger["units"][record["unit_id"]]["state"]
             if state != f"assigned:{machine}" and not args.force_local:
                 parser.error(f"{record['unit_id']} is {state} in the ledger, not assigned:{machine}; "
@@ -136,6 +170,12 @@ def _run(args, parser) -> int:
         return 0
     if command == "import-decisions":
         a3_ledger.require_mac(args.force_local)
+        if getattr(args, "rehearsal_dir", None) is not None:
+            # F7: REHEARSAL decisions into a rehearsal directory; never the registered machines/ dir, never a commit.
+            target = a3_alloc.rehearsal_input(_root(args.rehearsal_dir), "decisions directory") / "machines"
+            written = a3_transfer.import_decisions(args.archive, target, rehearsal=True, commit=False)
+            print("\n".join(str(p) for p in written) or "nothing new: every file was already imported")
+            return 0
         written = a3_transfer.import_decisions(args.archive, allow_test=args.allow_test, commit=not args.no_commit)
         print("\n".join(str(p) for p in written) or "nothing new: every file was already imported")
         return 0
@@ -213,7 +253,7 @@ def _release(args) -> int:
             print(f"released {', '.join(unit_ids)} (the campaign is not running)")
         did = True
     if _ledger_writable(args):
-        ledger = a3_ledger.load(units=_units())
+        ledger = a3_ledger.load(_ledger_path(args), units=_units())
         ledger = a3_ledger.release(ledger, unit_ids, args.reason, machine=args.machine)
         _save(ledger, args, f"{', '.join(unit_ids)} released")
         did = True

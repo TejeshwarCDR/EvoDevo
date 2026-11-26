@@ -258,7 +258,7 @@ def export_decisions(machine=None, out_dir=OUTBOX, search_root=ROOT / "results",
 
 
 def import_decisions(archive, docs_root=a3_units.DOCS / "machines", *, allow_test=False, commit=True,
-                     repo=ROOT) -> list:
+                     repo=ROOT, rehearsal=False) -> list:
     """Verify an exported decisions archive and place (and commit) its files.
 
     A decision file already present with different content is refused:
@@ -283,7 +283,13 @@ def import_decisions(archive, docs_root=a3_units.DOCS / "machines", *, allow_tes
                 raise TransferError(f"{name}: not an A3 benchmark record")
         else:
             raise TransferError(f"{name}: unexpected member")
-        if value.get("label") != "PRODUCTION" and not allow_test:
+        if rehearsal:
+            # F7: a rehearsal directory takes REHEARSAL decisions only, and nothing else ever does.
+            if value.get("label") != "REHEARSAL":
+                raise TransferError(f"{name}: labelled {value.get('label')!r}; a rehearsal import takes only REHEARSAL")
+        elif value.get("label") == "REHEARSAL":
+            raise TransferError(f"{name}: REHEARSAL decisions never go into the registered machines directory")
+        elif value.get("label") != "PRODUCTION" and not allow_test:
             raise TransferError(f"{name}: labelled {value.get('label')!r}, not PRODUCTION")
         target = target_dir / (Path(name).name if name.startswith("screens/") else name)
         if target.is_file():

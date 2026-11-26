@@ -11,11 +11,33 @@ F6_COMMANDS = ("units", "assign", "reassign", "release", "ledger", "export-run",
                "export-decisions", "import-decisions", "throughput")
 
 
+def f7_rehearsal(args) -> bool:
+    """F7: derive/check of an Amendment 3.1 machine-shaped rehearsal (spec format evodevo-a3-rehearsal-v2)."""
+    import json
+    if args.command == "derive" and getattr(args, "rehearsal", None) is not None:
+        try:
+            return json.loads(Path(args.rehearsal).read_text(encoding="utf-8")).get("format") == \
+                "evodevo-a3-rehearsal-v2"
+        except (OSError, ValueError):
+            return False
+    if args.command == "check" and getattr(args, "rehearsal_dir", None) and args.machine in F6_MACHINES:
+        record = Path(args.rehearsal_dir) / f"A3_{args.machine.upper()}_REHEARSAL_DECISIONS.json"
+        try:
+            return json.loads(record.read_text(encoding="utf-8")).get("format") == "evodevo-a3-machine-decisions-v2"
+        except (OSError, ValueError):
+            return False
+    return False
+
+
 def _f6_parsers(commands):
     """F6 work units, ledger, offloading and decision transfer (AMENDMENT_3_1 change 7)."""
     def force(command):
         command.add_argument("--force-local", action="store_true",
                              help="change the ledger on a machine other than the Mac (recorded)")
+
+    def ledger_option(command):
+        command.add_argument("--ledger", type=Path, help="F7 rehearsals: a ledger copy under results/ "
+                                                         "(default docs/campaign_prep/a3/A3_LEDGER.json)")
     units = commands.add_parser("units", help="write docs/campaign_prep/a3/A3_UNITS.json from the registration")
     units.add_argument("--check", action="store_true")
     assign = commands.add_parser("assign", help="initial allocation (AMENDMENT_3_1 section 4) into A3_LEDGER.json")
@@ -26,6 +48,7 @@ def _f6_parsers(commands):
     reassign.add_argument("--reason", required=True)
     reassign.add_argument("--before", help="place them before this unit in the target's queue")
     force(reassign)
+    ledger_option(reassign)
     release = commands.add_parser("release", help="drain units at their next generation boundary and give them up")
     release.add_argument("--units", required=True)
     release.add_argument("--reason", default="released for reassignment")
@@ -33,6 +56,7 @@ def _f6_parsers(commands):
     release.add_argument("--output-root", default="results/campaign")
     release.add_argument("--machine", help="the machine giving them up (default: the ledger owner)")
     force(release)
+    ledger_option(release)
     ledger = commands.add_parser("ledger", help="show the ledger, or mark units running/done (Mac)")
     ledger.add_argument("action", choices=("show", "mark"))
     ledger.add_argument("--units")
@@ -40,6 +64,7 @@ def _f6_parsers(commands):
     ledger.add_argument("--machine")
     ledger.add_argument("--reason")
     force(ledger)
+    ledger_option(ledger)
     export_run = commands.add_parser("export-run", help="archive a released run at its last checkpoint")
     export_run.add_argument("--unit", required=True)
     export_run.add_argument("--campaign-id", required=True)
@@ -51,6 +76,7 @@ def _f6_parsers(commands):
     import_run.add_argument("--config", type=Path, required=True, help="this machine's derived config")
     import_run.add_argument("--output-root", default="results/campaign")
     force(import_run)
+    ledger_option(import_run)
     export_decisions = commands.add_parser("export-decisions",
                                            help="zip this machine's screen and bench decisions into results/a3/outbox/")
     export_decisions.add_argument("--machine")
@@ -60,6 +86,8 @@ def _f6_parsers(commands):
     import_decisions.add_argument("archive", type=Path)
     import_decisions.add_argument("--no-commit", action="store_true")
     import_decisions.add_argument("--allow-test", action="store_true")
+    import_decisions.add_argument("--rehearsal-dir", type=Path,
+                                  help="F7: place REHEARSAL decisions under DIR/machines/ (inside results/), never commit")
     force(import_decisions)
     throughput = commands.add_parser("throughput", help="print the campaign.local.yaml throughput block of a bench")
     throughput.add_argument("bench", type=Path)
@@ -115,10 +143,16 @@ def main(argv=None):
                                 help="rehearsal spec (evodevo-a3-rehearsal-v1); needs --out under results/ and "
                                      "REHEARSAL-labelled inputs; writes a REHEARSAL plan, never a registered config")
             derive.add_argument("--out", type=Path, help="rehearsal output directory (with --rehearsal only)")
+            derive.add_argument("--ledger", type=Path, help="F7 rehearsal (v2 spec): a ledger copy under results/")
+            derive.add_argument("--imported", type=Path,
+                                help="F7 rehearsal (v2 spec): imported-decisions directory under results/")
         else:
             derive.add_argument("--rehearsal-dir", type=Path, help="check a rehearsal plan written by derive --rehearsal")
     _f6_parsers(commands)
     args = parser.parse_args(argv)
+    if f7_rehearsal(args):
+        from . import a3_cli
+        return a3_cli.run(args, parser)
     if args.command in F6_COMMANDS or (args.command == "derive" and args.machine in F6_MACHINES
                                        and args.rehearsal is None) or (
             args.command == "check" and (args.units or (args.machine in F6_MACHINES and not args.rehearsal_dir))):

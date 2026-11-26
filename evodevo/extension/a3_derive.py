@@ -112,7 +112,8 @@ def is_rehearsal_config(benchmark):
         record = _load(raw)
     except (OSError, ValueError):
         return False
-    return record.get("format") == FORMAT and record.get("label") == REHEARSAL
+    # F7: also an Amendment 3.1 machine-shaped rehearsal (a3_alloc, evodevo-a3-machine-decisions-v2).
+    return record.get("format") in (FORMAT, "evodevo-a3-machine-decisions-v2") and record.get("label") == REHEARSAL
 
 
 def assignment(screen, mac_bench):

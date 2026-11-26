@@ -261,9 +261,10 @@ def _append(path, row):
     preflight._append(Path(path), row)
 
 
-def surrogate_rows(task, items, stage):
-    """Deterministic synthetic measurements, judged by the real rules (surrogate mode only)."""
-    outcome = SURROGATE_OUTCOMES.get(task, "pass")
+def surrogate_rows(task, items, stage, outcomes=None):
+    """Deterministic synthetic measurements, judged by the real rules (surrogate mode and F7
+    rehearsal plans only; ``outcomes`` is a rehearsal plan's ``screen_outcomes``)."""
+    outcome = (SURROGATE_OUTCOMES if outcomes is None else outcomes).get(task, "pass")
     finals = (-1,) * 6 if outcome == "floor" else (10, 8, 6, 4, 2, 1)
     rows = []
     for index, (key, meta, spec) in enumerate(items):
@@ -301,7 +302,10 @@ class ScreenRunner:
     def __init__(self, scheduler, screen, pool):
         self.s, self.screen, self.pool = scheduler, screen, pool
         self.out = screen_dir(scheduler.root, screen.key)
-        self.surrogate = pool is None
+        # F7: a REHEARSAL plan (design.rehearsal) screens synthetic measurements under its own
+        # outcomes with the registered rules, on a real pool; nothing else changes for other plans.
+        self.rehearsal = design_of(scheduler.plan).get("rehearsal")
+        self.surrogate = pool is None or self.rehearsal is not None
 
     # Items are (key, meta, spec) where spec holds the PPO task parameters.
     def _items(self, task, kind, bodies, budget=None):
@@ -334,7 +338,8 @@ class ScreenRunner:
             if self.surrogate:
                 if not self.s._gate(0) or self.s._cutoff_reached() or self.s.stop_requested:
                     return None
-                for row in surrogate_rows(items[0][2]["task"], todo, kind):
+                outcomes = None if self.rehearsal is None else self.rehearsal.get("screen_outcomes", {})
+                for row in surrogate_rows(items[0][2]["task"], todo, kind, outcomes):
                     _append(path, row)
                     self.s._event("training_finished")
                 continue
@@ -428,7 +433,8 @@ class ScreenRunner:
         from evodevo.extension.replay_check import machine_info
         design = design_of(self.s.plan)
         record = {"format": SCREEN_FORMAT, "status": "FINAL",
-                  "label": "SURROGATE" if self.surrogate else "PRODUCTION",
+                  "label": ("REHEARSAL" if self.rehearsal is not None else "SURROGATE") if self.surrogate
+                  else "PRODUCTION",
                   "screen_id": self.screen.key, "slot": self.screen.slot, "primary": self.screen.primary,
                   "fallback": self.screen.fallback, "selected": selected, "tasks": measured,
                   "machine": {"name": design.get("machine"), **({} if self.surrogate else machine_info())},

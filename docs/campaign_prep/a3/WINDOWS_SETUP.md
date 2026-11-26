@@ -6,6 +6,29 @@ Every command runs in **Windows PowerShell 5.1 or later**, from the repository r
 
 The first laptop to follow this document (S2) is also the first place the Windows code paths run for real. Section 8 says what to check there. [reports/F2.md](reports/F2.md) lists what this Mac could and could not verify.
 
+## 0. One command: `scripts\win\install.ps1` (F7)
+
+Sections 1-5 and 9 are automated by `scripts\win\install.ps1`. The laptop's owner runs it once, from a normal (not administrator) Windows PowerShell window in the repository, after the clone of section 2:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\win\install.ps1
+```
+
+- **Checks first.** Git with `core.autocrlf false` and `core.longpaths true`, Visual Studio 2022 Build Tools with C++, CMake and uv. For anything missing it prints the exact `winget` (or `git config`) command and stops before changing anything.
+- **Builds.** `.venv` with uv's Python 3.10.20; torch `2.14.0+cpu` from the CPU index; [scripts/win/requirements-windows.txt](../../../scripts/win/requirements-windows.txt) (the lab's exact `pip list`, ENVIRONMENT_REPORT.md, plus pytest's Windows-only `colorama`) with `--no-deps`; `external\evogym` cloned at `f63c649c` with its three submodules and built as in section 4; the smoke test. Then `pip list --format=freeze` must equal that manifest plus torch and evogym (`scripts\win\evodevo_actions.py check-env`), or it stops.
+- **One UAC prompt** for the elevated part:
+  - LibreHardwareMonitor 0.9.6 (zip and DLL sha256 as in section 9) into `%ProgramData%\EvoDevo`;
+  - the PawnIO 2.1.0 installer (sha256 checked; started only when PawnIO is not installed);
+  - the "EvoDevo sensors" task;
+  - the power setting.
+- **Tasks.**
+  - **"EvoDevo autoresume"**: the owner, at logon (2 min delay) and every 30 min. It runs `pythonw.exe scripts\win\evodevo_actions.py autoresume`, so no window opens, and logs to `results\a3\logs\_machine\autoresume.log`.
+  - **"EvoDevo sensors"**: SYSTEM, highest privileges, at logon, restarted every minute on failure, no time limit. Its access list lets the owner run and end it (`ctl stop-oa`, `resume-after-oa`) but not change it.
+  - Neither task stops on battery.
+- **Power.** The active plan's AC "maximum processor state" is set to 99 % (turbo off). The old value is saved in `%ProgramData%\EvoDevo\install_state.json`. Sleep, lid and update settings are not touched: [TEAM_GUIDE.md](TEAM_GUIDE.md) covers them, and so does section 5.
+- **Desktop shortcuts** for the owner: EvoDevo Status, Freeze, Resume, Light mode, Stop for OA or shutdown, Resume after OA. Each runs `scripts\win\evodevo_button.ps1 -Action ...`; the guide explains them.
+- **Running it again** is safe: every step checks first. `-SkipBuild` redoes only the tasks, shortcuts and power setting. `-DryRun` changes nothing. `-Uninstall` removes both tasks and the six shortcuts and restores the saved power value; the repository, `.venv`, results and PawnIO are untouched, and a running campaign is not stopped.
+
 ---
 
 ## 1. Tools
@@ -165,7 +188,7 @@ Copy `campaign.local.yaml.example` to `campaign.local.yaml`, then:
 
 `localcfg` currently accepts only lab, msi, i7 and mac (see F2 open questions), so acer and lenovo cannot set their own ID yet.
 
-**Governor (F4).** The heat governor, rest breaks, day and night worker counts, the battery pause and the RAM guard are set in the `governor:` block of the same file (all keys and defaults: `campaign.local.yaml.example`). They decide only when trainings run, never what they compute (AMENDMENT_3_1 §6), so they live only here and never in a hash-locked config. A malformed block refuses the launch. The defaults are for these laptops: 2 workers from 09:00 to 23:00, physical cores − 2 at night, workers at BELOW_NORMAL priority. Day and night follow `timezone`; this Python has no time-zone database on Windows unless the `tzdata` package is installed, and then day and night follow the laptop's own clock zone (`ctl status` says so).
+**Governor (F4).** The heat governor, rest breaks, day and night worker counts, the battery pause and the RAM guard are set in the `governor:` block of the same file (all keys and defaults: `campaign.local.yaml.example`). They decide only when trainings run, never what they compute (AMENDMENT_3_1 §6), so they live only here and never in a hash-locked config. A malformed block refuses the launch. The defaults are for these laptops: 2 workers from 09:00 to 23:00, physical cores − 2 at night, workers at BELOW_NORMAL priority. Day and night follow `timezone`; this Python has no time-zone database on Windows unless the `tzdata` package is installed. `install.ps1` installs it (`tzdata==2026.4` is in the lab's own list). Without it, day and night follow the laptop's own clock zone (`ctl status` says so).
 
 ## 7. Launch, status, stop
 
@@ -211,7 +234,7 @@ scripts\win\evodevo.ps1 ctl resume-after-oa                  # afterwards
 `--campaign-id` may be left out when exactly one unfinished campaign exists. Every command prints the
 new state, records who, when and why in `results\campaign\ID\control.jsonl` and sends one ntfy message.
 None of them changes any result (AMENDMENT_3_1 §6). `intent.json` in the campaign directory holds what the
-owner asked for. The "EvoDevo autoresume" task (installed in F7; it runs `ctl autoresume` at logon and every 30 min) relaunches a
+owner asked for. The "EvoDevo autoresume" task (installed by `install.ps1`, section 0; it runs `ctl autoresume` at logon and every 30 min) relaunches a
 campaign that crashed or whose freeze ran out, and never one the owner stopped or drained.
 
 The F2 platform-level stop remains for emergencies:
@@ -269,7 +292,7 @@ Run these in order. Report to `results/a3/machine_reports/S2.md` (R8).
 
 ## 9. Temperature bridge (F4)
 
-The heat governor needs the CPU temperature, which Windows does not give a normal user. An elevated scheduled task, **"EvoDevo sensors"** (F7 installs it), runs `scripts\win\evodevo_sensors.ps1` in Windows PowerShell 5.1. Every 5 s it loads LibreHardwareMonitorLib, reads the CPU package temperature (Intel "CPU Package", AMD "Core (Tctl/Tdie)") and the hottest core, and writes them with a timestamp to `%ProgramData%\EvoDevo\sensors.json` (format `evodevo-sensors-v1`). If it cannot read a temperature (driver missing or blocked, unsupported CPU, library missing or not the pinned build) it writes `"status": "unavailable"` with the reason and keeps trying. The scheduler reads the file; a reading older than 30 s counts as none. After 5 minutes without a reading the governor sends one alert and falls back to duty cycling (40 min on, 10 min all frozen, at most the day worker count).
+The heat governor needs the CPU temperature, which Windows does not give a normal user. An elevated scheduled task, **"EvoDevo sensors"** (`install.ps1` installs it, section 0), runs `scripts\win\evodevo_sensors.ps1` in Windows PowerShell 5.1. Every 5 s it loads LibreHardwareMonitorLib, reads the CPU package temperature (Intel "CPU Package", AMD "Core (Tctl/Tdie)") and the hottest core, and writes them with a timestamp to `%ProgramData%\EvoDevo\sensors.json` (format `evodevo-sensors-v1`). If it cannot read a temperature (driver missing or blocked, unsupported CPU, library missing or not the pinned build) it writes `"status": "unavailable"` with the reason and keeps trying. The scheduler reads the file; a reading older than 30 s counts as none. After 5 minutes without a reading the governor sends one alert and falls back to duty cycling (40 min on, 10 min all frozen, at most the day worker count).
 
 **Pinned downloads** (both hashes checked against a download on 2026-11-26; GitHub reports the same digests):
 
@@ -302,7 +325,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\win\evodevo_sens
 Get-Content "$env:ProgramData\EvoDevo\sensors.json"      # "status": "ok", "package_c": ..., "hottest_core_c": ...
 ```
 
-The scheduled task (F7) runs the same command without `-Once`, at startup, as an administrator ("Run with highest privileges"), restarting on failure. A named mutex keeps it to one copy. `ctl stop-oa` ends the task (`schtasks /End /TN "EvoDevo sensors"`) and `ctl resume-after-oa` starts it again (`schtasks /Run`); until F7 has installed it, both say "not configured". The PawnIO driver itself stays installed while the task is stopped. Whether the online-assessment proctoring software objects to an installed PawnIO driver is not known; check on the first laptop.
+The scheduled task runs the same command without `-Once`, at logon, as SYSTEM with highest privileges, restarting on failure. A named mutex keeps it to one copy. `ctl stop-oa` ends the task (`schtasks /End /TN "EvoDevo sensors"`) and `ctl resume-after-oa` starts it again (`schtasks /Run`); without the task, both say "not configured". The PawnIO driver itself stays installed while the task is stopped. Whether the online-assessment proctoring software objects to an installed PawnIO driver is not known; check on the first laptop.
 
 **S2 additions:**
 - `-Once` gives `"status": "ok"` and a plausible temperature on each laptop (Intel msi and acer: "CPU Package"; AMD lenovo: "Core (Tctl/Tdie)");

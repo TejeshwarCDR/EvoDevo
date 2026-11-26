@@ -25,6 +25,17 @@ check replays the ledger to that revision, so later moves never invalidate it.
 Units added to a machine after its first config go into a new revision
 (``campaign_a3_acer_r2.yaml``, campaign ``a3-acer-r2``); units released from it
 are drained at run time (``amend3 release``) and its config stays as it was.
+
+Rehearsals (F7). ``amend3 derive --machine M --rehearsal SPEC --out DIR`` with
+an ``evodevo-a3-rehearsal-v2`` spec writes a REHEARSAL plan of the same shape
+(same units, queue, phases, screens and blocks) under ``results/``, with tiny
+budgets from the spec, one rehearsal cutoff, campaign ``rehearsal-a3-M``, and
+an optional ledger copy (``--ledger``) and imported-decisions directory
+(``--imported``) that are never the registered ones. The plan's
+``design.rehearsal`` block makes its screens judge synthetic measurements
+(``screen_outcomes``) with the registered rules, and its resolved E3 phases
+train at the rehearsal budget. It launches only with ``--rehearsal``. Nothing
+here changes a production derive: without a spec every path below is the F6 one.
 """
 from __future__ import annotations
 
@@ -58,27 +69,78 @@ PROJECTION = {"rule": "p95_finish_before_cutoff", "source": "campaign.local.yaml
               "missing": "stop with a HIGH alert; never a silent skip"}
 
 
+REHEARSAL = "REHEARSAL"
+REHEARSAL_FORMAT = "evodevo-a3-rehearsal-v2"
+REHEARSAL_COUNTS = ("ppo_timesteps", "eval_budget", "population_size", "offspring_size", "reeval_trainings",
+                    "timeout_s")
+SCREEN_OUTCOMES = ("pass", "floor", "ceiling")
+
+
 class AllocError(ValueError):
     """A machine config that cannot be derived from the ledger and its inputs."""
 
 
+def load_rehearsal(path) -> dict:
+    """An F7 rehearsal spec: the machine's registered shape with tiny budgets.
+
+    Keys (exactly): format, label, ppo_timesteps, eval_budget, population_size,
+    offspring_size, reeval_trainings, timeout_s (CPU seconds for every training),
+    cutoff (one ISO instant for every unit) and screen_outcomes ({task: pass |
+    floor | ceiling}, the synthetic measurements a rehearsal screen judges)."""
+    spec = json.loads(resolve_path(path).read_text(encoding="utf-8"))
+    if spec.get("format") != REHEARSAL_FORMAT or spec.get("label") != REHEARSAL:
+        raise AllocError(f"{path}: not a {REHEARSAL_FORMAT} spec labelled {REHEARSAL}")
+    expected = {"format", "label", "cutoff", "screen_outcomes", *REHEARSAL_COUNTS}
+    if set(spec) != expected:
+        raise AllocError(f"{path}: rehearsal spec keys must be exactly {sorted(expected)}")
+    amend3.parse_instant(spec["cutoff"])
+    for key in REHEARSAL_COUNTS:
+        if not isinstance(spec[key], int) or isinstance(spec[key], bool) or spec[key] < 1:
+            raise AllocError(f"{path}: {key} must be a positive integer")
+    if spec["eval_budget"] < spec["population_size"] or \
+            (spec["eval_budget"] - spec["population_size"]) % spec["offspring_size"]:
+        raise AllocError(f"{path}: eval_budget must be population_size plus whole offspring generations")
+    outcomes = spec["screen_outcomes"]
+    if not isinstance(outcomes, dict) or any(v not in SCREEN_OUTCOMES for v in outcomes.values()):
+        raise AllocError(f"{path}: screen_outcomes must map tasks to one of {list(SCREEN_OUTCOMES)}")
+    return spec
+
+
+def rehearsal_dir(output_root) -> Path:
+    from .a3_derive import rehearsal_output_dir
+    return rehearsal_output_dir(output_root)
+
+
+def rehearsal_input(path, what) -> Path:
+    """A rehearsal's own ledger or imported-decisions directory: never the registered one, always under results/."""
+    from .a3_derive import REHEARSAL_BASE
+    resolved = resolve_path(path).resolve()
+    if not resolved.is_relative_to(Path(REHEARSAL_BASE).resolve()):
+        raise AllocError(f"a rehearsal {what} must be under {REHEARSAL_BASE}, not {resolved}")
+    return resolved
+
+
 # --- paths ---------------------------------------------------------------------------------------
 
-def paths(machine, revision=1, output_root=ROOT):
+def paths(machine, revision=1, output_root=ROOT, rehearsal=False):
     root = Path(output_root)
     suffix = "" if revision == 1 else f"_r{revision}"
+    if rehearsal:
+        return (root / f"campaign_a3_{machine}{suffix}_{REHEARSAL}.yaml",
+                root / f"A3_{machine.upper()}{suffix.upper()}_{REHEARSAL}_DECISIONS.json")
     return (root / f"evodevo/experiments/configs/campaign_a3_{machine}{suffix}.yaml",
             root / f"docs/campaign_prep/a3/A3_{machine.upper()}{suffix.upper()}_DECISIONS.json")
 
 
-def campaign_id(machine, revision):
-    return f"a3-{machine}" if revision == 1 else f"a3-{machine}-r{revision}"
+def campaign_id(machine, revision, rehearsal=False):
+    base = f"rehearsal-a3-{machine}" if rehearsal else f"a3-{machine}"
+    return base if revision == 1 else f"{base}-r{revision}"
 
 
-def existing_revisions(machine, output_root=ROOT):
+def existing_revisions(machine, output_root=ROOT, rehearsal=False):
     found = {}
     for revision in range(1, 100):
-        _config, record = paths(machine, revision, output_root)
+        _config, record = paths(machine, revision, output_root, rehearsal)
         if not record.is_file():
             break
         found[revision] = json.loads(record.read_text(encoding="utf-8"))
@@ -120,28 +182,37 @@ def selected_task(record: dict, slot_primary: str):
     return (record.get("selected") or {}).get(slot_primary)
 
 
-def _check_screen_record(record, path, allow_test):
+def _check_screen_record(record, path, allow_test, rehearsal=False):
     if record.get("format") != SCREEN_FORMAT or record.get("status") != "FINAL":
         raise AllocError(f"{path}: not FINAL screen decisions")
+    if rehearsal:
+        if record.get("label") != REHEARSAL:
+            raise AllocError(f"{path}: a rehearsal derives only from REHEARSAL screen decisions "
+                             f"(not {record.get('label')!r})")
+        return
     if record.get("label") != "PRODUCTION" and not allow_test:
         raise AllocError(f"{path}: production screen decisions required (not {record.get('label')!r})")
 
 
-def resolve_phase(pending: dict, record: dict, grid_path, cache) -> dict | None:
-    """A pending E3 phase made concrete from its screen's decisions (None: slot not run)."""
+def resolve_phase(pending: dict, record: dict, grid_path, cache, rehearsal=None) -> dict | None:
+    """A pending E3 phase made concrete from its screen's decisions (None: slot not run).
+
+    ``rehearsal`` (an F7 plan's ``design.rehearsal``): the decided task and K
+    at the rehearsal's tiny PPO budget and timeout."""
     task = selected_task(record, pending["primary"])
     if task is None:
         return None
     decision = record["tasks"][task]
     if not decision.get("passed"):
         raise AllocError(f"{pending['screen']}: selected task {task} did not pass its gates")
+    timesteps = int(decision["ppo_timesteps"]) if rehearsal is None else int(rehearsal["ppo_timesteps"])
     phase = {"id": pending["id"], "task": task, "arms": list(pending["arms"]), "seeds": list(pending["seeds"]),
-             "eval_budget": int(pending["eval_budget"]), "ppo_timesteps": int(decision["ppo_timesteps"]),
+             "eval_budget": int(pending["eval_budget"]), "ppo_timesteps": timesteps,
              "ppo_seeds": int(decision["ppo_seeds"]), "grid": int(pending["grid"]),
              "from_screen": pending["screen"], "slot": pending["slot"], "block": pending["block"]}
     phase["runs"] = _run_configs(phase, grid_path, cache, pending.get("population_size", 15),
                                  pending.get("offspring_size", 15))
-    phase["timeout_s"] = screen_timeout(decision)
+    phase["timeout_s"] = screen_timeout(decision) if rehearsal is None else float(rehearsal["timeout_s"])
     return phase
 
 
@@ -157,7 +228,7 @@ def resolve(spec: dict, records: dict, grid_path=None) -> dict:
         if record is None:
             remaining.append(pending)
             continue
-        phase = resolve_phase(pending, record, grid_path, spec["cache_enabled"])
+        phase = resolve_phase(pending, record, grid_path, spec["cache_enabled"], design.get("rehearsal"))
         if phase is None:
             remaining.append({**pending, "unrunnable": "no candidate task passed screening"})
             continue
@@ -200,9 +271,16 @@ def _run_key_group(unit):
 
 def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNITS_PATH,
            ledger_path=a3_ledger.LEDGER_PATH, grid=DEFAULT_GRID, lab_estimate=DEFAULT_LAB, bench=None,
-           output_root=ROOT, imported_root=IMPORTED, commit=None, allow_test=False):
+           output_root=ROOT, imported_root=IMPORTED, commit=None, allow_test=False, rehearsal=None):
     if machine not in MACHINES:
         raise AllocError(f"unknown machine {machine!r}; derive builds {list(MACHINES)}")
+    # F7: a rehearsal spec (evodevo-a3-rehearsal-v2) gives the same shape with tiny budgets.
+    rspec = load_rehearsal(rehearsal) if rehearsal is not None else None
+    if rspec is not None:
+        if resolve_path(ledger_path).resolve() != a3_ledger.LEDGER_PATH.resolve():
+            ledger_path = rehearsal_input(ledger_path, "ledger")
+        if Path(imported_root).resolve() != Path(IMPORTED).resolve():
+            imported_root = rehearsal_input(imported_root, "imported-decisions directory")
     units_path, ledger_path = resolve_path(units_path), resolve_path(ledger_path)
     grid_path, estimate_path = resolve_path(grid), resolve_path(lab_estimate)
     units = a3_units.load(units_path)
@@ -215,7 +293,7 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     queue = a3_ledger.machine_queue(ledger, machine, ledger_revision)
     earlier = set()
     if revision > 1:
-        records = existing_revisions(machine, output_root)
+        records = existing_revisions(machine, output_root, rspec is not None)
         for r in range(1, revision):
             if r not in records:
                 raise AllocError(f"{machine} revision {revision} needs revision {r} first")
@@ -243,6 +321,8 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     screens_here = {u for u, _ in queue if catalog[u]["kind"] == "screen"}
     phase_of_run = {}
     b18_record = None
+    rehearsal_block = None if rspec is None else {
+        k: rspec[k] for k in (*REHEARSAL_COUNTS, "screen_outcomes")}
 
     def unique(key):
         base, n = key, 2
@@ -258,7 +338,7 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
             screens.append({"id": unit["id"], "slot": unit["slot"], "label": label, "primary": unit["task"],
                             "fallback": unit["fallback"], "grid": unit["grid"]})
             sequence.append(unit["id"])
-            cutoffs[unit["id"]] = unit["cutoff"]
+            cutoffs[unit["id"]] = unit["cutoff"] if rspec is None else rspec["cutoff"]
             unit_map[unit["id"]] = {"key": unit["id"], "kind": "screen"}
             index += 1
             continue
@@ -286,11 +366,15 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
                 raise AllocError(f"{machine}: re-evaluation units {sorted(wanted)} must cover exactly the runs "
                                  f"of their phases {source_phases}")
             timeout = a2_timeouts[A2_TIMEOUT_KEYS[(unit["task"], "reevaluation")]]
-            stages.append({"id": key, "task": unit["task"], "n": unit["ppo"]["trainings"],
-                           "seed_base": unit["ppo"]["seed_base"], "budget": unit["ppo"]["timesteps"],
-                           "sources": [{"phase": p} for p in source_phases], "timeout_s": timeout})
+            stage = {"id": key, "task": unit["task"], "n": unit["ppo"]["trainings"],
+                     "seed_base": unit["ppo"]["seed_base"], "budget": unit["ppo"]["timesteps"],
+                     "sources": [{"phase": p} for p in source_phases], "timeout_s": timeout}
+            if rspec is not None:
+                stage.update(n=rspec["reeval_trainings"], budget=rspec["ppo_timesteps"],
+                             timeout_s=float(rspec["timeout_s"]))
+            stages.append(stage)
             sequence.append(key)
-            cutoffs[key] = unit["cutoff"]
+            cutoffs[key] = unit["cutoff"] if rspec is None else rspec["cutoff"]
             for u in group:
                 unit_map[u["id"]] = {"key": key, "kind": "reevaluation", "arm": u["arm"], "seed": u["seed"]}
             continue
@@ -302,6 +386,9 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
                         "primary": unit["candidates"][0], "fallback": unit["candidates"][1],
                         "arms": arms, "seeds": seeds, "eval_budget": unit["evaluation_budget"],
                         "grid": unit["grid"], "block": unit["block"]}
+            if rspec is not None:
+                template.update(eval_budget=rspec["eval_budget"], population_size=rspec["population_size"],
+                                offspring_size=rspec["offspring_size"])
             if len(group) != len(arms) * len(seeds):
                 raise AllocError(f"{machine}: {key} must hold every arm for each of its seeds")
             if screen_id in screens_here:
@@ -313,10 +400,10 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
                 if record is None:
                     raise AllocError(f"{machine}: {screen_id} decisions are not imported "
                                      "(amend3 import-decisions on the Mac first)")
-                _check_screen_record(record, path, allow_test)
+                _check_screen_record(record, path, allow_test, rspec is not None)
                 imported[screen_id] = rel(path)
                 sources.append(path)
-                phase = resolve_phase(template, record, grid_path, cache)
+                phase = resolve_phase(template, record, grid_path, cache, rehearsal_block)
                 if phase is None:
                     raise AllocError(f"{machine}: no task passed {screen_id}; its units cannot be derived")
                 phases.append(phase)
@@ -330,7 +417,10 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
             if len(arms) != 1 and len(group) != len(arms) * len(seeds):
                 raise AllocError(f"{machine}: phase must hold every arm for each of its seeds")
             budget = unit["evaluation_budget"]
-            if unit["experiment"] == "E4":
+            if rspec is not None:
+                # F7 rehearsal: E4 takes the rehearsal budget; B18 needs no benchmark.
+                budget, timeout = rspec["eval_budget"], float(rspec["timeout_s"])
+            elif unit["experiment"] == "E4":
                 if bench is None:
                     raise AllocError("E4 needs the B18 benchmark (--bench); its source machine is open "
                                      "(F1 open question 1)")
@@ -352,22 +442,29 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
             key = unique(f"{unit['task']}:g{unit['grid']}:{seeds_text(seeds)}")
             phase = {"id": key, "task": unit["task"], "arms": arms, "seeds": seeds, "eval_budget": int(budget),
                      "ppo_timesteps": unit["ppo"]["timesteps"], "ppo_seeds": unit["ppo"]["K"], "grid": unit["grid"]}
-            phase["runs"] = _run_configs(phase, grid_path, cache)
+            if rspec is not None:
+                phase["ppo_timesteps"] = rspec["ppo_timesteps"]
+                phase["runs"] = _run_configs(phase, grid_path, cache, rspec["population_size"],
+                                             rspec["offspring_size"])
+            else:
+                phase["runs"] = _run_configs(phase, grid_path, cache)
             phase["timeout_s"] = timeout
             phases.append(phase)
         sequence.append(key)
-        cutoffs[key] = unit["cutoff"]
+        cutoffs[key] = unit["cutoff"] if rspec is None else rspec["cutoff"]
         for u in group:
             unit_map[u["id"]] = {"key": key, "kind": "run", "arm": u["arm"], "seed": u["seed"]}
             phase_of_run[u["id"]] = key
     lock = plan_lock(phases)
     stop = max(cutoffs.values(), key=lambda text: amend3.parse_instant(text))
-    design = {"format_version": 2, "machine": machine, "campaign_id": campaign_id(machine, revision),
+    design = {"format_version": 2, "machine": machine, "campaign_id": campaign_id(machine, revision, rspec is not None),
               "revision": revision, "workers": None, "plan_start": None,
               "phases": phases, "stages": stages, "screens": screens, "pending_phases": pending,
               "sequence": sequence, "stage_conditions": {}, "block_p95_h": {}, "phase_dependencies": dependencies,
               "unit_cutoffs": cutoffs, "units": unit_map, "projection": PROJECTION,
               "grid_decisions": rel(grid_path), "lock_hash": lock, "ranking": "invalid_below_valid"}
+    if rehearsal_block is not None:
+        design["rehearsal"] = rehearsal_block
     spec = {"cache_enabled": cache, "stop_dispatch_at": stop, "block_start_rule": "p95_finish_before_stop",
             "design": design}
     sources += [ROOT / p for p in ("evodevo/experiments/benchmark.py", "evodevo/experiments/grid_settings.py",
@@ -380,13 +477,22 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     test_input = any(json.loads(Path(resolve_path(p)).read_text(encoding="utf-8")).get("label") != "PRODUCTION"
                      for p in imported.values()) or (b18_record is not None and b18_record.get("label") != "PRODUCTION")
     label = "TEST" if test_input else "PRODUCTION"
+    if rspec is not None:
+        label = REHEARSAL
+        sources.append(resolve_path(rehearsal))
+        applied.append(f"{REHEARSAL}: the {machine} shape with tiny budgets ({rspec['ppo_timesteps']} PPO steps, "
+                       f"{rspec['eval_budget']} evaluations, population {rspec['population_size']}, offspring "
+                       f"{rspec['offspring_size']}, {rspec['reeval_trainings']} re-evaluation trainings, "
+                       f"{rspec['timeout_s']} s CPU timeouts) and one cutoff {rspec['cutoff']}; screens judge "
+                       "synthetic measurements with the registered rules; not a registered plan")
     if screens:
         applied.append("Screens " + ", ".join(s["id"] for s in screens) + ": decisions applied by the registered "
                        "rules after the screen, locked in the run state, then fixed for every machine")
     if imported:
         applied.append("Imported screen decisions: " + ", ".join(f"{k} ({v})" for k, v in sorted(imported.items())))
     record = {"format": FORMAT, "status": "FINAL", "label": label, "machine": machine,
-              "machine_os": a3_units.MACHINES[machine]["os"], "campaign_id": campaign_id(machine, revision),
+              "machine_os": a3_units.MACHINES[machine]["os"],
+              "campaign_id": campaign_id(machine, revision, rspec is not None),
               "revision": revision, "ledger_revision": ledger_revision,
               "units": [u for u, _ in queue], "queue": [[u, s] for u, s in queue],
               "commit": commit or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
@@ -394,7 +500,9 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
               "arguments": {"machine": machine, "revision": revision, "ledger_revision": ledger_revision,
                             "units_path": rel(units_path), "ledger_path": rel(ledger_path), "grid": rel(grid_path),
                             "lab_estimate": rel(estimate_path),
-                            "bench": rel(resolve_path(bench)) if bench is not None else None},
+                            "bench": rel(resolve_path(bench)) if bench is not None else None,
+                            **({"rehearsal": rel(resolve_path(rehearsal)), "imported_root": rel(Path(imported_root)),
+                                "output_root": rel(Path(output_root))} if rspec is not None else {})},
               "imported_decisions": imported, "rules_applied": applied, "lock_hash": lock,
               "lock_hash_note": "over resolved phases only; pending phases are locked after their screen",
               "collision_check": units_collision_check(units), "campaign_spec": spec}
@@ -462,8 +570,12 @@ def render_md(record):
 def write(machine, *, revision=None, output_root=ROOT, **kwargs):
     """Derive and write a machine's config. Without ``revision``: the first
     config, or a new revision when units were added since the last one, or an
-    identical rewrite of the last one."""
-    existing = existing_revisions(machine, output_root)
+    identical rewrite of the last one. With ``rehearsal`` (F7) the plan goes
+    under ``output_root``, which must be inside results/."""
+    rehearsal = kwargs.get("rehearsal") is not None
+    if rehearsal:
+        output_root = rehearsal_dir(output_root)
+    existing = existing_revisions(machine, output_root, rehearsal)
     if revision is None:
         units_path = resolve_path(kwargs.get("units_path", a3_units.UNITS_PATH))
         ledger_path = resolve_path(kwargs.get("ledger_path", a3_ledger.LEDGER_PATH))
@@ -479,7 +591,7 @@ def write(machine, *, revision=None, output_root=ROOT, **kwargs):
     elif revision in existing:
         kwargs.setdefault("ledger_revision", existing[revision]["ledger_revision"])
     record = derive(machine, revision=revision, output_root=output_root, **kwargs)
-    config_path, record_path = paths(machine, revision, output_root)
+    config_path, record_path = paths(machine, revision, output_root, rehearsal)
     write_json(record_path, record)
     config_path.parent.mkdir(parents=True, exist_ok=True)
     platform_files.atomic_write_text(config_path, render_yaml(record, record_path))
@@ -490,6 +602,9 @@ def write(machine, *, revision=None, output_root=ROOT, **kwargs):
 def _arguments(record, **overrides):
     args = dict(record["arguments"])
     args.pop("machine")
+    for key in ("imported_root", "output_root"):  # F7 rehearsal records only
+        if key in args:
+            args[key] = resolve_path(args[key])
     args.update(overrides)
     return args
 
@@ -504,28 +619,37 @@ def verify_record(benchmark, record, path, allow_test=False, imported_root=IMPOR
     for p, digest in record["inputs"].items():
         if not resolve_path(p).is_file() or sha256(resolve_path(p)) != digest:
             raise AllocError(f"A3 input changed: {p}")
-    fresh = derive(record["machine"], **_arguments(record), commit=record["commit"], allow_test=allow_test,
-                   imported_root=imported_root)
+    arguments = _arguments(record)
+    arguments.setdefault("imported_root", imported_root)
+    fresh = derive(record["machine"], **arguments, commit=record["commit"], allow_test=allow_test)
     if fresh != record:
         raise AllocError(f"{path}: A3 decision record differs from canonical derivation")
 
 
-def check(machine, *, revision=None, output_root=ROOT, allow_test=False, imported_root=IMPORTED, **paths_kwargs):
-    """Byte-for-byte check of every revision (or one) of a machine's config."""
+def check(machine, *, revision=None, output_root=ROOT, allow_test=False, imported_root=IMPORTED, rehearsal=False,
+          **paths_kwargs):
+    """Byte-for-byte check of every revision (or one) of a machine's config
+    (``rehearsal``: the F7 REHEARSAL plans under ``output_root``)."""
     problems = []
     paths_kwargs.pop("commit", None)  # a check always re-derives with the recorded commit
-    existing = existing_revisions(machine, output_root)
+    existing = existing_revisions(machine, output_root, rehearsal)
     if not existing:
-        return [f"{machine}: no derived config at {paths(machine, 1, output_root)[1]}"]
+        return [f"{machine}: no derived config at {paths(machine, 1, output_root, rehearsal)[1]}"]
     for r, record in existing.items():
         if revision is not None and r != revision:
             continue
-        config_path, record_path = paths(machine, r, output_root)
+        config_path, record_path = paths(machine, r, output_root, rehearsal)
+        if rehearsal != (record.get("label") == REHEARSAL):
+            problems.append(f"{record_path}: label {record.get('label')!r} in a "
+                            f"{'rehearsal' if rehearsal else 'registered'} location")
+            continue
         try:
             if record.get("format") != FORMAT:
                 raise AllocError(f"{record_path}: not a {FORMAT} record")
-            fresh = derive(machine, **_arguments(record, **paths_kwargs), output_root=output_root,
-                           commit=record["commit"], allow_test=allow_test, imported_root=imported_root)
+            arguments = _arguments(record, **paths_kwargs)
+            arguments.setdefault("imported_root", imported_root)
+            arguments.setdefault("output_root", output_root)
+            fresh = derive(machine, **arguments, commit=record["commit"], allow_test=allow_test or rehearsal)
             expected = {record_path: dump(fresh), record_path.with_suffix(".md"): render_md(fresh),
                         config_path: render_yaml(fresh, record_path)}
             problems += [f"{p}: differs byte-for-byte from derivation (hand edit?)"

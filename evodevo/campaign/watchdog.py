@@ -302,9 +302,20 @@ class Watchdog:
             return False
         if not force and attempt is not None and (last is None or attempt > last) and now - attempt < HEARTBEAT_RETRY_S:
             return False
-        self.state["last_heartbeat_attempt"] = now
         try:
             payload = self.heartbeat_payload(now)
+        except Exception as exc:  # noqa: BLE001 -- retried later; never fatal
+            self.state["last_heartbeat_attempt"] = now
+            self.state["last_heartbeat_error"] = {"ts": now, "error": f"{type(exc).__name__}: {exc}"}
+            self.out(f"{self.when(now)} heartbeat NOT sent ({type(exc).__name__}: {exc})")
+            return False
+        if payload.get("state") is None and not force:
+            # F7: the scheduler has written neither its manifest nor its intent yet (a watchdog started
+            # with the launch). A stateless beat would hide a machine that dies before the next one from
+            # the fleet check's silence rule, which needs RUNNING; wait for the next tick instead.
+            return False
+        self.state["last_heartbeat_attempt"] = now
+        try:
             if self.heartbeat_sender is not None:
                 self.heartbeat_sender(self.config, payload)
             else:
