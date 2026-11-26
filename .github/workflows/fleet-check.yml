@@ -1,0 +1,77 @@
+# EvoDevo cloud fleet check (Amendment 3, F5).
+#
+# Reads each machine's latest heartbeat from its ntfy heartbeat topic and posts
+# to FLEET_TOPIC: a daily summary at 12:30 UTC (18:00 IST), and HIGH alerts
+# (silent machine, long stop, long freeze, no trainings in 24 h) from every run.
+# Topics are repository secrets; a missing one means "machine not configured yet".
+# The script is standard library only: no dependencies are installed.
+#
+# Note: GitHub runs scheduled workflows only from the default branch, and lists
+# workflow_dispatch only for workflows present there.
+name: fleet-check
+
+on:
+  schedule:
+    - cron: "30 12 * * *"   # 18:00 IST: fleet summary + alert checks
+    - cron: "0 */2 * * *"   # every 2 hours: alert (silence) checks only
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "summary (post the fleet summary) or check (alerts only)"
+        type: choice
+        options: [summary, check]
+        default: summary
+      dry_run:
+        description: "print what would be posted; post nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fleet-check
+  cancel-in-progress: false
+
+jobs:
+  fleet-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/fleet
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      # The alert repeat times and the last heartbeat seen per machine carry over
+      # between runs (ntfy.sh keeps messages for 12 h only).
+      - name: Restore fleet state
+        uses: actions/cache/restore@v4
+        with:
+          path: .fleet-state
+          key: fleet-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fleet-state-
+
+      - name: Run the fleet check
+        env:
+          HB_TOPIC_LAB: ${{ secrets.HB_TOPIC_LAB }}
+          HB_TOPIC_MSI: ${{ secrets.HB_TOPIC_MSI }}
+          HB_TOPIC_ACER: ${{ secrets.HB_TOPIC_ACER }}
+          HB_TOPIC_LENOVO: ${{ secrets.HB_TOPIC_LENOVO }}
+          FLEET_TOPIC: ${{ secrets.FLEET_TOPIC }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '30 12 * * *' && 'summary' || 'check') }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          mkdir -p .fleet-state
+          python3 -I .github/fleet/fleet_check.py --mode "$MODE" --state .fleet-state/state.json $DRY_RUN
+
+      - name: Save fleet state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .fleet-state
+          key: fleet-state-${{ github.run_id }}-${{ github.run_attempt }}
