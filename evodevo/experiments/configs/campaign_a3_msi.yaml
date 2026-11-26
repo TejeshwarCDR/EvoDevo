@@ -14,6 +14,51 @@ amendment3:
     phases:
     - arms:
       - direct_v
+      eval_budget: 300
+      grid: 5
+      id: UpStepper-v0:g5:s9
+      ppo_seeds: 2
+      ppo_timesteps: 1200000
+      runs:
+      - arm: direct_v
+        config:
+          cache_enabled: true
+          campaign_encoder_kwargs:
+            dev_steps: 100
+            init_condition: center_seed
+            mutation_rate: 0.15353558052434457
+          encoder: direct
+          eval_budget: 300
+          grid_shape:
+          - 5
+          - 5
+          grid_size: 5
+          min_actuators: 1
+          min_voxels: 3
+          offspring_size: 15
+          output_dir: results/runs
+          population_size: 15
+          ppo_eval_episodes: 1
+          ppo_seed_aggregation: max
+          ppo_seeds: 2
+          ppo_timesteps: 1200000
+          sampler:
+            child_max_tries: 10000
+            gen0_max_draws_per_valid: 10000000
+            gen0_sampler: rejection
+            kind: validity_filter
+          seed: 9
+          sentinel_fitness: -10.0
+          task: UpStepper-v0
+          use_crossover: false
+        seed: 9
+        task: UpStepper-v0
+      seeds:
+      - 9
+      task: UpStepper-v0
+      timeout_s: 15119.187441965214
+    - arms:
+      - direct_v
       eval_budget: 200
       grid: 5
       id: Walker-v0:g5:s0-4
@@ -193,51 +238,6 @@ amendment3:
       - 4
       task: Walker-v0
       timeout_s: 13013.800927747687
-    - arms:
-      - direct_v
-      eval_budget: 300
-      grid: 5
-      id: UpStepper-v0:g5:s9
-      ppo_seeds: 2
-      ppo_timesteps: 1200000
-      runs:
-      - arm: direct_v
-        config:
-          cache_enabled: true
-          campaign_encoder_kwargs:
-            dev_steps: 100
-            init_condition: center_seed
-            mutation_rate: 0.15353558052434457
-          encoder: direct
-          eval_budget: 300
-          grid_shape:
-          - 5
-          - 5
-          grid_size: 5
-          min_actuators: 1
-          min_voxels: 3
-          offspring_size: 15
-          output_dir: results/runs
-          population_size: 15
-          ppo_eval_episodes: 1
-          ppo_seed_aggregation: max
-          ppo_seeds: 2
-          ppo_timesteps: 1200000
-          sampler:
-            child_max_tries: 10000
-            gen0_max_draws_per_valid: 10000000
-            gen0_sampler: rejection
-            kind: validity_filter
-          seed: 9
-          sentinel_fitness: -10.0
-          task: UpStepper-v0
-          use_crossover: false
-        seed: 9
-        task: UpStepper-v0
-      seeds:
-      - 9
-      task: UpStepper-v0
-      timeout_s: 15119.187441965214
     plan_start: null
     projection:
       formula: trainings * seconds_per_training / (workers * utilization) + half a
@@ -256,9 +256,9 @@ amendment3:
       slot: pushing
     sequence:
     - S-Pusher
-    - Walker-v0:g5:s0-4
     - UpStepper-v0:g5:s9
     - reeval:UpStepper-v0:g5:s9
+    - Walker-v0:g5:s0-4
     stage_conditions: {}
     stages:
     - budget: 1200000
@@ -331,6 +331,6 @@ seeds:
 - 4
 - 9
 tasks:
-- Walker-v0
 - UpStepper-v0
+- Walker-v0
 - Pusher-v0
