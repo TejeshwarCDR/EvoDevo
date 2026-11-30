@@ -194,16 +194,17 @@ class Watchdog:
         path = self._outside_campaign(path)
         directory = os.path.dirname(path)
         os.makedirs(directory, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as handle:
-            temporary = handle.name
-            try:
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as handle:
+                temporary = handle.name
                 json.dump(state, handle, indent=2, sort_keys=True)
                 handle.flush()
                 os.fsync(handle.fileno())
-                platform_files.replace(temporary, path)
-            finally:
-                if os.path.exists(temporary):
-                    os.unlink(temporary)
+            platform_files.replace(temporary, path)
+        finally:
+            if temporary is not None and os.path.exists(temporary):
+                os.unlink(temporary)
 
     @property
     def campaign_id(self) -> str:
