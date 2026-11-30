@@ -410,11 +410,16 @@ class Watchdog:
         in_process = self._previous_tick is not None
         last = self._previous_tick if in_process else self.state.get("last_tick")
         self._previous_tick = now
-        if last is None or now - last < threshold:
+        boot = None if in_process else self.boot_reader()
+        previous_boot = self.state.get("boot_time")
+        if boot is not None:
+            self.state["boot_time"] = boot
+        rebooted = boot is not None and (
+            boot > previous_boot + BOOT_TOLERANCE_S if previous_boot is not None
+            else last is not None and boot > last + BOOT_TOLERANCE_S)
+        if last is None or (now - last < threshold and not rebooted):
             return None
         gap = now - last
-        boot = None if in_process else self.boot_reader()
-        rebooted = boot is not None and boot > last + BOOT_TOLERANCE_S
         if not in_process and not rebooted:
             # This watchdog was not running (stopped, or restarted by a relaunch): no sleep was observed.
             self.out(f"{self.when(now)} watchdog (re)started {_duration(gap)} after its last tick")

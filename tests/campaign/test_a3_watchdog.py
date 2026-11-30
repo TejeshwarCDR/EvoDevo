@@ -242,6 +242,36 @@ def test_persisted_tick_survives_restart_and_detects_one_reboot(tmp_path):
     assert not repeated
 
 
+def test_persisted_boot_detects_fast_reboot_without_repeating_on_restart(tmp_path):
+    clock = Clock(ist(2026, 11, 24, 9, 0))
+    _fake_campaign(tmp_path / "camp", heartbeat=clock.now)
+    old_tick = clock.now
+    dog, _sent = _dog(tmp_path, clock)
+    dog.boot_reader = lambda: old_tick - 3600
+    dog.detect_gaps = True
+    assert dog.check_gap(clock.now) is None
+    dog.state["last_tick"] = clock.now
+    dog._save_state()
+
+    # A normal quick reboot can finish before the five-minute sleep threshold,
+    # and can boot less than two minutes after the previous watchdog tick.
+    clock.now += 150
+    restarted, sent = _dog(tmp_path, clock)
+    restarted.boot_reader = lambda: old_tick + 30
+    restarted.detect_gaps = True
+    assert restarted.check_gap(clock.now) == {"kind": "reboot", "gap_s": 150}
+    assert len(sent) == 1 and "resumed after reboot" in sent[0][0]
+    restarted.state["last_tick"] = clock.now
+    restarted._save_state()
+
+    clock.now += 60
+    again, repeated = _dog(tmp_path, clock)
+    again.boot_reader = lambda: old_tick + 30
+    again.detect_gaps = True
+    assert again.check_gap(clock.now) is None
+    assert not repeated
+
+
 def test_a_failed_summary_is_retried_on_the_next_tick(tmp_path):
     clock = Clock(ist(2026, 11, 24, 9, 0))
     _fake_campaign(tmp_path / "camp", heartbeat=ist(2026, 11, 24, 18, 0))
