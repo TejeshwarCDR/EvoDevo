@@ -272,6 +272,22 @@ def test_persisted_boot_detects_fast_reboot_without_repeating_on_restart(tmp_pat
     assert not repeated
 
 
+def test_legacy_watchdog_keeps_its_existing_boot_gap_rule(tmp_path):
+    clock = Clock(ist(2026, 11, 24, 9, 0))
+    _fake_campaign(tmp_path / "camp", heartbeat=clock.now)
+    old_tick = clock.now
+    dog, sent = _dog(tmp_path, clock, legacy=True)
+    dog.state["last_tick"] = old_tick
+    dog.state["boot_time"] = old_tick - 3600
+    calls = []
+    dog.boot_reader = lambda: calls.append(True) or old_tick + 30
+    dog.detect_gaps = True
+    clock.now += 150
+    assert dog.check_gap(clock.now) is None
+    assert not calls and not sent
+    assert dog.state["boot_time"] == old_tick - 3600
+
+
 def test_a_failed_summary_is_retried_on_the_next_tick(tmp_path):
     clock = Clock(ist(2026, 11, 24, 9, 0))
     _fake_campaign(tmp_path / "camp", heartbeat=ist(2026, 11, 24, 18, 0))

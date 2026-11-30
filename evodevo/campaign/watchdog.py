@@ -410,9 +410,11 @@ class Watchdog:
         in_process = self._previous_tick is not None
         last = self._previous_tick if in_process else self.state.get("last_tick")
         self._previous_tick = now
+        if self.legacy and (last is None or now - last < threshold):
+            return None
         boot = None if in_process else self.boot_reader()
-        previous_boot = self.state.get("boot_time")
-        if boot is not None:
+        previous_boot = None if self.legacy else self.state.get("boot_time")
+        if boot is not None and not self.legacy:
             self.state["boot_time"] = boot
         rebooted = boot is not None and (
             boot > previous_boot + BOOT_TOLERANCE_S if previous_boot is not None
