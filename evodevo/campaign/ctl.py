@@ -319,6 +319,24 @@ def foreign_campaign_processes(table, a3_schedulers, a3_groups, *, exclude=(), s
     exclude = set(exclude)
     rows = [row for row in table or () if row["pid"] not in exclude and (scope is None or scope(row))
             and (alive is None or alive(row["pid"]))]
+    a3_schedulers = set(a3_schedulers)
+    if platform_base.is_windows():
+        # A Windows venv launcher may wait above the actual Python scheduler.
+        # Recognize only its verified parent chain with identical module args.
+        by_pid = {row["pid"]: row for row in rows}
+        for pid in tuple(a3_schedulers):
+            child = by_pid.get(pid)
+            seen = set()
+            while child and child["pid"] not in seen:
+                seen.add(child["pid"])
+                parent = by_pid.get(child["ppid"])
+                own_match = SCHEDULER_COMMAND.search(child["command"])
+                parent_match = SCHEDULER_COMMAND.search(parent["command"]) if parent else None
+                if not own_match or not parent_match or \
+                        child["command"][own_match.start():].strip() != parent["command"][parent_match.start():].strip():
+                    break
+                a3_schedulers.add(parent["pid"])
+                child = parent
     foreign = []
     for row in rows:
         command = row["command"]

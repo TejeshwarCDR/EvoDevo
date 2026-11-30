@@ -161,6 +161,22 @@ def test_b2_schedulers_and_launchers_of_other_campaigns_are_foreign():
     assert ctl.foreign_campaign_processes(table, {201, 101}, {200}, exclude={102}) == []
 
 
+@pytest.mark.parametrize("windows", [True, False])
+def test_b2_venv_shim_requires_windows_ancestry_and_identical_arguments(monkeypatch, windows):
+    monkeypatch.setattr(ctl.platform_base, "is_windows", lambda: windows)
+    arguments = "-m evodevo.campaign --config rehearsal.yaml --campaign-id rehearsal-a3-msi --rehearsal"
+    table = [
+        {"pid": 100, "ppid": 1, "pgid": None, "command": '"C:\\venv\\python.exe" ' + arguments},
+        {"pid": 101, "ppid": 100, "pgid": None, "command": '"C:\\native\\python.exe" ' + arguments},
+        {"pid": 200, "ppid": 1, "pgid": None, "command": "python " + arguments},
+        {"pid": 300, "ppid": 1, "pgid": None, "command": A2_SCHEDULER},
+        {"pid": 301, "ppid": 300, "pgid": None, "command": "python " + arguments},
+        {"pid": 400, "ppid": 1, "pgid": None, "command": "bash scripts/campaign/run_campaign.sh"},
+    ]
+    foreign = ctl.foreign_campaign_processes(table, {101, 301}, set())
+    assert [pid for pid, _ in foreign] == ([200, 300, 400] if windows else [100, 200, 300, 400])
+
+
 def test_b2_stop_oa_refuses_and_ends_nothing_while_an_a2_campaign_runs(tmp_path, notify_config):
     """B2: with a live non-A3 scheduler, stop-oa exits 2, ends nothing and changes no intent."""
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
