@@ -293,7 +293,7 @@
     "rule": "one run key per unit and candidate task",
     "run_keys": 107
   },
-  "commit": "a082c5349b75cd423803e5743d7a2a6bc8f60353",
+  "commit": "ceabf082e50fed1daccac221d1e6c41364f0fbaa",
   "format": "evodevo-a3-machine-decisions-v2",
   "imported_decisions": {},
   "inputs": {
@@ -438,7 +438,7 @@
     "evodevo/experiments/run_experiment.py": "425394a35c0036a26e8197eda16e6df7046202415d42e51247e5e5b455cfde7b",
     "evodevo/extension/__init__.py": "7421adb23d1d7c5b005ef8c16da3d7901d3d6fc36d0483e80f78a9ce7caab03d",
     "evodevo/extension/__main__.py": "4becdb406e416b0bc5546d872412670dd7f3a1e145ff3029faa94311923cae7b",
-    "evodevo/extension/a3_alloc.py": "84f8f7ead5ebcf295f148f229eec4a14fcfed1672bd6d69878e21e986d2f99d4",
+    "evodevo/extension/a3_alloc.py": "547af5901daf1b6c6762d4b81e2031281cb3899318bc893dc73987fef875025f",
     "evodevo/extension/a3_cli.py": "b73498982cd27281b08fe25eb28ece8c926891f069b321e2cbdf9304e785f5d6",
     "evodevo/extension/a3_derive.py": "0bc2e9da59c53ea8ab512f353264738fc609137ada3e59b3a8181b4ae0d4d0eb",
     "evodevo/extension/a3_headroom.py": "0be6fce9cea2535ba5ef842feeb3222564d5401493ea2e2592264d545c40e5cf",

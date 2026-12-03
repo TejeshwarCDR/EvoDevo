@@ -160,11 +160,12 @@ def test_the_cli_routes_v2_specs_and_ledger_copies_never_touch_the_registered_le
     registered = LEDGER_PATH.read_bytes()
     ledger = rehearsal.tmp / "ledger.json"  # the CLI reads the registered units file: copy the real ledger
     ledger.write_bytes(registered)
-    assert main(["derive", "--machine", "lenovo", "--rehearsal", str(rehearsal.spec), "--out", str(rehearsal.out),
+    # RA1: lenovo has no units at the registered ledger's latest revision; acer runs only S-Carrier.
+    assert main(["derive", "--machine", "acer", "--rehearsal", str(rehearsal.spec), "--out", str(rehearsal.out),
                  "--ledger", str(ledger)]) == 0
-    assert "rehearsal-a3-lenovo: revision 1" in capsys.readouterr().out
-    assert main(["check", "--machine", "lenovo", "--rehearsal-dir", str(rehearsal.out)]) == 0
-    assert "rehearsal-a3-lenovo: byte-for-byte check PASS" in capsys.readouterr().out
+    assert "rehearsal-a3-acer: revision 1" in capsys.readouterr().out
+    assert main(["check", "--machine", "acer", "--rehearsal-dir", str(rehearsal.out)]) == 0
+    assert "rehearsal-a3-acer: byte-for-byte check PASS" in capsys.readouterr().out
     assert main(["reassign", "--units", "U-UpStepper-direct_v-s3,R-UpStepper-direct_v-s3", "--to", "msi",
                  "--reason", "F7 test", "--ledger", str(ledger)]) == 0
     assert "rehearsal ledger" in capsys.readouterr().out

@@ -329,10 +329,11 @@ def test_replace_top_level_block_appends_when_absent_and_keeps_what_follows():
 
 @pytest.fixture
 def plans(monkeypatch):
-    """The committed laptop configs, built without their decision-record check (this is about limits)."""
+    """The committed revision-1 laptop configs, built without their decision-record check (this is about
+    limits). RA1: acer's latest config is revision 2 (S-Carrier only); revision 1 keeps the UpStepper blocks."""
     import evodevo.campaign.plan as plan_module
     monkeypatch.setattr(plan_module, "verify_decision_record", lambda *a, **k: None)
-    return {m: a3_headroom.machine_config(m) for m in ("acer", "msi", "lenovo")}
+    return {m: a3_alloc.paths(m, 1)[0] for m in ("acer", "msi", "lenovo")}
 
 
 def _limits(config):
@@ -362,7 +363,7 @@ def test_bench_reports_cpu_headroom_and_writes_the_block(plans, tmp_path):
     local = tmp_path / "campaign.local.yaml"
     local.write_text(LOCAL)
     lines = []
-    args = SimpleNamespace(machine="acer", config=None, local_config=local, write_local_throughput=True,
+    args = SimpleNamespace(machine="acer", config=plans["acer"], local_config=local, write_local_throughput=True,
                            out=tmp_path / "bench.json")
     assert amend3.bench_report(BENCH, args, out=lines.append) == 0
     text = "\n".join(lines)
@@ -428,6 +429,14 @@ def test_the_windows_dry_run_warns_when_cpu_headroom_is_below_two(plans, tmp_pat
     assert ok[0] == "PASS" and "UpStepper-v0:g5:s0-3 3.0" in ok[1]
     low = a3_launch.check_cpu_headroom(_dry_args(tmp_path, plans["acer"], block % (limit / 1.2 / 1.5)))
     assert low[0] == "WARN" and "below 2" in low[1] and "1.50" in low[1]
+
+
+def test_ra1_acer_latest_config_is_the_screen_only_revision(plans, tmp_path):
+    latest = a3_headroom.machine_config("acer")
+    assert latest == a3_alloc.paths("acer", 2)[0] and _limits(latest) == []
+    status, text = a3_launch.check_throughput(_dry_args(tmp_path, latest, LOCAL))
+    assert status == "INFO" and "no training blocks" in text
+    assert a3_launch.check_cpu_headroom(_dry_args(tmp_path, latest, LOCAL))[0] == "PASS"
     unknown = LOCAL + 'throughput:\n  seconds_per_million_steps:\n    "UpStepper-v0|5": {mean: 3000, sd: 60}\n'
     status, text = a3_launch.check_cpu_headroom(_dry_args(tmp_path, plans["acer"], unknown))
     assert status == "WARN" and "no cpu_mean" in text
