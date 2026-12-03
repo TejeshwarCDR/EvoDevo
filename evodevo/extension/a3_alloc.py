@@ -523,6 +523,22 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     return record
 
 
+def _screen_slot_template(record):
+    """RA-1: a plan whose only units are screens (its blocks run elsewhere or are unassigned) has no
+    phase to take the YAML's shared encoder factors from; take them from the first screen's slot,
+    as a pending block 1 of that slot would. Only the YAML header uses this: encoders and seeds stay
+    empty and the plan (amendment3 block) is unchanged."""
+    screen = record["campaign_spec"]["design"]["screens"][0]
+    units = a3_units.load(resolve_path(record["arguments"]["units_path"]))
+    group = [u for u in units["units"] if u["kind"] == "run" and u["experiment"] == "E3"
+             and u.get("slot") == screen["slot"] and u["block"] == "block_1"]
+    if not group:
+        raise AllocError(f"{screen['id']}: no block 1 units of slot {screen['slot']} in the unit catalog")
+    return {"primary": screen["primary"], "arms": list(dict.fromkeys(u["arm"] for u in group)),
+            "seeds": sorted({u["seed"] for u in group}), "eval_budget": group[0]["evaluation_budget"],
+            "grid": screen["grid"]}
+
+
 def render_yaml(record, record_path):
     design = record["campaign_spec"]["design"]
     arms = list(dict.fromkeys([a for p in design["phases"] for a in p["arms"]] +
@@ -533,8 +549,8 @@ def render_yaml(record, record_path):
     if design["phases"]:
         kwargs = design["phases"][0]["runs"][0]["config"]["campaign_encoder_kwargs"]
     else:
-        template = dict(design["pending_phases"][0], task=design["pending_phases"][0]["primary"],
-                        ppo_timesteps=1_000_000, ppo_seeds=1, seeds=[design["pending_phases"][0]["seeds"][0]])
+        first = design["pending_phases"][0] if design["pending_phases"] else _screen_slot_template(record)
+        template = dict(first, task=first["primary"], ppo_timesteps=1_000_000, ppo_seeds=1, seeds=[first["seeds"][0]])
         kwargs = _run_configs(template, resolve_path(design["grid_decisions"]),
                               record["campaign_spec"]["cache_enabled"])[0]["config"]["campaign_encoder_kwargs"]
     payload = {"profile": "campaign", "encoders": arms, "tasks": tasks, "seeds": seeds,

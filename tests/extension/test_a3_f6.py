@@ -893,3 +893,40 @@ def test_s1_screen_timeout_inputs_are_independent_of_wall_clock():
     assert runtime.training_seconds([{**r, "wall_clock_s": 60000} for r in rows]) == summary
     old = runtime.training_seconds([{k: v for k, v in r.items() if k != "cpu_s"} for r in rows])
     assert old["mean"] == 35 and "upper bound" in old["source"]
+
+
+def test_ra1_screen_only_plan_derives_checks_and_runs(world):
+    """RA-1: S-Carrier moves to a machine that runs only the screen (its blocks are released)."""
+    lenovo = a3_alloc.write("lenovo", **derive_kwargs(world))
+    carrier = [u for u, _ in a3_ledger.machine_queue(ledger(world), "lenovo")]
+    acer = [u for u, _ in a3_ledger.machine_queue(ledger(world), "acer")]
+    value = a3_ledger.release(ledger(world), acer, "acer runs only S-Carrier", now=NOW)
+    value = a3_ledger.release(value, carrier, "Carrier leaves lenovo", now=NOW)
+    value = a3_ledger.reassign(world["units"], value, ["S-Carrier"], "acer", "S-Carrier runs on acer", now=NOW)
+    a3_ledger.save(value, world["ledger_path"])
+    a3_alloc.write("acer", **derive_kwargs(world, ledger_revision=1, revision=1))
+    record = a3_alloc.write("acer", **derive_kwargs(world))
+    assert record["revision"] == 2 and record["units"] == ["S-Carrier"] and record["ledger_revision"] == 4
+    design = record["campaign_spec"]["design"]
+    assert design["sequence"] == ["S-Carrier"] and design["phases"] == design["pending_phases"] == []
+    assert design["screens"] == lenovo["campaign_spec"]["design"]["screens"]
+    assert design["unit_cutoffs"] == {"S-Carrier": lenovo["campaign_spec"]["design"]["unit_cutoffs"]["S-Carrier"]}
+    with pytest.raises(a3_alloc.AllocError, match="no units for lenovo"):
+        a3_alloc.derive("lenovo", revision=2, **{k: v for k, v in derive_kwargs(world).items()})
+    for machine in ("acer", "lenovo"):
+        assert a3_alloc.check(machine, **derive_kwargs(world)) == []
+    config = a3_alloc.paths("acer", 2, world["out"])[0]
+    assert a3_alloc.benchmark_hash(config) == record["plan_hash"]
+    lenovo_config = a3_alloc.paths("lenovo", 1, world["out"])[0]
+    from evodevo.experiments.benchmark import BenchmarkConfig
+    mine, theirs = BenchmarkConfig.from_yaml(str(config)), BenchmarkConfig.from_yaml(str(lenovo_config))
+    assert mine.encoders == [] and mine.seeds == [] and mine.tasks == ["Carrier-v0"]
+    assert mine.factors == theirs.factors
+    plan = a3_alloc.plan_of(tiny(record["campaign_spec"]))
+    sched = scheduler(world, plan, "acer-r2")
+    sched.run()
+    state = manifest(sched)
+    assert state["status"] == "complete"
+    assert {k: v["status"] for k, v in state["phase_status"].items()} == {"S-Carrier": "complete"}
+    locked = json.loads((Path(sched.root) / "screens/S-Carrier/A3_SCREEN_DECISIONS.json").read_text())
+    assert locked["selected"] == {"Carrier-v0": "Carrier-v0"}
