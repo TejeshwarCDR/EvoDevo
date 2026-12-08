@@ -1,10 +1,15 @@
 """Amendment 3 (I2 B3): with real PPO, the evaluation cache changes nothing but
 how many trainings run. rule_based and nca, Walker-v0, seed 0, 2,000 PPO steps,
-45 evaluations (3 generations of 15), through the campaign scheduler in real
+45 evaluations for rule_based and 120 for nca (generations of 15), through the campaign scheduler in real
 mode with the campaign's own resolved encoder settings; cache on vs off must
 give the same genome sequence, body hashes, fitness sequence, survivor sets and
 champion. This holds because the PPO seed depends only on (run seed, k), never
-on the evaluation index (evaluation/ppo_runner.py ppo_seed)."""
+on the evaluation index (evaluation/ppo_runner.py ppo_seed).
+
+OPS: nca runs 120 evaluations because its genomes develop through floating-point
+NCA steps, so which bodies repeat depends on the CPU. With 45 evaluations lab-1 had
+no valid repeated body (before the OPS changes too), so there was nothing to compare;
+with 120 it has two."""
 import dataclasses
 import json
 from pathlib import Path
@@ -25,14 +30,15 @@ except Exception:  # noqa: BLE001
     HAS_SIMULATOR = False
 
 REPO = Path(__file__).resolve().parents[2]
-EVALS, TIMESTEPS, TASK, SEED = 45, 2000, "Walker-v0", 0
+EVALS = {"rule_based": 45, "nca": 120}
+TIMESTEPS, TASK, SEED = 2000, "Walker-v0", 0
 
 
 def _plan(arm, cache_enabled):
     bench = BenchmarkConfig.from_yaml(str(REPO / "evodevo/experiments/configs/benchmark.yaml"))
     resolved = resolve_configs(bench)
     spec = next(a for a in bench.resolved_arms() if a.arm_id == arm)
-    config = dataclasses.replace(resolved[(arm, TASK)], seed=SEED, eval_budget=EVALS, ppo_timesteps=TIMESTEPS,
+    config = dataclasses.replace(resolved[(arm, TASK)], seed=SEED, eval_budget=EVALS[arm], ppo_timesteps=TIMESTEPS,
                                  ppo_seeds=1, cache_enabled=cache_enabled).to_dict()
     config["campaign_encoder_kwargs"] = {**dict(bench.factors), **_resolved_arm_kwargs(bench, spec)}
     assert config["population_size"] == 15 and config["offspring_size"] == 15
@@ -78,7 +84,7 @@ def test_cache_on_and_off_give_identical_runs_with_real_ppo(tmp_path, arm, monke
     monkeypatch.chdir(REPO)
     off = _run(tmp_path, arm, False, monkeypatch)
     on = _run(tmp_path, arm, True, monkeypatch)
-    assert len(off) == len(on) == EVALS
+    assert len(off) == len(on) == EVALS[arm]
     assert [r["genome"] for r in on] == [r["genome"] for r in off]
     assert [r["body_hash"] for r in on] == [r["body_hash"] for r in off]
     assert [r["valid"] for r in on] == [r["valid"] for r in off]
@@ -91,5 +97,5 @@ def test_cache_on_and_off_give_identical_runs_with_real_ppo(tmp_path, arm, monke
     assert all(r["wall_clock_s"] == 0.0 for r in hits)
     # the equivalence must be exercised, not vacuous: a valid repeated body
     # was served from the cache instead of being trained again
-    assert any(r["valid"] for r in hits), f"{arm}: no valid cache hit in {EVALS} evaluations"
-    print(f"{arm}: {len(hits)} cache hits ({sum(r['valid'] for r in hits)} valid) of {EVALS}")
+    assert any(r["valid"] for r in hits), f"{arm}: no valid cache hit in {EVALS[arm]} evaluations"
+    print(f"{arm}: {len(hits)} cache hits ({sum(r['valid'] for r in hits)} valid) of {EVALS[arm]}")
