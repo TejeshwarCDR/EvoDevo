@@ -576,10 +576,36 @@ def applied_words(state: dict | None) -> str:
 
 # --- relaunch ---------------------------------------------------------------------------------------
 
-def relaunch_command(launch: dict) -> tuple[list, dict]:
+# The lab profile's power caps, as run_a3_campaign.sh sets them.
+POWER_CAPS = ("--turbo", "--p-max-mhz", "4200", "--p-cpus", "0-15", "--pl1-w", "125", "--pl2-w", "160")
+
+
+def needs_root(launch: dict) -> bool:
+    """Whether relaunching this campaign needs root (the lab profile: its power caps)."""
+    return not launch.get("relaunch_argv") and launch.get("profile") == "lab"
+
+
+def root_available(launch: dict, run=subprocess.run) -> bool:
+    """Whether the lab launcher may run as root without a password (a NOPASSWD rule, or we are root)."""
+    script = Path(launch.get("repo_root") or REPO_ROOT) / "scripts/campaign/run_a3_campaign.sh"
+    try:
+        return run(["sudo", "-n", "bash", str(script), "--help"], capture_output=True, text=True,
+                   timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def caps_command(launch: dict, pid) -> str:
+    """The command that puts the power caps on for as long as scheduler ``pid`` runs. It interrupts nothing."""
+    repo = str(launch.get("repo_root") or REPO_ROOT)
+    script = str(Path(repo) / "scripts/campaign/with_cpu_power_cap.sh")
+    return shlex.join(["sudo", script, *POWER_CAPS, "--", "tail", f"--pid={pid}", "-f", "/dev/null"])
+
+
+def relaunch_command(launch: dict, *, without_caps: bool = False) -> tuple[list, dict]:
     """(argv, environment) that restarts the campaign with resume through its own launcher.
 
-    A launcher may record its own ``relaunch_argv``; it is used verbatim."""
+    ``without_caps`` (auto-resume on the lab without root): the same launch, uncapped. A launcher may record its own ``relaunch_argv``; it is used verbatim."""
     if launch.get("relaunch_argv"):
         return [str(item) for item in launch["relaunch_argv"]], {**os.environ, **launch.get("env", {})}
     if not launch.get("scheduler_argv"):
@@ -602,7 +628,9 @@ def relaunch_command(launch: dict) -> tuple[list, dict]:
             argv.append("--pin")
         if launch.get("mirror_dir"):
             argv += ["--mirror-dir", str(launch["mirror_dir"])]
-        if profile == "lab":
+        if profile == "lab" and without_caps:
+            argv.append("--without-power-caps")
+        elif profile == "lab":
             argv = ["sudo", "-n", *argv]  # the lab profile needs root for its power caps (NOPASSWD rule)
     else:
         # Started without one of the A3 launchers (tests, a manual run): the scheduler itself, detached.
@@ -628,10 +656,11 @@ def tmux_cleanup(launch: dict, campaign_id: str, *, run=subprocess.run) -> None:
         pass
 
 
-def relaunch(campaign: Campaign, *, out=print, start=None, wait_s=RELAUNCH_WAIT_S, run=subprocess.run) -> bool:
+def relaunch(campaign: Campaign, *, out=print, start=None, wait_s=RELAUNCH_WAIT_S, run=subprocess.run,
+             without_caps: bool = False) -> bool:
     """Relaunch with resume through the campaign's launcher; True once a new scheduler runs."""
     start = start or platform_process.start_detached
-    argv, env = relaunch_command(campaign.launch)
+    argv, env = relaunch_command(campaign.launch, without_caps=without_caps)
     old = campaign.launch.get("scheduler_pid")
     if not scheduler_pid(campaign):
         end_dead_group(campaign, out=out)
@@ -1121,19 +1150,51 @@ class Controller:
             intent_mod.update(campaign.dir, intent=intent_mod.RUNNING, by=intent_mod.who("autoresume"),
                               command="autoresume", reason=why,
                               only_from=(intent_mod.RUNNING, intent_mod.CRASHED, intent_mod.FROZEN))
+            # OPS: the lab's power caps need root. Without it the campaign still resumes, uncapped (the heat
+            # governor watches it), and a HIGH alert names the command that puts the caps back.
+            launch = dict(campaign.launch)
+            uncapped = needs_root(launch) and not root_available(launch, self.run)
             try:
-                ok = relaunch(campaign, out=self.out, start=self.start, wait_s=self.relaunch_wait_s)
+                ok = relaunch(campaign, out=self.out, start=self.start, wait_s=self.relaunch_wait_s,
+                              without_caps=uncapped)
             except CtlError as exc:
                 ok = False
                 self.out(str(exc))
             code = max(code, 0 if ok else 1)
+            caps = []
+            if uncapped and ok:
+                caps = ["the CPU runs without its power caps (they need root). To put them on now, without "
+                        "interrupting anything, run:", caps_command(launch, scheduler_pid(campaign))]
+            elif uncapped:
+                capped, _env = relaunch_command(launch)
+                caps = ["no root for the power caps. To relaunch it by hand, run:",
+                        f"cd {shlex.quote(str(launch.get('repo_root') or REPO_ROOT))} && "
+                        + shlex.join(["sudo", *capped[2:]])]
+            for line in caps:
+                self.out(line)
             report.event(campaign, ("auto-resume: relaunched" if ok else "auto-resume: relaunch FAILED")
+                         + (" WITHOUT POWER CAPS" if ok and uncapped else "")
                          + (f" (after {plain_duration(gap_s)})" if ok and gap_s is not None else ""),
-                         [why, f"gap: {gap_words}", f"attempt {attempts + 1} of {AUTORESUME_MAX_ATTEMPTS} within "
+                         [*caps, why, f"gap: {gap_words}", f"attempt {attempts + 1} of {AUTORESUME_MAX_ATTEMPTS} within "
                                f"{plain_duration(AUTORESUME_WINDOW_S)}"],
-                         priority="default" if ok else "high", by=intent_mod.who("autoresume"))
+                         priority="default" if ok and not uncapped else "high", by=intent_mod.who("autoresume"))
             report.heartbeat(campaign)
         return code
+
+
+    def flush_outboxes(self, campaigns) -> None:
+        """OPS: retry messages that no watchdog will (ctl's own, and those of a campaign that is not running)."""
+        places = [(output_root(self.args.output_root) / ".ntfy", None)]
+        places += [(campaign.dir, campaign) for campaign in campaigns if not scheduler_pid(campaign)]
+        for directory, campaign in places:
+            if not (directory / ntfy.OUTBOX_FILE).is_file():
+                continue
+            config = load_config(local_config_path(self.args, campaign))
+            courier = ntfy.Courier(lambda: localcfg.ntfy_target(config), directory, source="ctl",
+                                   shared=output_root(self.args.output_root) / ".ntfy", publish=self.publish,
+                                   clock=self.clock)
+            for message, delivery in courier.flush():
+                self.out(f"outbox: {message['title']}: " + ("delivered" if delivery.ok else f"failed ({delivery.cause})"))
 
 
 def later_work(campaign: Campaign, now: float | None = None) -> bool:
@@ -1222,7 +1283,37 @@ def build_parser():
         if name == "drain":
             command.add_argument("--wait", type=float, default=0.0, metavar="SEC",
                                  help="wait up to SEC seconds for the scheduler to exit")
+        if name == "autoresume":
+            command.add_argument("--cron", action="store_true",
+                                 help="run by cron (ctl install-autoresume): date each run in the log, and retry "
+                                      "undelivered messages")
+    install = sub.add_parser("install-autoresume", help="OPS, Linux and WSL: run autoresume from this user's crontab, "
+                                                        "at boot and every 30 min")
+    install.add_argument("--uninstall", action="store_true", help="remove those entries")
+    install.add_argument("--output-root", default="results/campaign")
+    install.add_argument("--local-config", help="default: the one each campaign was launched with")
     return parser
+
+
+def install_autoresume(args, *, run=subprocess.run, kind=None, python=None) -> int:
+    from . import cron
+    kind = kind or platform_base.kind()
+    if kind not in ("linux", "wsl"):
+        print("refused: install-autoresume is for Linux and WSL"
+              + (" (on Windows scripts\\win\\install.ps1 registers the 'EvoDevo autoresume' task)"
+                 if kind == "windows" else ""), file=sys.stderr)
+        return 2
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        print("refused: run it as the user who runs the campaigns, not as root", file=sys.stderr)
+        return 2
+    root = output_root(args.output_root)
+    local = os.path.abspath(args.local_config) if args.local_config else None
+    try:
+        return cron.install(repo=REPO_ROOT, python=python or sys.executable, output_root=root, local_config=local,
+                            log=platform_paths.log_dir("_machine") / "autoresume.log", uninstall=args.uninstall, run=run)
+    except cron.CronError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
 
 
 def main(argv=None, **controller_options) -> int:
@@ -1237,6 +1328,8 @@ def main(argv=None, **controller_options) -> int:
         from evodevo.extension.amend3 import main as amend3_main
         return amend3_main(raw)
     args = build_parser().parse_args(argv)
+    if args.command == "install-autoresume":
+        return install_autoresume(args, run=controller_options.get("run", subprocess.run))
     for name in ("for_", "workers", "wait"):
         if not hasattr(args, name):
             setattr(args, name, None if name != "wait" else 0.0)
@@ -1260,7 +1353,17 @@ def main(argv=None, **controller_options) -> int:
                 if not platform_files.try_lock_exclusive(fd):
                     print("another auto-resume run holds the lock; nothing done")
                     return 0
-                return controller.autoresume(campaigns)
+                if not args.cron:
+                    return controller.autoresume(campaigns)
+                print(f"--- {time.strftime('%Y-%m-%d %H:%M:%S %z')} auto-resume, {len(campaigns)} unfinished campaign(s)",
+                      flush=True)
+                try:
+                    return controller.autoresume(campaigns)
+                finally:
+                    try:
+                        controller.flush_outboxes(campaigns)
+                    except Exception as exc:  # noqa: BLE001 -- never the reason auto-resume fails
+                        print(f"outbox not retried: {type(exc).__name__}: {exc}")
             finally:
                 os.close(fd)
         campaign = resolve_campaign(args)

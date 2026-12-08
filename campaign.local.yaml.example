@@ -7,7 +7,7 @@
 # YAML: mappings, flow lists/mappings, quoted or plain values, comments) and
 # `python -m evodevo.campaign.alerts --test --config campaign.local.yaml`.
 
-# Which machine this is: lab | msi | acer | lenovo (i7 and mac remain for
+# Which machine this is: lab | lab2 | msi | acer | lenovo (i7 and mac remain for
 # rehearsals). Every notification title starts "[machine_id] campaign_id".
 # Defaults to lab when absent.
 # machine_id: msi
@@ -62,6 +62,8 @@
 #   no_reading_minutes: 5
 #   duty_on_minutes: 40
 #   duty_off_minutes: 10
+#   # OPS: heat_fallback: alert_only (a desktop without a sensor) = one alert, no duty cycling
+#   heat_fallback: duty_cycle
 #   # rest breaks: after 120 min of active compute, all frozen for 10 min (0 = off)
 #   rest_every_minutes: 120
 #   rest_minutes: 10
@@ -81,7 +83,17 @@
 #   worker_priority: low
 #
 # The lab (a desktop with a validated worker count) usually wants the day count
-# equal to its worker count, e.g. `governor: {workers_day: 18}`, or `enabled: false`.
+# equal to its worker count, e.g. `governor: {workers_day: 18, workers_night: 18,
+# rest_every_minutes: 0}`, or `enabled: false`. The dry run warns while the governor
+# allows fewer workers than the campaign has.
+#
+# lab2 (Ubuntu under WSL2, profile wsl): no temperature, so say so once and run on.
+# workers: 26                     # OPS, wsl only; default logical CPUs - 2
+# governor:
+#   heat_fallback: alert_only
+#   workers_day: 26               # the same number
+#   workers_night: 26
+#   rest_every_minutes: 0
 
 # Throughput for Amendment 3.1 block projections, superseded after six completed
 # timings for the task and grid in the campaign journal. A bench cell counts x 1.45

@@ -56,9 +56,12 @@ BRANCH = "amend3"
 RECORDED_MACOS_BUILDS = {"torch": "2.14.0"}
 
 
-def default_workers(profile: str) -> int:
+def default_workers(profile: str, local_config=None) -> int:
     if profile == "lab":
         return LAB_WORKERS
+    if profile == "wsl":  # OPS: WSL's "physical cores" are not the machine's
+        configured = localcfg.workers_setting(localcfg.read_raw(local_config)) if local_config else None
+        return configured or max(1, (os.cpu_count() or 3) - 2)
     return max(1, machine.physical_cores() - 2)
 
 
@@ -391,6 +394,23 @@ def check_throughput(args):
                     + f" (campaign.local.yaml: {(settings or {}).get('measured') or 'no source given'})")
 
 
+def check_governor(args):
+    """OPS, lab and wsl (desktops): what the heat/day/night governor, whose defaults are for laptops, allows."""
+    settings = localcfg.governor_settings(localcfg.read_raw(args.local_config))
+    if not settings["enabled"]:
+        return "INFO", "governor: off"
+    workers = int(args.workers)
+    day = min(workers, settings["workers_day"])
+    night = min(workers, settings["workers_night"] or max(1, machine.physical_cores() - 2))
+    rest = (f", {settings['rest_minutes']:g} min rest every {settings['rest_every_minutes']:g} min"
+            if settings["rest_every_minutes"] else "")
+    text = (f"governor: {day} worker(s) {settings['day_start']}-{settings['day_end']} and {night} otherwise, of {workers}"
+            f"{rest}; without a temperature: {settings['heat_fallback'].replace('_', ' ')}")
+    if min(day, night) < workers:
+        return "WARN", text + " (set workers_day and workers_night in the governor: block to use them all)"
+    return "INFO", text
+
+
 def check_cpu_headroom(args):
     """F10 (Windows dry run): CPU-time limit / CPU seconds per training on this machine; WARN below 2."""
     from evodevo.extension import a3_headroom
@@ -486,6 +506,8 @@ def run_checklist(args, *, python=None, checks=None, out=print) -> int:
             checks.insert(1, lambda: check_line_endings(args.config))
         # F10: the block-start rule needs measured throughput; CPU-time headroom is warned. OPS: the throughput
         # check on every profile (a lab campaign without it would stop as a laptop's does).
+        if args.profile in ("lab", "wsl"):
+            checks.append(lambda: check_governor(args))
         checks.append(lambda: check_throughput(args))
         if args.profile == WINDOWS_PROFILE:
             checks.append(lambda: check_cpu_headroom(args))
@@ -744,6 +766,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     defaults = sub.add_parser("defaults")
     defaults.add_argument("--profile", choices=PROFILES, required=True)
+    defaults.add_argument("--local-config", help="its workers: setting (wsl only)")
     checklist = sub.add_parser("checklist")
     checklist.add_argument("--profile", choices=PROFILES, required=True)
     checklist.add_argument("--campaign-id", required=True)
@@ -776,7 +799,7 @@ def main(argv=None):
     status.add_argument("--python", default=sys.executable)
     args = parser.parse_args(argv)
     if args.command == "defaults":
-        print(default_workers(args.profile))
+        print(default_workers(args.profile, args.local_config))
         return 0
     if args.command == "launch-windows":
         if args.workers is None:

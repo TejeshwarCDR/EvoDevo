@@ -3,7 +3,9 @@
 The file is git-ignored; ``campaign.local.yaml.example`` is the template.
 Keys (all optional; unknown keys are ignored, as before):
 
-    machine_id: lab | msi | acer | lenovo | i7 | mac   (default "lab"; F5 added acer and lenovo)
+    machine_id: lab | lab2 | msi | acer | lenovo | i7 | mac   (default "lab"; F5 added acer and lenovo,
+                                             OPS lab2)
+    workers: 14                             (OPS, wsl profile: the worker count; default logical CPUs - 2)
     owner: Tejeshwar                        (F5: who looks after this machine; in heartbeats)
     ntfy: {server: https://ntfy.sh, topic: ..., token: optional}
     heartbeat_topic: ...                    (F5: a second topic on the same server that nobody
@@ -38,7 +40,7 @@ from __future__ import annotations
 import os
 import re
 
-MACHINES = ("lab", "msi", "acer", "lenovo", "i7", "mac")
+MACHINES = ("lab", "lab2", "msi", "acer", "lenovo", "i7", "mac")
 DEFAULT_MACHINE = "lab"
 DEFAULTS = {
     "timezone": "Asia/Kolkata",
@@ -496,6 +498,8 @@ GOVERNOR_DEFAULTS = {
     "sensors_file": None,            # Windows default: %ProgramData%\EvoDevo\sensors.json
     # no reading for no_reading_minutes -> one alert, then duty cycling at most workers_day
     "no_reading_minutes": 5.0, "duty_on_minutes": 40.0, "duty_off_minutes": 10.0,
+    # ... or, with heat_fallback: alert_only (OPS; a desktop without a sensor), one alert and no limit
+    "heat_fallback": "duty_cycle",
     # rest breaks: after rest_every_minutes of active compute, freeze all for rest_minutes (0 = off)
     "rest_every_minutes": 120.0, "rest_minutes": 10.0,
     # day and night (in the top-level timezone)
@@ -509,6 +513,7 @@ GOVERNOR_DEFAULTS = {
     # worker process priority for Amendment 3 campaigns: low = BELOW_NORMAL (Windows), nice 10 (POSIX)
     "worker_priority": "low",
 }
+HEAT_FALLBACKS = ("duty_cycle", "alert_only")
 _GOVERNOR_POSITIVE = ("heat_half_for_s", "heat_all_for_s", "heat_thaw_after_s", "sensor_sample_s",
                       "sensor_max_age_s", "no_reading_minutes", "duty_on_minutes", "duty_off_minutes",
                       "ram_step_s", "ram_thaw_after_s")
@@ -545,6 +550,8 @@ def governor_settings(raw: dict | None) -> dict:
     if unknown:
         raise LocalConfigError(f"governor has unknown key(s) {unknown}; known: {sorted(GOVERNOR_DEFAULTS)}")
     settings = dict(GOVERNOR_DEFAULTS)
+    if (raw or {}).get("heat_fallback") is not None:
+        settings["heat_fallback"] = raw["heat_fallback"]  # also accepted at the top level
     for key, value in block.items():
         if value is not None or key in ("workers_night", "sensors_file", "battery_pause_after_s"):
             settings[key] = value
@@ -583,6 +590,8 @@ def governor_settings(raw: dict | None) -> dict:
     settings["battery_pause_after_s"] = None if battery is None else float(battery)
     if settings["worker_priority"] not in ("low", "normal"):
         raise LocalConfigError(f"governor.worker_priority must be low or normal, got {settings['worker_priority']!r}")
+    if settings["heat_fallback"] not in HEAT_FALLBACKS:
+        raise LocalConfigError(f"heat_fallback must be one of {list(HEAT_FALLBACKS)}, got {settings['heat_fallback']!r}")
     if settings["sensors_file"] is not None and not isinstance(settings["sensors_file"], str):
         raise LocalConfigError(f"governor.sensors_file must be a path, got {settings['sensors_file']!r}")
     return settings
@@ -667,6 +676,16 @@ def throughput_settings(raw: dict | None) -> dict | None:
         entry.update(_journal_cell(cell, value))
         out["seconds_per_million_steps"][f"{task}|{int(grid)}"] = entry
     return out
+
+
+def workers_setting(raw: dict | None) -> int | None:
+    """OPS: the top-level ``workers`` of campaign.local.yaml (wsl profile), or None."""
+    value = (raw or {}).get("workers")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise LocalConfigError(f"workers must be a whole number >= 1, got {value!r}")
+    return value
 
 
 def _journal_cell(cell: str, value: dict) -> dict:

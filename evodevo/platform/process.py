@@ -91,7 +91,28 @@ def group_alive(pgid) -> bool | None:
         return False
     except PermissionError:
         return True
-    return True
+    return not _only_zombies(pgid)
+
+
+def _only_zombies(pgid: int) -> bool:
+    """OPS, Linux: every member of the group has exited and only waits to be reaped. tmux sometimes leaves a
+    dead pane's shell like that, and the group of a scheduler that is gone would look alive. False elsewhere."""
+    found = False
+    try:
+        pids = [name for name in os.listdir("/proc") if name.isdigit()]
+    except OSError:
+        return False
+    for pid in pids:
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as handle:
+                state, _ppid, group = handle.read().rpartition(")")[2].split()[:3]
+        except (OSError, ValueError):
+            continue
+        if int(group) == pgid:
+            if state not in ("Z", "X"):
+                return False
+            found = True
+    return found
 
 
 # --- process trees ------------------------------------------------------------------------------

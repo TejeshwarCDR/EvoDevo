@@ -1354,7 +1354,8 @@ def write_launch_context(root, campaign_id, argv, args):
         if item in ("--campaign-id", "--resume"):
             skip = True
             continue
-        if item.startswith(("--campaign-id=", "--resume=")) or item in ("--check-only", "--dry-run"):
+        if item.startswith(("--campaign-id=", "--resume=")) or item in (
+                "--check-only", "--dry-run", "--without-power-caps"):
             continue
         resume_argv.append(item)
     resume_argv += ["--resume", campaign_id]
@@ -1440,6 +1441,10 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
                              "(recorded in the manifest; permanent dashboard warning)")
     parser.add_argument("--production-power", action="store_true",
                         help=argparse.SUPPRESS)
+    parser.add_argument("--without-power-caps", action="store_true",
+                        help="OPS, auto-resume only: resume a real Amendment 3 campaign of the production CPU profile "
+                             "although the power caps are off (needs a working heat governor; recorded in the "
+                             "manifest; never result-affecting)")
     parser.add_argument("--stamp", help="label stamped on every artifact, e.g. 'VALIDATION - NOT A RESULT' "
                         "(manifest, STAMP.txt, milestone figures/report/tables); never result-affecting")
     parser.add_argument("--skip-config-equality-check", action="store_true",
@@ -1546,6 +1551,8 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
     effective_stamp = args.stamp or manifest.get("artifact_stamp")
     if validation_plan and effective_stamp != VALIDATION_STAMP:
         parser.error(f"validation runs require --stamp {VALIDATION_STAMP!r}")
+    if args.without_power_caps and not (args.resume and plan.amendment3 is not None and args.production_power):
+        parser.error("--without-power-caps is only for resuming a real Amendment 3 campaign of the production CPU profile")
     from .launch_checks import launch_refusals
     more, launch_record = launch_refusals(args, a3=True) if plan.amendment3 is not None else launch_refusals(args)
     refusals += more

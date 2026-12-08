@@ -306,6 +306,15 @@ class Governor:
                 self.sensorless_alerts += 1
                 self.duty_on_s, self.duty_off_until = 0.0, None
                 self.heat_cap, self.heat_all = None, False
+                if self.settings.get("heat_fallback") == "alert_only":
+                    if self.sensorless_alerts == 1:
+                        notes.append({
+                            "reason": "heat", "verb": "alert", "kind": "no_temperature", "priority": "high",
+                            "text": f"no temperature reading for {_fmt_min(now - self.last_reading_at)}: "
+                                    "running on without one",
+                            "lines": [f"last problem: {reading.get('reason') or 'no reading'}",
+                                      "heat_fallback is alert_only: nothing is slowed down, and this is said once"]})
+                    return
                 notes.append({
                     "reason": "heat", "verb": "alert", "kind": "no_temperature",
                     "priority": "high" if self.sensorless_alerts == 1 else "low",
@@ -320,10 +329,16 @@ class Governor:
         if self.sensorless:
             self.sensorless = False
             self.duty_on_s, self.duty_off_until = 0.0, None
+            if self.settings.get("heat_fallback") == "alert_only":
+                self._heat_text = "temperature normal"
+                return self._heat_windows(now, level)
             self._heat_text = f"temperature readings back ({self._level(reading)[1]}): duty cycling ended"
             notes.append({"reason": "heat", "verb": "alert", "kind": "temperature_back", "priority": "default",
                           "text": f"temperature readings back ({self._level(reading)[1]}): duty cycling ended",
                           "lines": [f"source {reading.get('source')}"]})
+        self._heat_windows(now, level)
+
+    def _heat_windows(self, now, level):
         self._hot_all_since = (self._hot_all_since or now) if level == "all" else None
         self._hot_half_since = (self._hot_half_since or now) if level in ("half", "all") else None
         self._cool_since = (self._cool_since or now) if level == "cool" else None
@@ -331,6 +346,9 @@ class Governor:
     def _heat_rules(self, now, running, limit, notes):
         s = self.settings
         reading_text = self._level(self.heat)[1] if (self.heat or {}).get("available") else None
+        if self.sensorless and s.get("heat_fallback") == "alert_only":
+            self._set("heat", None, "no temperature reading: alert only", now)
+            return
         if self.sensorless:
             on_s, off_s = s["duty_on_minutes"] * 60, s["duty_off_minutes"] * 60
             if self.duty_off_until is not None and now >= self.duty_off_until:
@@ -495,6 +513,7 @@ class Governor:
             "limits": {reason: {"cap": cap, "text": self.texts.get(reason), "since": self.since.get(reason),
                                 "until": self.until.get(reason)} for reason, cap in self.limits.items()},
             "heat": {"reading": heat or None, "sensorless": self.sensorless,
+                     "fallback": s.get("heat_fallback", "duty_cycle"),
                      "last_reading_age_s": now - self.last_reading_at,
                      "heat_cap": self.heat_cap, "overheat": self.heat_all,
                      "duty_on_s": self.duty_on_s if self.sensorless else None,
@@ -543,7 +562,7 @@ def summary_line(snapshot: dict | None, *, when=None) -> str:
     else:
         temp = f"no reading ({reading.get('reason') or 'none yet'})"
     if heat.get("sensorless"):
-        temp += ", duty cycling"
+        temp += ", alert only" if heat.get("fallback") == "alert_only" else ", duty cycling"
     rest = snapshot.get("rest") or {}
     rest_text = ("rest off" if not rest.get("every_s") else
                  f"compute {rest.get('compute_s', 0) / 60:.0f} of {rest['every_s'] / 60:.0f} min before a rest")
