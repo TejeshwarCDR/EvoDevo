@@ -237,7 +237,7 @@
     "rule": "one run key per unit and candidate task",
     "run_keys": 107
   },
-  "commit": "e7c3a730d010ca150bb9b1fc3ca5b7816993da9b",
+  "commit": "f583c9bdac5cb40a97b96a96e0760050a7e04627",
   "format": "evodevo-a3-machine-decisions-v2",
   "imported_decisions": {},
   "inputs": {
@@ -390,7 +390,7 @@
     "evodevo/extension/a3_headroom.py": "e9e5e8ac1d0e07d0d71c05577c0c1ef874eef2ae200bdd8a8d088fceeb5fea72",
     "evodevo/extension/a3_io.py": "53db7785d4aed863ae0dd375378890170ae67bd9622eadcfd60c6d90c9621951",
     "evodevo/extension/a3_ledger.py": "d413a26b705a0816c8c2d80cb8633a8d4200b81449546d806f10b1f17d10a27b",
-    "evodevo/extension/a3_measure.py": "ce73a65af61051fd504e9e8014d298dbb71916e1bb66b0c9e0d38aebb8b3b0aa",
+    "evodevo/extension/a3_measure.py": "a26b535695962cfcfdb788f207511ada223c1be4e9c16909daa3f36a2eaa592a",
     "evodevo/extension/a3_runs.py": "1a0dc052c36cfc8a0b063e490acf813e352e730499b7df045ffca81015b85abc",
     "evodevo/extension/a3_transfer.py": "f95ecc95cccad3f3cd9c013ad3983e7d46c5f96716b44f8091b0c165c17d0386",
     "evodevo/extension/a3_units.py": "9c5d63c346f0a7ced3dc35d6da921088547932deebcfdd155295852577c8cc4f",
