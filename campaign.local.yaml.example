@@ -83,9 +83,9 @@
 #   worker_priority: low
 #
 # The lab (a desktop with a validated worker count) usually wants the day count
-# equal to its worker count, e.g. `governor: {workers_day: 18, workers_night: 18,
-# rest_every_minutes: 0}`, or `enabled: false`. The dry run warns while the governor
-# allows fewer workers than the campaign has.
+# equal to its worker count and no rest breaks, e.g.
+# `governor: {workers_day: 18, workers_night: 18, rest_every_minutes: 0}`, or `enabled: false`.
+# The dry run warns while the governor allows fewer workers than the campaign has.
 #
 # lab2 (Ubuntu under WSL2, profile wsl) has no temperature: say so once and run on, e.g.
 # `governor: {heat_fallback: alert_only, workers_day: 26, workers_night: 26, rest_every_minutes: 0}`
