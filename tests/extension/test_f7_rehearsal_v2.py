@@ -18,6 +18,8 @@ from evodevo.extension import a3_alloc, a3_derive, a3_ledger, a3_transfer
 from evodevo.extension.a3_io import write_json
 from tests.extension.test_a3_f6 import derive_kwargs, screen_record, world  # noqa: F401 (fixture)
 
+# Amendment 3.2 changed the registered units and machines; the 3.1 mechanics tested here are still in the code.
+pytestmark = pytest.mark.usefixtures("registration_3_1")
 SPEC = {"format": "evodevo-a3-rehearsal-v2", "label": "REHEARSAL", "ppo_timesteps": 2000, "eval_budget": 10,
         "population_size": 5, "offspring_size": 5, "reeval_trainings": 2, "timeout_s": 900,
         "cutoff": "2026-11-27T06:00:00+05:30",
@@ -154,24 +156,26 @@ def test_rehearsal_decisions_never_enter_the_registered_machines_directory(tmp_p
                                      tmp_path / "rehearsal2" / "machines", rehearsal=True, commit=False)
 
 
-def test_the_cli_routes_v2_specs_and_ledger_copies_never_touch_the_registered_ledger(rehearsal, capsys):
+def test_the_cli_routes_v2_specs_and_ledger_copies_never_touch_the_registered_ledger(rehearsal, capsys, monkeypatch):
+    from evodevo.extension import a3_units
     from evodevo.extension.amend3 import main
     from evodevo.extension.a3_ledger import LEDGER_PATH
+    monkeypatch.setattr(a3_units, "REGISTRATION", a3_units.DOCS / "a3_registration.json")  # the CLI's units file
     registered = LEDGER_PATH.read_bytes()
     ledger = rehearsal.tmp / "ledger.json"  # the CLI reads the registered units file: copy the real ledger
     ledger.write_bytes(registered)
-    # RA1: lenovo has no units at the registered ledger's latest revision; acer runs only S-Carrier.
-    assert main(["derive", "--machine", "acer", "--rehearsal", str(rehearsal.spec), "--out", str(rehearsal.out),
+    # Amendment 3.2: lab runs E2 and lab2 runs E3; the laptops run no production units.
+    assert main(["derive", "--machine", "lab", "--rehearsal", str(rehearsal.spec), "--out", str(rehearsal.out),
                  "--ledger", str(ledger)]) == 0
-    assert "rehearsal-a3-acer: revision 1" in capsys.readouterr().out
-    assert main(["check", "--machine", "acer", "--rehearsal-dir", str(rehearsal.out)]) == 0
-    assert "rehearsal-a3-acer: byte-for-byte check PASS" in capsys.readouterr().out
-    assert main(["reassign", "--units", "U-UpStepper-direct_v-s3,R-UpStepper-direct_v-s3", "--to", "msi",
+    assert "rehearsal-a3-lab: revision 1" in capsys.readouterr().out
+    assert main(["check", "--machine", "lab", "--rehearsal-dir", str(rehearsal.out)]) == 0
+    assert "rehearsal-a3-lab: byte-for-byte check PASS" in capsys.readouterr().out
+    assert main(["reassign", "--units", "U-UpStepper-direct_v-s3,R-UpStepper-direct_v-s3,B-UpStepper-direct_v-s3", "--to", "lab2",
                  "--reason", "F7 test", "--ledger", str(ledger), "--force-local"]) == 0  # also off the Mac
     assert "rehearsal ledger" in capsys.readouterr().out
     assert a3_ledger.revision(json.loads(ledger.read_text())) == a3_ledger.revision(json.loads(registered)) + 1
     assert LEDGER_PATH.read_bytes() == registered
     with pytest.raises(SystemExit):
-        main(["reassign", "--units", "U-UpStepper-direct_v-s3", "--to", "msi", "--reason", "x",
+        main(["reassign", "--units", "U-UpStepper-direct_v-s3", "--to", "lab2", "--reason", "x",
               "--ledger", str(rehearsal.tmp.parent / "elsewhere.json")])
     assert LEDGER_PATH.read_bytes() == registered

@@ -456,7 +456,7 @@ def test_posix_checklists_check_the_throughput_but_not_the_cpu_headroom(monkeypa
 
 # --- msi queue order: re-derive an existing revision at a later ledger revision -------------------
 
-def test_a_pure_reorder_rederives_the_same_revision_and_anything_else_is_refused(tmp_path):
+def test_a_pure_reorder_rederives_the_same_revision_and_anything_else_is_refused(tmp_path, registration_3_1):
     from tests.extension.test_a3_f6 import NOW as F6_NOW, derive_kwargs, ledger
     units_path, ledger_path = tmp_path / "A3_UNITS.json", tmp_path / "A3_LEDGER.json"
     a3_units.write(units_path)

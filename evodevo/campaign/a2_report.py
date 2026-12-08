@@ -266,6 +266,14 @@ def build(root, key: str, manifest: dict, *, snapshot=False, timestamp=None) -> 
     return _build_robustness(root, key, plan, manifest, tasks=[unit["task"]], stages=[unit["stage"]])
 
 
+def _exploratory(plan: dict, keys) -> str:
+    """Amendment 3.2 (f): the note of a package whose stage is not a registered endpoint ("" otherwise)."""
+    labelled = ((plan.get("amendment3") or {}).get("design") or {}).get("exploratory") or ()
+    if not any(key in labelled for key in keys):
+        return ""
+    return "**EXPLORATORY** (Amendment 3.2 f): not a registered endpoint.\n\n"
+
+
 def _finish(output: Path, key: str, status: str, fraction, files_note: str, manifest: dict, report: str) -> dict:
     stamp = manifest.get("artifact_stamp")
     from .milestone import _atomic_text
@@ -310,7 +318,8 @@ def _build_reeval(root: Path, key: str, stage: dict, plan: dict, manifest: dict)
     report = (f"# {stage['task']} re-evaluation ({key}) milestone report\n\n"
               f"Status: {status}. Completion: {len(rows)}/{planned} trainings"
               + (f" ({fraction:.1%})" if fraction is not None else "") + ".\n\n"
-              f"Secondary endpoint (Amendment 2 (g)): each run's champion (maximum recorded fitness, ties to the "
+              + _exploratory(plan, [key]) + ("Re-training" if _exploratory(plan, [key]) else "Secondary endpoint")
+              + f" (Amendment 2 (g)): each run's champion (maximum recorded fitness, ties to the "
               f"lowest evaluation index) re-trained {stage['n']} times, each a single training at "
               f"{stage['budget']:,} PPO steps, PPO seeds ppo_seed({stage['seed_base']}, k), k = 0..{stage['n'] - 1}. "
               "The unit of analysis is the champion: its trainings are averaged first.\n\n"
@@ -381,7 +390,7 @@ def _build_robustness(root: Path, key: str, plan: dict, manifest: dict, tasks, s
     output.mkdir(parents=True, exist_ok=True)
     all_stages = [s for s in plan["stages"] if s["kind"] == unit_keys.ROBUSTNESS]
     stages = stages or all_stages
-    tasks = tasks or [s["task"] for s in all_stages]
+    tasks = tasks or list(dict.fromkeys(s["task"] for s in all_stages))
     robust_rows = [r for s in stages for r in _stage_rows(root, "robustness", s["stage_id"])]
     reeval_rows = [r for task in tasks for r in _stage_rows(root, "reeval", None, task)]
     planned = sum(planned_trainings(s, plan) for s in stages)
@@ -417,6 +426,7 @@ def _build_robustness(root: Path, key: str, plan: dict, manifest: dict, tasks, s
     report = (f"# Robustness at 2x budget ({key}) milestone report\n\n"
               f"Status: {status}. Completion: {len(robust_rows)}/{planned} trainings"
               + (f" ({fraction:.1%})" if fraction is not None else "") + ".\n\n"
+              + _exploratory(plan, [s["stage_id"] for s in stages]) +
               "Amendment 2 (h): every champion re-trained at twice its task's budget; arm rankings and A12 at the "
               "task budget (the re-evaluation trainings) versus at 2x. Descriptive; no pooling across tasks.\n\n"
               + "\n".join(lines) + "\n\nTables: stats/robustness_rankings.csv, stats/robustness_a12.csv, "

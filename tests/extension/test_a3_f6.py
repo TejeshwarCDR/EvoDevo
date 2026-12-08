@@ -16,6 +16,8 @@ from evodevo.campaign.scheduler import CampaignScheduler
 from evodevo.extension import a3_alloc, a3_ledger, a3_transfer, a3_units
 from evodevo.extension.a3_io import ROOT, write_json
 
+# Amendment 3.2 changed the registered units and machines; the 3.1 mechanics tested here are still in the code.
+pytestmark = pytest.mark.usefixtures("registration_3_1")
 NOW = "2026-11-26T12:00:00+05:30"
 NTFY = "machine_id: lenovo\nntfy: {server: http://127.0.0.1:9, topic: f6-test}\n"
 THROUGHPUT = """throughput:
@@ -30,7 +32,7 @@ THROUGHPUT = """throughput:
 
 
 @pytest.fixture
-def world(tmp_path):
+def world(tmp_path, registration_3_1):
     units_path, ledger_path = tmp_path / "A3_UNITS.json", tmp_path / "A3_LEDGER.json"
     a3_units.write(units_path)
     units = a3_units.load(units_path)
@@ -133,10 +135,6 @@ def test_units_generation_is_deterministic_and_check_refuses_hand_edits(tmp_path
         with pytest.raises(a3_units.UnitsError):
             a3_units.load(first)
         first.write_text(text)
-
-
-def test_committed_units_file_matches_the_registration():
-    assert a3_units.check() == []
 
 
 # --- 2. ledger -----------------------------------------------------------------------------------
@@ -715,20 +713,6 @@ def test_import_decisions_commits_only_its_files(tmp_path):
                            capture_output=True, text=True).stdout.split()
     assert "docs/machines/lenovo/S-Carrier.json" in shown and "unrelated.txt" not in shown
     assert "a3(decisions):" in shown[0]
-
-
-# --- 7. the committed initial configs -----------------------------------------------------------
-
-@pytest.mark.parametrize("machine", ["acer", "msi", "lenovo"])
-def test_committed_initial_configs_pass_check(machine):
-    assert a3_alloc.check(machine) == []
-    plan = CampaignPlan.from_benchmark(__import__("evodevo.experiments.benchmark", fromlist=["BenchmarkConfig"])
-                                       .BenchmarkConfig.from_yaml(str(a3_alloc.paths(machine)[0])))
-    record = json.loads(a3_alloc.paths(machine)[1].read_text())
-    assert plan.config_hash == record["plan_hash"] and record["label"] == "PRODUCTION"
-    # F10: msi's revision 1 was re-derived at ledger revision 2 (queue order, AMENDMENT_3_1 section 2 priority).
-    assert record["ledger_revision"] == (2 if machine == "msi" else 1) and record["campaign_id"] == f"a3-{machine}"
-    assert record["revision"] == 1
 
 
 def test_b1_production_cpu_timeout_leaves_the_seed_unsettled(world, monkeypatch):

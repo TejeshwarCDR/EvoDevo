@@ -10,6 +10,7 @@ with a stable ID:
   on whether the primary or the fallback task holds the slot; E4 runs are
   ``U-Walker7x7-<arm>-s<seed>``;
 - ``R-<Task>-<arm>-s<seed>``  the champion re-evaluation of that run;
+- ``B-<Task>-<arm>-s<seed>``  its 2x-budget robustness stage (Amendment 3.2 f);
 - ``S-Carrier``, ``S-Pusher``  the E3 screens.
 
 Moving a unit changes only where it runs (3.1 change 7), so nothing here
@@ -35,10 +36,16 @@ MACHINES = {
     "msi": {"architecture": "x86_64", "os": "Windows", "executor": True},
     "acer": {"architecture": "x86_64", "os": "Windows", "executor": True},
     "lenovo": {"architecture": "x86_64", "os": "Windows", "executor": True},
+    # Amendment 3.2 b: a Windows host whose experiments run in WSL2 Ubuntu.
+    "lab2": {"architecture": "x86_64", "os": "Linux", "executor": True},
     "mac": {"architecture": "arm64", "os": "macOS", "executor": False},
 }
 EXECUTORS = tuple(name for name, value in MACHINES.items() if value["executor"])
 SLOT_LABELS = {"carrying": "Carrier", "pushing": "Pusher"}
+# Units that train a finished run's champion again; each belongs to the run in its ``requires``.
+CHAMPION_KINDS = ("reevaluation", "robustness")
+FROM_CAPACITY = "from capacity"
+LAUNCH_PROFILES = {"lab": "lab", "lab2": "wsl"}  # Amendment 3.2 (b)
 # D6 cap (rules.BUDGET_CAP) and D16's largest K: the bounds of a "from screen" unit.
 SCREEN_BUDGET_CAP = 1_500_000
 SCREEN_K_MAX = 2
@@ -60,12 +67,83 @@ def _cost(trainings: int, steps: int, basis: str) -> dict:
             "basis": basis}
 
 
-def _registration(path=REGISTRATION) -> dict:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+def _registration(path=None) -> dict:
+    return json.loads(Path(path or REGISTRATION).read_text(encoding="utf-8"))
 
 
-def generate(registration_path=REGISTRATION) -> dict:
+def amendment_3_2(registration_path=None) -> dict | None:
+    """The registration's "3.2" section, or None for a registration without one."""
+    return _registration(registration_path).get("3.2")
+
+
+def change_3_2(section: dict, letter: str) -> dict:
+    return next(c for c in section["changes"] if c["id"] == letter)
+
+
+def recorded_screen(screen_id: str, registration_path=None) -> dict | None:
+    """Amendment 3.2 (a): a screen's outcome as recorded from its report, or None."""
+    return ((amendment_3_2(registration_path) or {}).get("recorded_screens") or {}).get(screen_id)
+
+
+def _apply_3_2(units: list, section: dict, arch: dict) -> list:
+    """Amendment 3.2: tiers, cutoffs and priority (c, i), the capacity rule (d), post-run stages (f).
+
+    The Carrier and E4 units stay as 3.1 made them: their ledger state (not_run, withdrawn) says they do not run."""
+    tiers, capacity, post_run = (change_3_2(section, x) for x in "cdf")
+    priorities = change_3_2(section, "i")["priority_highest_first"]
+    start_by = {"core": tiers["core_p95_finish_by"], "extension": tiers["extension_p95_finish_before"]}
+
+    def tiered(unit, label, tier):
+        unit.update(priority={"rank": priorities.index(label) + 1, "label": label}, tier=tier,
+                    start_if_p95_finish_by=start_by[tier], cutoff=tiers["hard_stop_new_trainings"])
+        return unit
+
+    def e2(unit):
+        if unit["task"] == "Walker-v0":
+            return tiered(unit, "E2 Walker-v0 core", "core")
+        tier = "core" if unit["seed"] < 5 else "extension"
+        return tiered(unit, f"E2 UpStepper-v0 {tier}", tier)
+
+    slot = SLOT_LABELS["pushing"]
+    for unit in units:
+        if unit["experiment"] == "E2":
+            e2(unit)
+        elif unit["experiment"] == "E3" and unit["kind"] == "run" and unit["id"].startswith(f"U-{slot}-"):
+            decision = section["recorded_screens"][capacity["screen"]]["tasks"][capacity["task"]]
+            tiered(unit, "E3 Pusher", "core")
+            unit.update(task=capacity["task"], block=f"seed_{unit['seed']}", evaluation_budget=FROM_CAPACITY,
+                        ppo={"timesteps": decision["ppo_timesteps"], "K": decision["ppo_seeds"],
+                             "aggregation": "max"},
+                        estimated_cost=_cost(capacity["maximum"] * decision["ppo_seeds"], decision["ppo_timesteps"],
+                                             "capacity maximum (300) x K"))
+    known = {u["id"] for u in units}
+    for stage in post_run["stages"]:
+        letter = {"reevaluation": "R", "robustness": "B"}[stage["stage"]]
+        for seed in stage["seeds"]:
+            run_id = f"U-{short_task(stage['task'])}-direct_v-s{seed}"
+            unit = {"id": letter + run_id[1:], "kind": stage["stage"], "experiment": "E2", "task": stage["task"],
+                    "grid": 5, "arm": "direct_v", "seed": seed, "evaluation_budget": None, "label": stage["label"],
+                    "ppo": {"timesteps": stage["ppo_timesteps"], "trainings": stage["trainings"],
+                            "seed_base": stage["seed_base"]},
+                    "block": None, "estimated_cost": _cost(stage["trainings"], stage["ppo_timesteps"],
+                                                           "trainings per champion"),
+                    "allowed_architectures": arch, "pool": f"E2|{stage['task']}|g5|{stage['stage']}",
+                    "requires": [run_id]}
+            if run_id not in known:
+                raise UnitsError(f"{unit['id']}: no run unit {run_id}")
+            if unit["id"] in known:
+                existing = next(u for u in units if u["id"] == unit["id"])
+                if existing["ppo"] != unit["ppo"]:
+                    raise UnitsError(f"{unit['id']}: Amendment 3.2 (f) differs from the registered stage")
+                existing["label"] = stage["label"]
+                continue
+            units.append(e2(unit))
+    return units
+
+
+def generate(registration_path=None) -> dict:
     """The unit list, from the registration alone (no clock, no machine)."""
+    registration_path = registration_path or REGISTRATION
     reg = _registration(registration_path)
     changes = {c["id"]: c for c in reg["3.1"]["changes"]}
     cutoffs = changes[3]["cutoffs"]
@@ -155,6 +233,11 @@ def generate(registration_path=REGISTRATION) -> dict:
                 "start_gate": "all three seeds projected (p95) to finish by the E4 cutoff",
                 "estimated_cost": _cost(300 * e4["K"], e4["ppo_timesteps"], "B18 upper band (300) x K"),
                 "allowed_architectures": arch, "pool": f"E4|{e4['task']}|g7", "requires": []})
+    machines = MACHINES
+    if "3.2" in reg:
+        units = _apply_3_2(units, reg["3.2"], arch)
+        production = change_3_2(reg["3.2"], "b")["executors"]
+        machines = {name: {**value, "production": name in production} for name, value in MACHINES.items()}
     ids = [u["id"] for u in units]
     if len(set(ids)) != len(ids):
         raise UnitsError("duplicate unit IDs")
@@ -162,20 +245,20 @@ def generate(registration_path=REGISTRATION) -> dict:
             "registration": {"path": posix(Path(registration_path).resolve().relative_to(ROOT))
                              if Path(registration_path).resolve().is_relative_to(ROOT) else posix(registration_path),
                              "sha256": sha256(registration_path)},
-            "machines": MACHINES, "units": units}
+            "machines": machines, "units": units}
 
 
 def dump(value) -> str:
     return json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n"
 
 
-def write(path=UNITS_PATH, registration_path=REGISTRATION) -> dict:
+def write(path=UNITS_PATH, registration_path=None) -> dict:
     value = generate(registration_path)
     write_json(path, value)
     return value
 
 
-def check(path=UNITS_PATH, registration_path=REGISTRATION) -> list:
+def check(path=UNITS_PATH, registration_path=None) -> list:
     """[] when the file is exactly what ``amend3 units`` writes; else the problems."""
     path = Path(path)
     if not path.is_file():
@@ -186,7 +269,7 @@ def check(path=UNITS_PATH, registration_path=REGISTRATION) -> list:
     return []
 
 
-def load(path=UNITS_PATH, registration_path=REGISTRATION) -> dict:
+def load(path=UNITS_PATH, registration_path=None) -> dict:
     """The verified units file (refused when it differs from a fresh generation)."""
     problems = check(path, registration_path)
     if problems:

@@ -13,6 +13,9 @@
 - **Projections.** The block start rule uses the machine's measured throughput
   at the moment a block would start: the local bench cell or at least six
   comparable completed trainings from the campaign journal.
+- **Capacity (Amendment 3.2 d).** E3's evaluations per run and CPU-time limit come from
+  ``capacity_lock.json``, written once by ``amend3 capacity``; :func:`restore` applies it, and a plan
+  that needs one does not start without it.
 - **Release.** ``amend3 release`` asks the scheduler, through
   ``released_units.json``, to stop a unit at its next generation boundary;
   the scheduler acknowledges in ``release_receipts.json``.
@@ -38,6 +41,9 @@ from evodevo.platform import files as platform_files
 from . import measure
 
 LOCK = "screen_lock.json"
+CAPACITY_LOCK = "capacity_lock.json"
+CAPACITY_FORMAT = "evodevo-a3-capacity-lock-v1"
+CHAMPION_KINDS = ("reevaluation", "robustness")  # unit kinds that train a finished run's champion again
 RELEASES = "released_units.json"
 RECEIPTS = "release_receipts.json"
 SCREEN_DIR = "screens"
@@ -101,8 +107,38 @@ def resolved_plan(plan, records):
     return a3_alloc.plan_of(a3_alloc.resolve(spec, records))
 
 
+def capacity_plan(plan, evaluations, timeout_s):
+    """``plan`` with its "from capacity" phases made concrete (a3_alloc.resolve_capacity)."""
+    from evodevo.extension import a3_alloc
+    spec = {k: v for k, v in plan.amendment3.items() if k in ("cache_enabled", "stop_dispatch_at",
+                                                              "block_start_rule", "design")}
+    return a3_alloc.plan_of(a3_alloc.resolve_capacity(spec, evaluations, timeout_s))
+
+
+def _restore_capacity(plan, root):
+    rule = design_of(plan)["capacity"]
+    machine = design_of(plan).get("machine")
+    path = Path(root) / CAPACITY_LOCK
+    if not path.is_file():
+        raise ScreenLockError(f"E3's evaluations per run are not locked (no {CAPACITY_LOCK}): run "
+                              f"python -m evodevo.extension amend3 capacity --machine {machine} on this machine first")
+    value = _read_json(path, {}) or {}
+    if value.get("format") != CAPACITY_FORMAT or value.get("config_hash") != plan.config_hash:
+        raise ScreenLockError(f"{path} belongs to a different campaign config; start refused")
+    count = value.get("evaluations")
+    if not isinstance(count, int) or count % rule["step"] or not rule["floor"] <= count <= rule["maximum"]:
+        raise ScreenLockError(f"{path}: {count!r} evaluations break the capacity rule; start refused")
+    resolved = capacity_plan(plan, count, value["timeout_s"])
+    if value.get("resolved_plan_hash") != resolved.config_hash:
+        raise ScreenLockError(f"{path}: the plan it resolves differs from the one recorded "
+                              f"({value.get('resolved_plan_hash')}); start refused")
+    return resolved
+
+
 def restore(plan, root):
-    """The plan with every locked screen applied; ``plan`` itself when none is locked."""
+    """The plan with its locked capacity and every locked screen applied; ``plan`` itself when it has neither."""
+    if is_v2(plan) and design_of(plan).get("capacity"):
+        return _restore_capacity(plan, root)
     if not is_v2(plan) or not design_of(plan).get("screens"):
         return plan
     records = locked_records(root)
@@ -191,12 +227,12 @@ def released_run_keys(plan, root) -> set:
 
 
 def released_champions(plan, root, requests=None) -> set:
-    """(arm, seed, phase key) of re-evaluation units released before their stage."""
+    """(arm, seed, stage key) of re-evaluation and robustness units released before their stage."""
     out = set()
     units = design_of(plan).get("units") or {}
     for unit_id in (release_requests(root) if requests is None else requests):
         entry = units.get(unit_id)
-        if entry and entry.get("kind") == "reevaluation":
+        if entry and entry.get("kind") in CHAMPION_KINDS:
             out.add((entry["arm"], entry["seed"], entry["key"]))
     return out
 
@@ -256,7 +292,9 @@ def projection_skip(scheduler, unit, key, now):
     from .plan import PhasePlan
     from evodevo.extension.a3_derive import _band
     design = design_of(scheduler.plan)
-    cutoff_text = (design.get("unit_cutoffs") or {}).get(key) or scheduler.plan.amendment3.get("stop_dispatch_at")
+    # Amendment 3.2 (c): a tiered unit starts by its tier's date; its unit_cutoffs entry is the dispatch stop.
+    cutoff_text = ((design.get("unit_start_by") or {}).get(key) or (design.get("unit_cutoffs") or {}).get(key)
+                   or scheduler.plan.amendment3.get("stop_dispatch_at"))
     if cutoff_text is None or scheduler.plan.amendment3.get("block_start_rule") is None:
         return None, None
     from . import amend3

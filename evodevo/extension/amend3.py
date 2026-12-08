@@ -5,10 +5,10 @@ import argparse
 from pathlib import Path
 
 
-MACHINE_CHOICES = ("lab", "msi", "mac", "i7", "acer", "lenovo")
-F6_MACHINES = ("acer", "msi", "lenovo", "lab")
+MACHINE_CHOICES = ("lab", "lab2", "msi", "mac", "i7", "acer", "lenovo")
+F6_MACHINES = ("acer", "msi", "lenovo", "lab", "lab2")
 F6_COMMANDS = ("units", "assign", "reassign", "release", "ledger", "export-run", "import-run",
-               "export-decisions", "import-decisions", "throughput", "check-runs")
+               "export-decisions", "import-decisions", "throughput", "check-runs", "capacity", "project")
 
 
 def f7_rehearsal(args) -> bool:
@@ -63,10 +63,10 @@ def _f6_parsers(commands):
     release.add_argument("--machine", help="the machine giving them up (default: the ledger owner)")
     force(release)
     ledger_option(release)
-    ledger = commands.add_parser("ledger", help="show the ledger, or mark units running/done (Mac)")
-    ledger.add_argument("action", choices=("show", "mark"))
+    ledger = commands.add_parser("ledger", help="show the ledger, mark units, or apply Amendment 3.2 (Mac)")
+    ledger.add_argument("action", choices=("show", "mark", "apply-3.2"))
     ledger.add_argument("--units")
-    ledger.add_argument("--state", choices=("running", "done"))
+    ledger.add_argument("--state", choices=("running", "done", "not_run", "withdrawn"))
     ledger.add_argument("--machine")
     ledger.add_argument("--reason")
     force(ledger)
@@ -108,6 +108,19 @@ def _f6_parsers(commands):
     throughput.add_argument("--write-local-throughput", action="store_true",
                             help="F10: also write it into campaign.local.yaml (untracked)")
     throughput.add_argument("--local-config", type=Path, default=None)
+    capacity = commands.add_parser("capacity", help="Amendment 3.2 d: compute E3's evaluations per run on this machine "
+                                                    "and lock them in the run state (once, at E3 launch)")
+    project = commands.add_parser("project", help="print when each unit of a machine's plan would start and finish")
+    for command in (capacity, project):
+        command.add_argument("--machine", required=True, choices=("lab", "lab2"))
+        command.add_argument("--config", type=Path, help="default: the machine's latest derived config")
+        command.add_argument("--local-config", type=Path, help="default: campaign.local.yaml")
+        command.add_argument("--workers", type=int, help="default: the launcher's")
+        command.add_argument("--start", help="ISO time with its UTC offset (default: now)")
+    capacity.add_argument("--campaign-id")
+    capacity.add_argument("--output-root", default="results/campaign")
+    capacity.add_argument("--dry-run", action="store_true", help="print the result; write nothing")
+    project.add_argument("--evaluations", type=int, help="E3 evaluations per run (default: by the capacity rule)")
     check_runs = commands.add_parser("check-runs", help="F8b: refuse a unit with two final records, or a rehearsal/"
                                                         "surrogate run, under the given result directories")
     check_runs.add_argument("roots", nargs="+", type=Path)
@@ -170,7 +183,7 @@ def main(argv=None):
     bench.add_argument("--workers", type=int, required=True)
     bench.add_argument("--trainings", type=int, required=True)
     bench.add_argument("--out", type=Path, required=True)
-    bench.add_argument("--machine", choices=("lab", "msi", "mac", "i7", "acer", "lenovo"))
+    bench.add_argument("--machine", choices=MACHINE_CHOICES)
     bench.add_argument("--screen", type=Path,
                        help="FINAL screen decisions for protocol-budget estimates; pending candidates can be "
                             "benched per 1M steps before screening")
@@ -195,7 +208,7 @@ def main(argv=None):
                              "$EVODEVO_NOTIFY_CONFIG, else ./campaign.local.yaml if present; none = no notifications)")
     for command in ("derive", "check"):
         derive = commands.add_parser(command, help=(
-            "F6: acer|msi|lenovo|lab from A3_LEDGER.json; lab|msi|mac|i7 with --rehearsal (3.0 plans)"
+            "F6: acer|msi|lenovo|lab|lab2 from A3_LEDGER.json; lab|msi|mac|i7 with --rehearsal (3.0 plans)"
             if command == "derive" else "byte-for-byte check of derived configs (or --units)"))
         derive.add_argument("--machine", choices=MACHINE_CHOICES, required=command == "derive")
         derive.add_argument("--revision", type=int, help="F6: config revision (default: next/latest)")

@@ -26,6 +26,12 @@ Units added to a machine after its first config go into a new revision
 (``campaign_a3_acer_r2.yaml``, campaign ``a3-acer-r2``); units released from it
 are drained at run time (``amend3 release``) and its config stays as it was.
 
+Amendment 3.2. A unit with a tier carries the date its projected p95 finish must meet
+(``design.unit_start_by``); ``unit_cutoffs`` stays the dispatch stop. E3 takes its task, budget
+and K from the registration's recorded screens, and its evaluations and CPU-time limit "from
+capacity": the phases stay pending until ``amend3 capacity`` locks both (:func:`resolve_capacity`).
+A superseded campaign's config is refused.
+
 Rehearsals (F7). ``amend3 derive --machine M --rehearsal SPEC --out DIR`` with
 an ``evodevo-a3-rehearsal-v2`` spec writes a REHEARSAL plan of the same shape
 (same units, queue, phases, screens and blocks) under ``results/``, with tiny
@@ -56,13 +62,17 @@ from .a3_io import ROOT, posix_key, sha256, write_json
 
 FORMAT = "evodevo-a3-machine-decisions-v2"
 SCREEN_FORMAT = "evodevo-a3-screen-decisions-v1"
-MACHINES = ("acer", "msi", "lenovo", "lab")
+MACHINES = ("acer", "msi", "lenovo", "lab", "lab2")
 IMPORTED = a3_units.DOCS / "machines"
 E_OVER_P = 2.3172
 # The registered E1 (a2-production) CPU-time timeouts for the same task and
 # budget (docs/campaign_prep/ext/final_estimate_a2.json, a2.timeout_s).
 A2_TIMEOUT_KEYS = {("UpStepper-v0", "run"): "UpStepper-v0:s5-9", ("Walker-v0", "run"): "Walker-v0:s5-9",
-                   ("UpStepper-v0", "reevaluation"): "reeval:UpStepper-v0:s0-9"}
+                   ("UpStepper-v0", "reevaluation"): "reeval:UpStepper-v0:s0-9",
+                   ("Walker-v0", "reevaluation"): "reeval:Walker-v0:s0-9",
+                   ("UpStepper-v0", "robustness"): "robustness:UpStepper-v0",
+                   ("Walker-v0", "robustness"): "robustness:Walker-v0"}
+STAGE_PREFIX = {"reevaluation": "reeval", "robustness": "robustness"}
 PROJECTION = {"rule": "p95_finish_before_cutoff", "source": "campaign.local.yaml throughput (S3)",
               "formula": "trainings * seconds_per_training / (workers * utilization) + half a training; "
                          "p95 = mean * (1 + max(10%, relative_error, 1.645*sd/mean))",
@@ -239,6 +249,41 @@ def resolve(spec: dict, records: dict, grid_path=None) -> dict:
     return {**spec, "design": design}
 
 
+def resolve_capacity(spec: dict, evaluations: int, timeout_s: float) -> dict:
+    """``spec`` with its "from capacity" phases made concrete (Amendment 3.2 d: the same count for every run)."""
+    design = json.loads(json.dumps(spec["design"]))
+    grid_path = resolve_path(design.get("grid_decisions") or DEFAULT_GRID)
+    remaining = []
+    for pending in design.get("pending_phases", []):
+        if not pending.get("capacity"):
+            remaining.append(pending)
+            continue
+        phase = {"id": pending["id"], "task": pending["primary"], "arms": list(pending["arms"]),
+                 "seeds": list(pending["seeds"]), "eval_budget": int(evaluations),
+                 "ppo_timesteps": int(pending["ppo_timesteps"]), "ppo_seeds": int(pending["ppo_seeds"]),
+                 "grid": int(pending["grid"]), "from_screen": pending["screen"], "slot": pending["slot"],
+                 "block": pending["block"]}
+        phase["runs"] = _run_configs(phase, grid_path, spec["cache_enabled"])
+        phase["timeout_s"] = float(timeout_s)
+        design["phases"].append(phase)
+    design["pending_phases"] = remaining
+    design["phases"].sort(key=lambda p: design["sequence"].index(p["id"]))
+    design["lock_hash"] = plan_lock(design["phases"])
+    return {**spec, "design": design}
+
+
+def superseded(campaign: str) -> str | None:
+    """Amendment 3.2 (j): why this campaign's config may no longer be checked or launched, or None."""
+    section = a3_units.amendment_3_2()
+    return None if section is None else a3_units.change_3_2(section, "j")["campaigns"].get(campaign)
+
+
+def recorded_decisions(screen_id: str) -> dict | None:
+    """Amendment 3.2 (a): a recorded screen in the shape of its decision file, or None."""
+    recorded = a3_units.recorded_screen(screen_id)
+    return None if recorded is None else {"selected": recorded["selected"], "tasks": recorded["tasks"]}
+
+
 def resolve_path(path):
     path = Path(path)
     return path if path.is_absolute() else ROOT / path
@@ -287,6 +332,9 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
            output_root=ROOT, imported_root=IMPORTED, commit=None, allow_test=False, rehearsal=None):
     if machine not in MACHINES:
         raise AllocError(f"unknown machine {machine!r}; derive builds {list(MACHINES)}")
+    section = a3_units.amendment_3_2()
+    if rehearsal is None and (reason := superseded(campaign_id(machine, revision))):
+        raise AllocError(reason)
     # F7: a rehearsal spec (evodevo-a3-rehearsal-v2) gives the same shape with tiny budgets.
     rspec = load_rehearsal(rehearsal) if rehearsal is not None else None
     if rspec is not None:
@@ -320,22 +368,34 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     i2_text = I2.read_text(encoding="utf-8")
     cache = i2_text.startswith("STATUS: PASS") and "Cache equivalence" in i2_text
     sources = [units_path, a3_units.REGISTRATION, grid_path, estimate_path, I2,
-               a3_units.DOCS / "AMENDMENT_3.md", a3_units.DOCS / "AMENDMENT_3_1.md"]
+               a3_units.DOCS / "AMENDMENT_3.md", a3_units.DOCS / "AMENDMENT_3_1.md",
+               *([a3_units.DOCS / "AMENDMENT_3_2.md"] if section else [])]
     applied = ["Units and order from A3_LEDGER.json at the recorded ledger revision (AMENDMENT_3_1 change 7)",
                "Cache enabled iff I2 equivalence passed", "Invalid below valid; incomplete runs excluded",
                "Population/offspring 15; max over K",
-               "Cutoffs: E4 2026-12-19 18:00 IST, everything else 2026-12-18 18:00 IST (AMENDMENT_3_1 change 3)",
-               "Block start: projected p95 finish (measured throughput from campaign.local.yaml) before the "
-               "unit's cutoff; block 2 of a task only after its block 1 (AMENDMENT_3_1 change 2)",
+               *(["Tiers (AMENDMENT_3_2 c): core starts only with a p95 finish by 2026-12-25 18:00 IST, the extension "
+                  "before 2026-12-29 18:00 IST, the hard stop for new trainings",
+                  "Projected p95 finish from journal throughput, else bench x 1.45 (AMENDMENT_3_2 g)"] if section else
+                 ["Cutoffs: E4 2026-12-19 18:00 IST, everything else 2026-12-18 18:00 IST (AMENDMENT_3_1 change 3)",
+                  "Block start: projected p95 finish (measured throughput from campaign.local.yaml) before the "
+                  "unit's cutoff; block 2 of a task only after its block 1 (AMENDMENT_3_1 change 2)"]),
                "Timeouts are CPU time (AMENDMENT_3_1 change 6): E2 uses the registered E1 timeout of the same "
-               "task and budget; screened tasks 4*(mean+1.645 sd)*E/P of the screen's noise trainings"]
+               "task and budget" + (", measured on lab (AMENDMENT_3_2 g)" if section else
+                                    "; screened tasks 4*(mean+1.645 sd)*E/P of the screen's noise trainings")]
     phases, stages, screens, pending, sequence = [], [], [], [], []
     unit_map, cutoffs, imported, dependencies = {}, {}, {}, {}
+    start_by, tiers, recorded = {}, {}, {}
     screens_here = {u for u, _ in queue if catalog[u]["kind"] == "screen"}
     phase_of_run = {}
     b18_record = None
     rehearsal_block = None if rspec is None else {
         k: rspec[k] for k in (*REHEARSAL_COUNTS, "screen_outcomes")}
+
+    def deadlines(key, unit):
+        cutoffs[key] = unit["cutoff"] if rspec is None else rspec["cutoff"]
+        if "tier" in unit:
+            tiers[key] = unit["tier"]
+            start_by[key] = unit["start_if_p95_finish_by"] if rspec is None else rspec["cutoff"]
 
     def unique(key):
         base, n = key, 2
@@ -358,19 +418,20 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
         group = [unit]
         while index + len(group) < len(queue):
             following = catalog[queue[index + len(group)][0]]
-            if following["kind"] != unit["kind"] or (
+            if following["kind"] != unit["kind"] or following.get("tier") != unit.get("tier") or (
                     unit["kind"] == "run" and _run_key_group(following) != _run_key_group(unit)) or (
-                    unit["kind"] == "reevaluation" and (following["task"], following["ppo"]) != (unit["task"], unit["ppo"])):
+                    unit["kind"] in a3_units.CHAMPION_KINDS
+                    and (following["task"], following["ppo"]) != (unit["task"], unit["ppo"])):
                 break
             group.append(following)
         index += len(group)
         seeds = sorted({u["seed"] for u in group})
         arms = list(dict.fromkeys(u["arm"] for u in group))
-        if unit["kind"] == "reevaluation":
+        if unit["kind"] in a3_units.CHAMPION_KINDS:
             missing = [u["requires"][0] for u in group if u["requires"][0] not in phase_of_run]
             if missing:
                 raise AllocError(f"{machine}: re-evaluation needs its run units in the same config: {missing}")
-            key = unique(f"reeval:{unit['task']}:g{unit['grid']}:{seeds_text(seeds)}")
+            key = unique(f"{STAGE_PREFIX[unit['kind']]}:{unit['task']}:g{unit['grid']}:{seeds_text(seeds)}")
             source_phases = list(dict.fromkeys(phase_of_run[u["requires"][0]] for u in group))
             # A stage re-evaluates every champion of its source phases.
             covered = {(r["arm"], r["seed"]) for p in phases if p["id"] in source_phases for r in p["runs"]}
@@ -378,18 +439,20 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
             if covered != wanted:
                 raise AllocError(f"{machine}: re-evaluation units {sorted(wanted)} must cover exactly the runs "
                                  f"of their phases {source_phases}")
-            timeout = a2_timeouts[A2_TIMEOUT_KEYS[(unit["task"], "reevaluation")]]
+            timeout = a2_timeouts[A2_TIMEOUT_KEYS[(unit["task"], unit["kind"])]]
             stage = {"id": key, "task": unit["task"], "n": unit["ppo"]["trainings"],
                      "seed_base": unit["ppo"]["seed_base"], "budget": unit["ppo"]["timesteps"],
                      "sources": [{"phase": p} for p in source_phases], "timeout_s": timeout}
+            if unit["kind"] != "reevaluation":
+                stage["kind"] = STAGE_PREFIX[unit["kind"]]
             if rspec is not None:
                 stage.update(n=rspec["reeval_trainings"], budget=rspec["ppo_timesteps"],
                              timeout_s=float(rspec["timeout_s"]))
             stages.append(stage)
             sequence.append(key)
-            cutoffs[key] = unit["cutoff"] if rspec is None else rspec["cutoff"]
+            deadlines(key, unit)
             for u in group:
-                unit_map[u["id"]] = {"key": key, "kind": "reevaluation", "arm": u["arm"], "seed": u["seed"]}
+                unit_map[u["id"]] = {"key": key, "kind": u["kind"], "arm": u["arm"], "seed": u["seed"]}
             continue
         if unit["experiment"] == "E3":
             label = unit["id"].split("-")[1]
@@ -404,7 +467,27 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
                                 offspring_size=rspec["offspring_size"])
             if len(group) != len(arms) * len(seeds):
                 raise AllocError(f"{machine}: {key} must hold every arm for each of its seeds")
-            if screen_id in screens_here:
+            decided = recorded_decisions(screen_id)
+            if decided is not None:
+                # Amendment 3.2 (a, d): task, budget and K as recorded; evaluations and CPU-time limit from capacity.
+                task = selected_task(decided, template["primary"])
+                if task is None:
+                    raise AllocError(f"{machine}: no task passed {screen_id}, so {unit['id']} cannot run: mark its "
+                                     "slot's units not_run (amend3 ledger mark --state not_run)")
+                recorded[screen_id] = task
+                if rspec is not None:
+                    phase = {"id": key, "task": task, "arms": arms, "seeds": seeds,
+                             "eval_budget": rspec["eval_budget"], "ppo_timesteps": rspec["ppo_timesteps"],
+                             "ppo_seeds": decided["tasks"][task]["ppo_seeds"], "grid": unit["grid"],
+                             "from_screen": screen_id, "slot": unit["slot"], "block": unit["block"]}
+                    phase["runs"] = _run_configs(phase, grid_path, cache, rspec["population_size"],
+                                                 rspec["offspring_size"])
+                    phase["timeout_s"] = float(rspec["timeout_s"])
+                    phases.append(phase)
+                else:
+                    pending.append({**template, "primary": task, "capacity": True,
+                                    "ppo_timesteps": unit["ppo"]["timesteps"], "ppo_seeds": unit["ppo"]["K"]})
+            elif screen_id in screens_here:
                 if screen_id not in sequence:
                     raise AllocError(f"{machine}: {unit['id']} comes before its screen {screen_id} in the queue")
                 pending.append(template)
@@ -418,7 +501,8 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
                 sources.append(path)
                 phase = resolve_phase(template, record, grid_path, cache, rehearsal_block)
                 if phase is None:
-                    raise AllocError(f"{machine}: no task passed {screen_id}; its units cannot be derived")
+                    raise AllocError(f"{machine}: no task passed {screen_id}, so {unit['id']} cannot run: mark its "
+                                     "slot's units not_run (amend3 ledger mark --state not_run)")
                 phases.append(phase)
             # Block 2 starts only after the same slot's block 1 (on this machine).
             if unit["block"] == "block_2":
@@ -464,7 +548,7 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
             phase["timeout_s"] = timeout
             phases.append(phase)
         sequence.append(key)
-        cutoffs[key] = unit["cutoff"] if rspec is None else rspec["cutoff"]
+        deadlines(key, unit)
         for u in group:
             unit_map[u["id"]] = {"key": key, "kind": "run", "arm": u["arm"], "seed": u["seed"]}
             phase_of_run[u["id"]] = key
@@ -476,6 +560,21 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
               "sequence": sequence, "stage_conditions": {}, "block_p95_h": {}, "phase_dependencies": dependencies,
               "unit_cutoffs": cutoffs, "units": unit_map, "projection": PROJECTION,
               "grid_decisions": rel(grid_path), "lock_hash": lock, "ranking": "invalid_below_valid"}
+    if tiers:
+        design.update(unit_tiers=tiers, unit_start_by=start_by)
+    exploratory = [k for k in sequence if any(catalog[u].get("label") == "EXPLORATORY"
+                                              for u, e in unit_map.items() if e["key"] == k)]
+    if exploratory:
+        design["exploratory"] = exploratory
+    if section and machine in a3_units.LAUNCH_PROFILES:
+        design["launch_profile"] = a3_units.LAUNCH_PROFILES[machine]
+    if any(p.get("capacity") for p in pending):
+        rule = a3_units.change_3_2(section, "d")
+        design["capacity"] = {"rule": rule["rule"], "maximum": rule["maximum"], "step": rule["step"],
+                              "floor": rule["floor"], "finish_by": a3_units.change_3_2(section, "c")["core_p95_finish_by"],
+                              "phases": [p["id"] for p in pending if p.get("capacity")]}
+        applied.append("E3 evaluations per run and CPU-time limit: from capacity (amend3 capacity, AMENDMENT_3_2 d, g), "
+                       "locked in the run state before launch")
     if rehearsal_block is not None:
         design["rehearsal"] = rehearsal_block
     spec = {"cache_enabled": cache, "stop_dispatch_at": stop, "block_start_rule": "p95_finish_before_stop",
@@ -501,6 +600,9 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     if screens:
         applied.append("Screens " + ", ".join(s["id"] for s in screens) + ": decisions applied by the registered "
                        "rules after the screen, locked in the run state, then fixed for every machine")
+    if recorded:
+        applied.append("Screens as recorded in the registration (AMENDMENT_3_2 a): "
+                       + ", ".join(f"{k}: {v}" for k, v in sorted(recorded.items())))
     if imported:
         applied.append("Imported screen decisions: " + ", ".join(f"{k} ({v})" for k, v in sorted(imported.items())))
     record = {"format": FORMAT, "status": "FINAL", "label": label, "machine": machine,
@@ -551,6 +653,8 @@ def render_yaml(record, record_path):
     else:
         first = design["pending_phases"][0] if design["pending_phases"] else _screen_slot_template(record)
         template = dict(first, task=first["primary"], ppo_timesteps=1_000_000, ppo_seeds=1, seeds=[first["seeds"][0]])
+        if first["eval_budget"] == a3_units.FROM_CAPACITY:
+            template["eval_budget"] = design["capacity"]["maximum"]  # only the encoder factors are read from it
         kwargs = _run_configs(template, resolve_path(design["grid_decisions"]),
                               record["campaign_spec"]["cache_enabled"])[0]["config"]["campaign_encoder_kwargs"]
     payload = {"profile": "campaign", "encoders": arms, "tasks": tasks, "seeds": seeds,
@@ -574,11 +678,18 @@ def render_md(record):
     pending = {p["id"]: p for p in design["pending_phases"]}
     stages = {s["id"]: s for s in design["stages"]}
     screens = {s["id"]: s for s in design["screens"]}
+    tiers = design.get("unit_tiers") or {}
     for number, key in enumerate(design["sequence"], 1):
         cutoff = design["unit_cutoffs"][key]
+        if key in tiers:
+            cutoff = f"{tiers[key]}: p95 by {design['unit_start_by'][key]}; hard stop {cutoff}"
         if key in screens:
             s = screens[key]
             lines.append(f"| {number} | {key} | screen | {s['primary']} (fallback {s['fallback']}) | - | - | D6 | D16 | {cutoff} |")
+        elif key in pending and pending[key].get("capacity"):
+            p = pending[key]
+            lines.append(f"| {number} | {key} | phase ({p['screen']}, recorded) | {p['primary']} | {p['seeds']} | "
+                         f"{p['eval_budget']} | {p['ppo_timesteps']:,} | {p['ppo_seeds']} | {cutoff} |")
         elif key in pending:
             p = pending[key]
             lines.append(f"| {number} | {key} | phase (from {p['screen']}) | {p['primary']} or {p['fallback']} | "
@@ -589,7 +700,9 @@ def render_md(record):
                          f"{p['ppo_timesteps']:,} | {p['ppo_seeds']} | {cutoff} |")
         else:
             s = stages[key]
-            lines.append(f"| {number} | {key} | re-evaluation | {s['task']} | {s['n']}/champion | - | "
+            kind = "robustness" if s.get("kind") == "robustness" else "re-evaluation"
+            kind += " (EXPLORATORY)" if key in design.get("exploratory", ()) else ""
+            lines.append(f"| {number} | {key} | {kind} | {s['task']} | {s['n']}/champion | - | "
                          f"{s['budget']:,} | - | {cutoff} |")
     lines += ["", "Units: " + ", ".join(record["units"]), "", "Rules:", ""] + [f"- {r}" for r in record["rules_applied"]]
     lines += ["", "Input sha256:", ""] + [f"- `{p}`: `{s}`" for p, s in record["inputs"].items()]
@@ -651,6 +764,8 @@ def _arguments(record, **overrides):
 def verify_record(benchmark, record, path, allow_test=False, imported_root=IMPORTED):
     """Launch-time check (plan.verify_decision_record): the YAML is the record's
     spec, every input is unchanged, and a fresh derivation gives the record."""
+    if reason := superseded(record.get("campaign_id")):
+        raise AllocError(reason)
     if record.get("status") != "FINAL" or (record.get("label") != "PRODUCTION" and not allow_test):
         raise AllocError("A3 plan requires FINAL production decisions")
     if benchmark.amendment3 != record["campaign_spec"]:
@@ -678,6 +793,9 @@ def check(machine, *, revision=None, output_root=ROOT, allow_test=False, importe
         if revision is not None and r != revision:
             continue
         config_path, record_path = paths(machine, r, output_root, rehearsal)
+        if reason := superseded(record.get("campaign_id")):
+            problems.append(f"refused: {reason}")
+            continue
         if rehearsal != (record.get("label") == REHEARSAL):
             problems.append(f"{record_path}: label {record.get('label')!r} in a "
                             f"{'rehearsal' if rehearsal else 'registered'} location")

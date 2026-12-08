@@ -157,6 +157,16 @@ def _run(args, parser) -> int:
         return 0
     if command == "ledger":
         units = _units()
+        if args.action == "apply-3.2":
+            a3_ledger.require_mac(args.force_local)
+            if not args.reason:
+                parser.error("ledger apply-3.2 needs --reason")
+            # Not checked against A3_UNITS.json yet: this command adds the units that 3.2 added there.
+            ledger = a3_ledger.apply_3_2(units, a3_ledger.load(_ledger_path(args)), args.reason,
+                                         units_sha256=a3_transfer._sha(a3_units.UNITS_PATH.read_bytes()))
+            _save(ledger, args, "Amendment 3.2")
+            print("\n".join(a3_ledger.summary(ledger)))
+            return 0
         ledger = a3_ledger.load(_ledger_path(args), units=units)
         if args.action == "show":
             print("\n".join(a3_ledger.summary(ledger)))
@@ -228,6 +238,8 @@ def _run(args, parser) -> int:
         written = a3_transfer.import_decisions(args.archive, allow_test=args.allow_test, commit=not args.no_commit)
         print("\n".join(str(p) for p in written) or "nothing new: every file was already imported")
         return 0
+    if command in ("capacity", "project"):
+        return _capacity(args)
     if command == "throughput":
         from evodevo.campaign import localcfg
         from . import a3_headroom
@@ -255,6 +267,25 @@ def _run(args, parser) -> int:
         return 0
     parser.error(f"unknown command {command}")
     return 1
+
+
+def _capacity(args) -> int:
+    """Amendment 3.2: ``capacity`` locks E3's evaluations per run; ``project`` prints a plan's calendar."""
+    from evodevo.campaign import amend3 as campaign_amend3
+    from . import a3_capacity
+    config = _root(args.config) if args.config else None
+    if args.command == "capacity":
+        return a3_capacity.run(args.machine, campaign_id=args.campaign_id, output_root=args.output_root,
+                               local_config=args.local_config, workers=args.workers, start=args.start,
+                               dry_run=args.dry_run, config=config)
+    _config, plan = a3_capacity.machine_plan(args.machine, capacity=False, config=config)
+    rate = a3_capacity.Rate(args.machine, args.local_config, args.workers, check_machine=False)
+    start = time.time() if args.start is None else campaign_amend3.parse_instant(args.start).timestamp()
+    evaluations = args.evaluations
+    if evaluations is None and plan.amendment3["design"].get("capacity"):
+        evaluations = a3_capacity.compute(plan, rate, start)["evaluations"]
+    print("\n".join(a3_capacity.projection_lines(a3_capacity.projection(plan, rate, start, evaluations))))
+    return 0
 
 
 def _release(args) -> int:
@@ -286,11 +317,11 @@ def _release(args) -> int:
         missing = [u for u in unit_ids if u not in known]
         if missing:
             raise a3_transfer.TransferError(f"{missing} are not units of campaign {args.campaign_id}")
-        # A re-evaluation goes where its run goes.
+        # A re-evaluation or robustness unit goes where its run goes.
         catalog = a3_units.by_id(_units())
         for unit_id in list(unit_ids):
             for other, value in catalog.items():
-                if value["kind"] == "reevaluation" and value["requires"] == [unit_id] and other in known \
+                if value["kind"] in a3_units.CHAMPION_KINDS and value["requires"] == [unit_id] and other in known \
                         and other not in unit_ids:
                     unit_ids.append(other)
                     print(f"{other} goes with {unit_id}")
@@ -303,7 +334,7 @@ def _release(args) -> int:
                     run_key = a3_transfer.run_of_unit(plan, unit_id)[1].run_key
                 except a3_transfer.TransferError:
                     run_key = None  # its screen has not been applied: nothing has started
-            if entry.get("kind") == "reevaluation":
+            if entry.get("kind") in a3_units.CHAMPION_KINDS:
                 stage_state = (manifest.get("phase_status") or {}).get(entry["key"], {}).get("status")
                 if stage_state in {"running", "drained", "complete"}:
                     raise a3_transfer.TransferError(

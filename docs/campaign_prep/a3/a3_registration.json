@@ -640,5 +640,353 @@
       "the 5x5 mutation calibration"
     ],
     "implementation_status": "documentation only; at this commit the campaign code still implements 3.0 logistics (see docs/campaign_prep/a3/reports/F1.md)"
+  },
+  "3.2": {
+    "amendment": "Amendment 3.2",
+    "kind": "pre-registration update to Amendment 3",
+    "text": "docs/campaign_prep/a3/AMENDMENT_3_2.md",
+    "date": "2026-12-08",
+    "status": "ACCEPTED",
+    "committed_before": [
+      "any direct_v training",
+      "any E3 production training"
+    ],
+    "relation_to_3_0_and_3_1": "The top-level keys (3.0) and the \"3.1\" section are unchanged. 3.2 changes only the rules listed in 'changes'; where it changes one, 3.2 applies and the earlier entry stays for the record.",
+    "disclosure": "E1 (a2-production) completed on 2026-12-07 at 13:24 IST. No E1 outcome value is used here. The outcome values used are the two screens' (proxy and random bodies, never arm comparisons). No direct_v training and no E3 production training exists.",
+    "recorded_screens": {
+      "S-Pusher": {
+        "note": "values recorded from the screen reports; zip import pending",
+        "source": "S-Pusher_SCREEN_REPORT.md, Appendix A",
+        "machine": "msi",
+        "campaign_id": "a3-msi",
+        "locked_at": "2026-12-04T17:20:00+05:30",
+        "slot": "pushing",
+        "primary": "Pusher-v0",
+        "fallback": "Pusher-v1",
+        "selected": {
+          "Pusher-v0": "Pusher-v0"
+        },
+        "decision_sha256": {
+          "prefix": "8f766be40748",
+          "suffix": "2a084"
+        },
+        "export": "decisions_msi_8f766be40748.zip",
+        "tasks": {
+          "Pusher-v0": {
+            "ppo_timesteps": 1100000,
+            "ppo_seeds": 1,
+            "FLOOR": false,
+            "CEILING": false,
+            "passed": true,
+            "best_proxy_at_chosen_budget": 7.5777,
+            "best_random_at_chosen_budget": 6.1715,
+            "minimum_valid_episode_return": 4.85e-12
+          }
+        },
+        "not_screened": [
+          "Pusher-v1"
+        ]
+      },
+      "S-Carrier": {
+        "note": "values recorded from the screen reports; zip import pending",
+        "source": "S-CARRIER-RESULT.md, sections 2 and 5",
+        "machine": "acer",
+        "campaign_id": "a3-acer-r2",
+        "locked_at": "2026-12-05T16:48:00+05:30",
+        "slot": "carrying",
+        "primary": "Carrier-v0",
+        "fallback": "BeamToppler-v0",
+        "selected": {},
+        "decision_sha256": {
+          "prefix": "fdfad5ec73a6cbe5",
+          "suffix": "c93"
+        },
+        "export": "decisions_acer_fdfad5ec73a6.zip",
+        "tasks": {
+          "Carrier-v0": {
+            "ppo_timesteps": 1500000,
+            "ppo_seeds": 1,
+            "FLOOR": false,
+            "CEILING": true,
+            "passed": false,
+            "best_proxy_at_chosen_budget": 6.018,
+            "best_random_at_chosen_budget": 6.224,
+            "minimum_valid_episode_return": -2.533
+          },
+          "BeamToppler-v0": {
+            "ppo_timesteps": 700000,
+            "ppo_seeds": 1,
+            "FLOOR": false,
+            "CEILING": true,
+            "passed": false,
+            "best_proxy_at_chosen_budget": 2.676,
+            "best_random_at_chosen_budget": 2.472,
+            "minimum_valid_episode_return": 0.263
+          }
+        }
+      }
+    },
+    "recorded_screens_rules": {
+      "gate_fields": "FLOOR and CEILING are true when the gate FAILED, as in the decision files",
+      "derive_uses": "the recorded values, also after a zip is imported",
+      "import_decisions_check": "a zip imported later must match the sha256 prefix and suffix and every value to the recorded precision; otherwise STOP",
+      "zip_import_required_before": "E3's analysis (not its launch)"
+    },
+    "changes": [
+      {
+        "id": "a",
+        "kind": "record",
+        "title": "Both screen outcomes, applied mechanically and not revisited",
+        "carrying_slot_task": null,
+        "P5": "not tested",
+        "units_not_run": "the 20 Carrier units",
+        "not_run_reason": "no task passed its gates (S-Carrier)",
+        "appendix": "both screens are reported in the E3 appendix",
+        "disclosure": "the Carrier-v0 CEILING decision rested on one random body, within one training-noise SD of the threshold"
+      },
+      {
+        "id": "b",
+        "kind": "logistics",
+        "title": "Machines",
+        "supersedes": [
+          "3.1 change 4 (executors, wsl2_used, initial_allocation)",
+          "3.1 change 8 (E3 machine)"
+        ],
+        "executors": {
+          "lab": {
+            "name": "lab-1",
+            "cpu": "Intel i7-14700K",
+            "os": "Ubuntu",
+            "workers": 18,
+            "runs": "all of E2",
+            "reason": "every comparison with a2 runs on a2's machine"
+          },
+          "lab2": {
+            "os": "Windows host, experiments in WSL2 Ubuntu",
+            "architecture": "x86_64",
+            "runs": "E3 Pusher-v0: all four arms of each seed, dispatched seed by seed"
+          }
+        },
+        "laptops": {
+          "machines": [
+            "msi",
+            "acer",
+            "lenovo"
+          ],
+          "production_units": "none",
+          "reason": "they overheated and their throughput is too low",
+          "evidence": [
+            "S-Pusher_SCREEN_REPORT.md",
+            "S-CARRIER-RESULT.md",
+            "STATUS-DIAG.md",
+            "STATUS-DIAG-ACER.md"
+          ]
+        }
+      },
+      {
+        "id": "c",
+        "kind": "SCIENTIFIC",
+        "title": "Tiers and cutoffs",
+        "supersedes": [
+          "3.1 change 3 cutoffs and results_freeze",
+          "shared_rules.hard_stop dates"
+        ],
+        "core": [
+          "E2 UpStepper-v0 direct_v seeds 0-4 with their post-run stages",
+          "E2 Walker-v0 direct_v seeds 0-4 (200 evaluations) with their post-run stages",
+          "E3 Pusher-v0 seeds 0-4, four arms"
+        ],
+        "extension": [
+          "E2 UpStepper-v0 direct_v seeds 5-9 with their post-run stages"
+        ],
+        "core_p95_finish_by": "2026-12-25T18:00:00+05:30",
+        "extension_p95_finish_before": "2026-12-29T18:00:00+05:30",
+        "hard_stop_new_trainings": "2026-12-29T18:00:00+05:30",
+        "complete_runs_only": true,
+        "results_freeze": "2026-12-30",
+        "reading": "the tier date decides whether a unit starts; a started unit may dispatch trainings until the hard stop"
+      },
+      {
+        "id": "d",
+        "kind": "SCIENTIFIC",
+        "title": "E3 capacity rule",
+        "supersedes": [
+          "3.1 change 2 evaluations (300) and blocks"
+        ],
+        "rule": "evaluations per run = the largest multiple of 15 that is at most 300 and whose p95 projection, on the E3 machine's measured throughput, finishes all 5 seeds x 4 arms by the core cutoff",
+        "maximum": 300,
+        "step": 15,
+        "floor": 150,
+        "below_floor": "E3 is reported from the screen only",
+        "identical_for": "every arm and seed",
+        "computed": "once, at E3 launch; recorded and locked",
+        "arms": [
+          "nca",
+          "rule_based",
+          "direct",
+          "direct_v"
+        ],
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "task": "Pusher-v0",
+        "screen": "S-Pusher",
+        "seeds_per_arm_fixed": "5 vs 5: the exact two-sided Mann-Whitney minimum p is 2/252 = 0.0079 < Holm 0.05/6 = 0.0083; with 4 vs 4 it is 2/70 = 0.029 and cannot pass"
+      },
+      {
+        "id": "e",
+        "kind": "SCIENTIFIC",
+        "title": "E4 (7x7) withdrawn",
+        "supersedes": [
+          "experiments.E4",
+          "3.1 change 3 E4"
+        ],
+        "reason": "the NCA at 7x7 is chaotic: 86% of children are unchanged at the calibrated sigma (reports/F10.md section 7)",
+        "scaling": "reported from E5 only",
+        "P7": "not tested"
+      },
+      {
+        "id": "f",
+        "kind": "SCIENTIFIC",
+        "title": "Post-run stages for direct_v that match a2's",
+        "supersedes": [
+          "experiments.E2.runs[1].champion_reevaluation (null)",
+          "3.1 change 1 champion_reevaluation (null)"
+        ],
+        "source": "a2-production's manifest and records (read-only)",
+        "invalid_champion": "recorded with training_attempted false and not trained, as in a2-production",
+        "stages": [
+          {
+            "task": "UpStepper-v0",
+            "stage": "reevaluation",
+            "trainings": 10,
+            "ppo_timesteps": 1200000,
+            "seed_base": 20261101,
+            "seeds": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "label": "registered (3.0)"
+          },
+          {
+            "task": "UpStepper-v0",
+            "stage": "robustness",
+            "trainings": 3,
+            "ppo_timesteps": 2400000,
+            "seed_base": 20261201,
+            "seeds": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "label": "EXPLORATORY"
+          },
+          {
+            "task": "Walker-v0",
+            "stage": "reevaluation",
+            "trainings": 10,
+            "ppo_timesteps": 1000000,
+            "seed_base": 20261101,
+            "seeds": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "label": "EXPLORATORY"
+          },
+          {
+            "task": "Walker-v0",
+            "stage": "robustness",
+            "trainings": 3,
+            "ppo_timesteps": 2000000,
+            "seed_base": 20261201,
+            "seeds": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "label": "EXPLORATORY"
+          }
+        ],
+        "units": [
+          "R-<task>-direct_v-s<k>",
+          "B-<task>-direct_v-s<k>"
+        ],
+        "limit": "Walker-v0 direct_v champions come from 200-evaluation runs; a2's re-trained Walker-v0 champions come from 300-evaluation runs"
+      },
+      {
+        "id": "g",
+        "kind": "logistics",
+        "title": "Projections and CPU-time limits",
+        "projections": "journal throughput where it exists (lab: the a2-production journal), else bench x 1.45",
+        "cpu_time_limits": "from the executing machine's measured cost, never from a laptop screen"
+      },
+      {
+        "id": "h",
+        "kind": "logistics",
+        "title": "Pusher fallback",
+        "if_lab2_has_not_launched_E3_by": "2026-12-12T12:00:00+05:30",
+        "then": "the 20 Pusher units move to lab, after the E2 core and before the UpStepper extension; the capacity rule is applied on lab's throughput at that moment; the move is logged"
+      },
+      {
+        "id": "i",
+        "kind": "logistics",
+        "title": "Priority",
+        "supersedes": [
+          "3.1 change 2 priority_highest_first"
+        ],
+        "priority_highest_first": [
+          "E2 UpStepper-v0 core",
+          "E2 Walker-v0 core",
+          "E3 Pusher",
+          "E2 UpStepper-v0 extension"
+        ]
+      },
+      {
+        "id": "j",
+        "kind": "logistics",
+        "title": "Superseded configs",
+        "rule": "check and the launchers refuse them",
+        "campaigns": {
+          "a3-acer": "campaign_a3_acer.yaml is superseded by Amendment 3.2 (item j): its E2 units run on lab (campaign_a3_lab.yaml)",
+          "a3-lenovo": "campaign_a3_lenovo.yaml is superseded by Amendment 3.2 (item j): no task passed S-Carrier, its units are not run",
+          "a3-msi": "campaign_a3_msi.yaml is closed (Amendment 3.2, item b): S-Pusher is done and its E2 units run on lab (campaign_a3_lab.yaml)",
+          "a3-acer-r2": "campaign_a3_acer_r2.yaml is closed (Amendment 3.2, item a): S-Carrier is done"
+        },
+        "reading": "item j names the acer and lenovo configs; the msi and acer-r2 configs are closed as well because their remaining units moved or they have none"
+      }
+    ],
+    "unchanged": [
+      "everything in E1 (a2-production)",
+      "H1, P1-P4, P3', P6",
+      "the direct_v arm",
+      "E2 tasks, evaluations, PPO settings, K and comparators",
+      "E5",
+      "ranking and cache rules",
+      "statistics and verdict rules"
+    ]
   }
 }

@@ -2,6 +2,216 @@
   "format": "evodevo-a3-ledger-v1",
   "note": "Changed only by amend3 assign/reassign/release/ledger on the Mac.",
   "units": {
+    "B-UpStepper-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 10,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 10,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 11,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 11,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 12,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 12,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 13,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 13,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 14,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 14,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s5": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 40,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 40,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s6": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 41,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 41,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s7": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 42,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 42,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s8": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 43,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 43,
+      "state": "assigned:lab"
+    },
+    "B-UpStepper-direct_v-s9": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 44,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 44,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 25,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 25,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 26,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 26,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 27,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 27,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 28,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 28,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 29,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 29,
+      "state": "assigned:lab"
+    },
     "R-UpStepper-direct_v-s0": {
       "history": [
         {
@@ -27,10 +237,18 @@
           "reason": "RA-1: acer gives up E2 UpStepper-v0 direct_v s0-3 and their re-evaluations to run S-Carrier; unassigned until Amendment 3.2",
           "rev": 3,
           "state": "released:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 5,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its throughput is too low for production units; acer never started it; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": null,
-      "state": "released:acer"
+      "order": 5,
+      "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s1": {
       "history": [
@@ -57,10 +275,18 @@
           "reason": "RA-1: acer gives up E2 UpStepper-v0 direct_v s0-3 and their re-evaluations to run S-Carrier; unassigned until Amendment 3.2",
           "rev": 3,
           "state": "released:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 6,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its throughput is too low for production units; acer never started it; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": null,
-      "state": "released:acer"
+      "order": 6,
+      "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s2": {
       "history": [
@@ -87,10 +313,18 @@
           "reason": "RA-1: acer gives up E2 UpStepper-v0 direct_v s0-3 and their re-evaluations to run S-Carrier; unassigned until Amendment 3.2",
           "rev": 3,
           "state": "released:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 7,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its throughput is too low for production units; acer never started it; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": null,
-      "state": "released:acer"
+      "order": 7,
+      "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s3": {
       "history": [
@@ -117,10 +351,18 @@
           "reason": "RA-1: acer gives up E2 UpStepper-v0 direct_v s0-3 and their re-evaluations to run S-Carrier; unassigned until Amendment 3.2",
           "rev": 3,
           "state": "released:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 8,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its throughput is too low for production units; acer never started it; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": null,
-      "state": "released:acer"
+      "order": 8,
+      "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s4": {
       "history": [
@@ -139,9 +381,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 9,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 5,
+      "order": 9,
       "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s5": {
@@ -161,9 +411,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 35,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 6,
+      "order": 35,
       "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s6": {
@@ -183,9 +441,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 36,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 7,
+      "order": 36,
       "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s7": {
@@ -205,9 +471,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 37,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 8,
+      "order": 37,
       "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s8": {
@@ -227,9 +501,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 38,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 9,
+      "order": 38,
       "state": "assigned:lab"
     },
     "R-UpStepper-direct_v-s9": {
@@ -257,10 +539,88 @@
           "reason": "F10 (A1 risk 9): msi queue follows AMENDMENT_3_1 section 2 priority (1 E2 UpStepper-v0 before 2 E2 Walker-v0); S-Pusher stays first; msi has not started",
           "rev": 2,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 39,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b). msi did not run it: MSI-8 (2026-12-03) set throughput utilization 0.5 so that the start gate skipped every unit after S-Pusher, and no ledger entry recorded that; this entry closes the gap; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 0.6666666666666666,
-      "state": "assigned:msi"
+      "order": 39,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 20,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 20,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 21,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 21,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 22,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 22,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 23,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 23,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 24,
+          "reason": "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 24,
+      "state": "assigned:lab"
     },
     "S-Carrier": {
       "history": [
@@ -295,10 +655,18 @@
           "reason": "RA-1: S-Carrier runs on acer instead of lenovo (AMENDMENT_3_1 change 7); where it runs only, before any A3 result exists",
           "rev": 5,
           "state": "assigned:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 0,
+          "reason": "S-Carrier locked on acer on 2026-12-05 16:48 IST (no task passed its gates); values recorded from the screen report, zip import pending (AMENDMENT_3_2 a); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "done:acer"
         }
       ],
       "order": 0,
-      "state": "assigned:acer"
+      "state": "done:acer"
     },
     "S-Pusher": {
       "history": [
@@ -317,10 +685,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 0,
+          "reason": "S-Pusher locked on msi on 2026-12-04 17:20 IST (Pusher-v0, 1,100,000 steps, K=1); values recorded from the screen report, zip import pending (AMENDMENT_3_2 a); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "done:msi"
         }
       ],
       "order": 0,
-      "state": "assigned:msi"
+      "state": "done:msi"
     },
     "U-Carrier-direct-s0": {
       "history": [
@@ -347,10 +723,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct-s1": {
       "history": [
@@ -377,10 +761,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct-s2": {
       "history": [
@@ -407,10 +799,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct-s3": {
       "history": [
@@ -437,10 +837,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct-s4": {
       "history": [
@@ -467,10 +875,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct_v-s0": {
       "history": [
@@ -497,10 +913,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct_v-s1": {
       "history": [
@@ -527,10 +951,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct_v-s2": {
       "history": [
@@ -557,10 +989,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct_v-s3": {
       "history": [
@@ -587,10 +1027,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-direct_v-s4": {
       "history": [
@@ -617,10 +1065,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-nca-s0": {
       "history": [
@@ -647,10 +1103,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-nca-s1": {
       "history": [
@@ -677,10 +1141,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-nca-s2": {
       "history": [
@@ -707,10 +1179,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-nca-s3": {
       "history": [
@@ -737,10 +1217,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-nca-s4": {
       "history": [
@@ -767,10 +1255,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-rule_based-s0": {
       "history": [
@@ -797,10 +1293,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-rule_based-s1": {
       "history": [
@@ -827,10 +1331,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-rule_based-s2": {
       "history": [
@@ -857,10 +1369,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-rule_based-s3": {
       "history": [
@@ -887,10 +1407,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Carrier-rule_based-s4": {
       "history": [
@@ -917,10 +1445,18 @@
           "reason": "RA-1: S-Carrier moves from lenovo to acer; Carrier blocks 1-2 (Carrier:g5:s0-2, Carrier:g5:s3-4) leave lenovo, unassigned until Amendment 3.2",
           "rev": 4,
           "state": "released:lenovo"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "no task passed its gates (S-Carrier); AMENDMENT_3_2 a; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "not_run"
         }
       ],
       "order": null,
-      "state": "released:lenovo"
+      "state": "not_run"
     },
     "U-Pusher-direct-s0": {
       "history": [
@@ -939,10 +1475,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 2,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 16,
-      "state": "assigned:lab"
+      "order": 2,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct-s1": {
       "history": [
@@ -961,10 +1505,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 6,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 17,
-      "state": "assigned:lab"
+      "order": 6,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct-s2": {
       "history": [
@@ -983,10 +1535,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 10,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 18,
-      "state": "assigned:lab"
+      "order": 10,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct-s3": {
       "history": [
@@ -1005,10 +1565,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 14,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 26,
-      "state": "assigned:lab"
+      "order": 14,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct-s4": {
       "history": [
@@ -1027,10 +1595,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 18,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 27,
-      "state": "assigned:lab"
+      "order": 18,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct_v-s0": {
       "history": [
@@ -1049,10 +1625,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 3,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 19,
-      "state": "assigned:lab"
+      "order": 3,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct_v-s1": {
       "history": [
@@ -1071,10 +1655,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 7,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 20,
-      "state": "assigned:lab"
+      "order": 7,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct_v-s2": {
       "history": [
@@ -1093,10 +1685,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 11,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 21,
-      "state": "assigned:lab"
+      "order": 11,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct_v-s3": {
       "history": [
@@ -1115,10 +1715,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 15,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 28,
-      "state": "assigned:lab"
+      "order": 15,
+      "state": "assigned:lab2"
     },
     "U-Pusher-direct_v-s4": {
       "history": [
@@ -1137,10 +1745,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 19,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 29,
-      "state": "assigned:lab"
+      "order": 19,
+      "state": "assigned:lab2"
     },
     "U-Pusher-nca-s0": {
       "history": [
@@ -1159,10 +1775,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 0,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 10,
-      "state": "assigned:lab"
+      "order": 0,
+      "state": "assigned:lab2"
     },
     "U-Pusher-nca-s1": {
       "history": [
@@ -1181,10 +1805,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 4,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 11,
-      "state": "assigned:lab"
+      "order": 4,
+      "state": "assigned:lab2"
     },
     "U-Pusher-nca-s2": {
       "history": [
@@ -1203,10 +1835,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 8,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 12,
-      "state": "assigned:lab"
+      "order": 8,
+      "state": "assigned:lab2"
     },
     "U-Pusher-nca-s3": {
       "history": [
@@ -1225,10 +1865,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 12,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 22,
-      "state": "assigned:lab"
+      "order": 12,
+      "state": "assigned:lab2"
     },
     "U-Pusher-nca-s4": {
       "history": [
@@ -1247,10 +1895,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 16,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 23,
-      "state": "assigned:lab"
+      "order": 16,
+      "state": "assigned:lab2"
     },
     "U-Pusher-rule_based-s0": {
       "history": [
@@ -1269,10 +1925,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 1,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 13,
-      "state": "assigned:lab"
+      "order": 1,
+      "state": "assigned:lab2"
     },
     "U-Pusher-rule_based-s1": {
       "history": [
@@ -1291,10 +1955,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 5,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 14,
-      "state": "assigned:lab"
+      "order": 5,
+      "state": "assigned:lab2"
     },
     "U-Pusher-rule_based-s2": {
       "history": [
@@ -1313,10 +1985,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 9,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 15,
-      "state": "assigned:lab"
+      "order": 9,
+      "state": "assigned:lab2"
     },
     "U-Pusher-rule_based-s3": {
       "history": [
@@ -1335,10 +2015,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 13,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 24,
-      "state": "assigned:lab"
+      "order": 13,
+      "state": "assigned:lab2"
     },
     "U-Pusher-rule_based-s4": {
       "history": [
@@ -1357,10 +2045,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 17,
+          "reason": "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b); edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab2"
         }
       ],
-      "order": 25,
-      "state": "assigned:lab"
+      "order": 17,
+      "state": "assigned:lab2"
     },
     "U-UpStepper-direct_v-s0": {
       "history": [
@@ -1387,10 +2083,18 @@
           "reason": "RA-1: acer gives up E2 UpStepper-v0 direct_v s0-3 and their re-evaluations to run S-Carrier; unassigned until Amendment 3.2",
           "rev": 3,
           "state": "released:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 0,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its throughput is too low for production units; acer never started it; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": null,
-      "state": "released:acer"
+      "order": 0,
+      "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s1": {
       "history": [
@@ -1417,10 +2121,18 @@
           "reason": "RA-1: acer gives up E2 UpStepper-v0 direct_v s0-3 and their re-evaluations to run S-Carrier; unassigned until Amendment 3.2",
           "rev": 3,
           "state": "released:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 1,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its throughput is too low for production units; acer never started it; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": null,
-      "state": "released:acer"
+      "order": 1,
+      "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s2": {
       "history": [
@@ -1447,10 +2159,18 @@
           "reason": "RA-1: acer gives up E2 UpStepper-v0 direct_v s0-3 and their re-evaluations to run S-Carrier; unassigned until Amendment 3.2",
           "rev": 3,
           "state": "released:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 2,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its throughput is too low for production units; acer never started it; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": null,
-      "state": "released:acer"
+      "order": 2,
+      "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s3": {
       "history": [
@@ -1477,10 +2197,18 @@
           "reason": "RA-1: acer gives up E2 UpStepper-v0 direct_v s0-3 and their re-evaluations to run S-Carrier; unassigned until Amendment 3.2",
           "rev": 3,
           "state": "released:acer"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 3,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its throughput is too low for production units; acer never started it; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": null,
-      "state": "released:acer"
+      "order": 3,
+      "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s4": {
       "history": [
@@ -1499,9 +2227,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 4,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 0,
+      "order": 4,
       "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s5": {
@@ -1521,9 +2257,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 30,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 1,
+      "order": 30,
       "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s6": {
@@ -1543,9 +2287,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 31,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 2,
+      "order": 31,
       "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s7": {
@@ -1565,9 +2317,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 32,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 3,
+      "order": 32,
       "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s8": {
@@ -1587,9 +2347,17 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 33,
+          "reason": "stays on lab; queue order of AMENDMENT_3_2 i; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 4,
+      "order": 33,
       "state": "assigned:lab"
     },
     "U-UpStepper-direct_v-s9": {
@@ -1617,10 +2385,18 @@
           "reason": "F10 (A1 risk 9): msi queue follows AMENDMENT_3_1 section 2 priority (1 E2 UpStepper-v0 before 2 E2 Walker-v0); S-Pusher stays first; msi has not started",
           "rev": 2,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 34,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b). msi did not run it: MSI-8 (2026-12-03) set throughput utilization 0.5 so that the start gate skipped every unit after S-Pusher, and no ledger entry recorded that; this entry closes the gap; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 0.3333333333333333,
-      "state": "assigned:msi"
+      "order": 34,
+      "state": "assigned:lab"
     },
     "U-Walker-direct_v-s0": {
       "history": [
@@ -1639,10 +2415,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 15,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b). msi did not run it: MSI-8 (2026-12-03) set throughput utilization 0.5 so that the start gate skipped every unit after S-Pusher, and no ledger entry recorded that; this entry closes the gap; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 1,
-      "state": "assigned:msi"
+      "order": 15,
+      "state": "assigned:lab"
     },
     "U-Walker-direct_v-s1": {
       "history": [
@@ -1661,10 +2445,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 16,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b). msi did not run it: MSI-8 (2026-12-03) set throughput utilization 0.5 so that the start gate skipped every unit after S-Pusher, and no ledger entry recorded that; this entry closes the gap; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 2,
-      "state": "assigned:msi"
+      "order": 16,
+      "state": "assigned:lab"
     },
     "U-Walker-direct_v-s2": {
       "history": [
@@ -1683,10 +2475,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 17,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b). msi did not run it: MSI-8 (2026-12-03) set throughput utilization 0.5 so that the start gate skipped every unit after S-Pusher, and no ledger entry recorded that; this entry closes the gap; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 3,
-      "state": "assigned:msi"
+      "order": 17,
+      "state": "assigned:lab"
     },
     "U-Walker-direct_v-s3": {
       "history": [
@@ -1705,10 +2505,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 18,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b). msi did not run it: MSI-8 (2026-12-03) set throughput utilization 0.5 so that the start gate skipped every unit after S-Pusher, and no ledger entry recorded that; this entry closes the gap; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 4,
-      "state": "assigned:msi"
+      "order": 18,
+      "state": "assigned:lab"
     },
     "U-Walker-direct_v-s4": {
       "history": [
@@ -1727,10 +2535,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:msi"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": 19,
+          "reason": "lab runs all of E2 (AMENDMENT_3_2 b). msi did not run it: MSI-8 (2026-12-03) set throughput utilization 0.5 so that the start gate skipped every unit after S-Pusher, and no ledger entry recorded that; this entry closes the gap; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "assigned:lab"
         }
       ],
-      "order": 5,
-      "state": "assigned:msi"
+      "order": 19,
+      "state": "assigned:lab"
     },
     "U-Walker7x7-direct-s0": {
       "history": [
@@ -1749,10 +2565,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 39,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-direct-s1": {
       "history": [
@@ -1771,10 +2595,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 40,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-direct-s2": {
       "history": [
@@ -1793,10 +2625,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 41,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-direct_v-s0": {
       "history": [
@@ -1815,10 +2655,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 36,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-direct_v-s1": {
       "history": [
@@ -1837,10 +2685,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 37,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-direct_v-s2": {
       "history": [
@@ -1859,10 +2715,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 38,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-nca-s0": {
       "history": [
@@ -1881,10 +2745,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 30,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-nca-s1": {
       "history": [
@@ -1903,10 +2775,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 31,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-nca-s2": {
       "history": [
@@ -1925,10 +2805,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 32,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-rule_based-s0": {
       "history": [
@@ -1947,10 +2835,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 33,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-rule_based-s1": {
       "history": [
@@ -1969,10 +2865,18 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 34,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     },
     "U-Walker7x7-rule_based-s2": {
       "history": [
@@ -1991,12 +2895,20 @@
           "reason": "initial allocation (AMENDMENT_3_1 section 4)",
           "rev": 1,
           "state": "assigned:lab"
+        },
+        {
+          "command": "amend3 ledger apply-3.2",
+          "date": "2026-12-08T21:45:38+05:30",
+          "order": null,
+          "reason": "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children unchanged at the calibrated sigma; AMENDMENT_3_2 e; edited on lab-1 (Mac unavailable)",
+          "rev": 6,
+          "state": "withdrawn"
         }
       ],
-      "order": 35,
-      "state": "assigned:lab"
+      "order": null,
+      "state": "withdrawn"
     }
   },
   "units_file": "docs/campaign_prep/a3/A3_UNITS.json",
-  "units_sha256": "5dc84667b466f4ab0c65f87a44632cc7325d10bb764cb47dc6720b38cab2b161"
+  "units_sha256": "65b46fd5c44d5c69424df4c440d45826d8f890403baf2d44c0c8db69d426f812"
 }

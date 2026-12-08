@@ -187,7 +187,7 @@ def build_plan(benchmark):
             raise Amendment3Error("empty phase")
         phases.append(PhasePlan(phase["task"], runs, sample.ppo_timesteps, sample.ppo_seeds,
                                 sample.ppo_seed_aggregation, phase["timeout_s"], phase["id"]))
-    stages = tuple(StagePlan(s["id"], "reeval", s["task"], s["n"], s["seed_base"], s["budget"],
+    stages = tuple(StagePlan(s["id"], s.get("kind", "reeval"), s["task"], s["n"], s["seed_base"], s["budget"],
                              tuple(s["sources"]), s["timeout_s"]) for s in design["stages"])
     known = [p.key for p in phases] + [s.stage_id for s in stages]
     # F6 (Amendment 3.1 designs): screens and phases still waiting for their screen.

@@ -207,7 +207,7 @@ def _released(root, plan):
     runs, champions = set(), set()
     for unit_id in requests:
         entry = known.get(unit_id) or {}
-        if entry.get("kind") in ("run", "reevaluation"):
+        if entry.get("kind") in ("run", "reevaluation", "robustness"):
             (runs if entry["kind"] == "run" else champions).add((entry.get("key"), entry.get("arm"), entry.get("seed")))
     return runs, champions
 
@@ -397,7 +397,9 @@ def campaign(root, now=None, *, zone=None, throughput=None) -> dict:
 
     cells = _cells(trainings)
     amendment3 = plan.get("amendment3") or {}
-    cutoffs = (amendment3.get("design") or {}).get("unit_cutoffs") or {}
+    design = amendment3.get("design") or {}
+    # Amendment 3.2: a tiered unit's margin is to its tier's date, not to the later dispatch stop.
+    cutoffs = {**(design.get("unit_cutoffs") or {}), **(design.get("unit_start_by") or {})}
     default_cutoff = amendment3.get("stop_dispatch_at")
     midnight = dt.datetime.fromtimestamp(now, zone or dt.timezone.utc).replace(hour=0, minute=0, second=0,
                                                                               microsecond=0).timestamp()

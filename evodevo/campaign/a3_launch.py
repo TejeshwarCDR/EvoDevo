@@ -87,7 +87,20 @@ def check_git(repo=REPO_ROOT):
     return "PASS", f"git tree: clean on {branch} at {head}"
 
 
+def launch_profile(config_path) -> str | None:
+    """Amendment 3.2 (b): the launcher profile a derived plan names (lab: lab, lab2: wsl), or None."""
+    from evodevo.experiments.benchmark import BenchmarkConfig
+    try:
+        design = (BenchmarkConfig.from_yaml(str(config_path)).amendment3 or {}).get("design") or {}
+    except Exception:  # noqa: BLE001 -- an unreadable config is reported by the check itself
+        return None
+    return design.get("launch_profile")
+
+
 def check_config(args, python):
+    wanted = launch_profile(args.config)
+    if wanted not in (None, args.profile) and not getattr(args, "rehearsal", False):
+        return "FAIL", f"config check refused: {args.config} runs under the {wanted} profile, not {args.profile}"
     command = [python, "-m", "evodevo.campaign", "--check-only", "--config", args.config,
                "--output-root", args.output_root, "--workers", str(args.workers),
                "--cpu-profile", args.cpu_profile, "--mode", "real", "--local-config", args.local_config]
@@ -312,7 +325,7 @@ def _a3_plan_for_checks(args):
         return None
     root = Path(args.output_root)
     root = (root if root.is_absolute() else REPO_ROOT / root) / args.campaign_id
-    if (root / "manifest.json").is_file():
+    if (root / "manifest.json").is_file() or (root / "capacity_lock.json").is_file():
         from .a3_units_runtime import restore
         try:
             plan = restore(plan, root)

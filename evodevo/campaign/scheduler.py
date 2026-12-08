@@ -544,8 +544,8 @@ class CampaignScheduler:
                                    evaluations_used=int(run.tracker.evaluations_used), status="released")
             for other_id in a3_units.release_requests(self.root):
                 entry = design.get("units", {}).get(other_id, {})
-                if (entry.get("kind") == "reevaluation" and (entry["arm"], entry["seed"]) == (rp.arm, rp.seed)
-                        and entry["key"] == f"reeval:{phase.key}"):
+                if (entry.get("kind") in a3_units.CHAMPION_KINDS and (entry["arm"], entry["seed"]) == (rp.arm, rp.seed)
+                        and entry["key"] in (f"reeval:{phase.key}", f"robustness:{phase.key}")):
                     a3_units.write_receipt(self.root, other_id, run_key=None, campaign_id=self.campaign_id,
                                            machine=design.get("machine"), status="not_started")
             self._control_event("unit_released", f"{unit_id} released at generation {run.generation}",
@@ -714,7 +714,7 @@ class CampaignScheduler:
             design = a3_units.design_of(self.plan)
             for unit_id in requests:
                 entry = design.get("units", {}).get(unit_id, {})
-                if entry.get("kind") == "reevaluation" and entry.get("key") == stage.stage_id:
+                if entry.get("kind") in a3_units.CHAMPION_KINDS and entry.get("key") == stage.stage_id:
                     a3_units.write_receipt(self.root, unit_id, run_key=None, campaign_id=self.campaign_id,
                                            machine=design.get("machine"), status="not_started")
             for phase in plan["phases"]:
@@ -1586,6 +1586,12 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
             # every unit of the config a second time.
             refusals.append(f"this config is campaign {a3_design['campaign_id']!r}; got --campaign-id/--resume "
                             f"{campaign_id!r} (a second campaign would run its units twice)")
+    if (a3_design or {}).get("capacity"):
+        # Amendment 3.2 (d): E3 never starts before amend3 capacity has locked its evaluations per run.
+        try:
+            a3_units.restore(plan, os.path.join(args.output_root, campaign_id))
+        except a3_units.ScreenLockError as exc:
+            refusals.append(str(exc))
     if refusals:
         parser.error("refusing to start:\n  - " + "\n  - ".join(refusals))
     if args.check_only:

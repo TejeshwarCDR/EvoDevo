@@ -1,0 +1,1576 @@
+{
+  "arguments": {
+    "bench": null,
+    "grid": "docs/campaign_prep/a3/A3_GRID_DECISIONS.json",
+    "lab_estimate": "docs/campaign_prep/ext/final_estimate_a2.json",
+    "ledger_path": "docs/campaign_prep/a3/A3_LEDGER.json",
+    "ledger_revision": 6,
+    "machine": "lab",
+    "revision": 1,
+    "units_path": "docs/campaign_prep/a3/A3_UNITS.json"
+  },
+  "campaign_id": "a3-lab",
+  "campaign_spec": {
+    "block_start_rule": "p95_finish_before_stop",
+    "cache_enabled": true,
+    "design": {
+      "block_p95_h": {},
+      "campaign_id": "a3-lab",
+      "exploratory": [
+        "robustness:UpStepper-v0:g5:s0-4",
+        "reeval:Walker-v0:g5:s0-4",
+        "robustness:Walker-v0:g5:s0-4",
+        "robustness:UpStepper-v0:g5:s5-9"
+      ],
+      "format_version": 2,
+      "grid_decisions": "docs/campaign_prep/a3/A3_GRID_DECISIONS.json",
+      "launch_profile": "lab",
+      "lock_hash": "c5aa5aec70292748cd32b762e71f49318c158ab22672b9eedd0c910da5510978",
+      "machine": "lab",
+      "pending_phases": [],
+      "phase_dependencies": {},
+      "phases": [
+        {
+          "arms": [
+            "direct_v"
+          ],
+          "eval_budget": 300,
+          "grid": 5,
+          "id": "UpStepper-v0:g5:s0-4",
+          "ppo_seeds": 2,
+          "ppo_timesteps": 1200000,
+          "runs": [
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 0,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 0,
+              "task": "UpStepper-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 1,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 1,
+              "task": "UpStepper-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 2,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 2,
+              "task": "UpStepper-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 3,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 3,
+              "task": "UpStepper-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 4,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 4,
+              "task": "UpStepper-v0"
+            }
+          ],
+          "seeds": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "task": "UpStepper-v0",
+          "timeout_s": 15119.187441965214
+        },
+        {
+          "arms": [
+            "direct_v"
+          ],
+          "eval_budget": 200,
+          "grid": 5,
+          "id": "Walker-v0:g5:s0-4",
+          "ppo_seeds": 1,
+          "ppo_timesteps": 1000000,
+          "runs": [
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 200,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 1,
+                "ppo_timesteps": 1000000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 0,
+                "sentinel_fitness": -10.0,
+                "task": "Walker-v0",
+                "use_crossover": false
+              },
+              "seed": 0,
+              "task": "Walker-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 200,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 1,
+                "ppo_timesteps": 1000000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 1,
+                "sentinel_fitness": -10.0,
+                "task": "Walker-v0",
+                "use_crossover": false
+              },
+              "seed": 1,
+              "task": "Walker-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 200,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 1,
+                "ppo_timesteps": 1000000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 2,
+                "sentinel_fitness": -10.0,
+                "task": "Walker-v0",
+                "use_crossover": false
+              },
+              "seed": 2,
+              "task": "Walker-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 200,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 1,
+                "ppo_timesteps": 1000000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 3,
+                "sentinel_fitness": -10.0,
+                "task": "Walker-v0",
+                "use_crossover": false
+              },
+              "seed": 3,
+              "task": "Walker-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 200,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 1,
+                "ppo_timesteps": 1000000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 4,
+                "sentinel_fitness": -10.0,
+                "task": "Walker-v0",
+                "use_crossover": false
+              },
+              "seed": 4,
+              "task": "Walker-v0"
+            }
+          ],
+          "seeds": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "task": "Walker-v0",
+          "timeout_s": 13013.800927747687
+        },
+        {
+          "arms": [
+            "direct_v"
+          ],
+          "eval_budget": 300,
+          "grid": 5,
+          "id": "UpStepper-v0:g5:s5-9",
+          "ppo_seeds": 2,
+          "ppo_timesteps": 1200000,
+          "runs": [
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 5,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 5,
+              "task": "UpStepper-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 6,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 6,
+              "task": "UpStepper-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 7,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 7,
+              "task": "UpStepper-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 8,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 8,
+              "task": "UpStepper-v0"
+            },
+            {
+              "arm": "direct_v",
+              "config": {
+                "cache_enabled": true,
+                "campaign_encoder_kwargs": {
+                  "dev_steps": 100,
+                  "init_condition": "center_seed",
+                  "mutation_rate": 0.15353558052434457
+                },
+                "encoder": "direct",
+                "eval_budget": 300,
+                "grid_shape": [
+                  5,
+                  5
+                ],
+                "grid_size": 5,
+                "min_actuators": 1,
+                "min_voxels": 3,
+                "offspring_size": 15,
+                "output_dir": "results/runs",
+                "population_size": 15,
+                "ppo_eval_episodes": 1,
+                "ppo_seed_aggregation": "max",
+                "ppo_seeds": 2,
+                "ppo_timesteps": 1200000,
+                "sampler": {
+                  "child_max_tries": 10000,
+                  "gen0_max_draws_per_valid": 10000000,
+                  "gen0_sampler": "rejection",
+                  "kind": "validity_filter"
+                },
+                "seed": 9,
+                "sentinel_fitness": -10.0,
+                "task": "UpStepper-v0",
+                "use_crossover": false
+              },
+              "seed": 9,
+              "task": "UpStepper-v0"
+            }
+          ],
+          "seeds": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "task": "UpStepper-v0",
+          "timeout_s": 15119.187441965214
+        }
+      ],
+      "plan_start": null,
+      "projection": {
+        "formula": "trainings * seconds_per_training / (workers * utilization) + half a training; p95 = mean * (1 + max(10%, relative_error, 1.645*sd/mean))",
+        "missing": "stop with a HIGH alert; never a silent skip",
+        "rule": "p95_finish_before_cutoff",
+        "source": "campaign.local.yaml throughput (S3)"
+      },
+      "ranking": "invalid_below_valid",
+      "revision": 1,
+      "screens": [],
+      "sequence": [
+        "UpStepper-v0:g5:s0-4",
+        "reeval:UpStepper-v0:g5:s0-4",
+        "robustness:UpStepper-v0:g5:s0-4",
+        "Walker-v0:g5:s0-4",
+        "reeval:Walker-v0:g5:s0-4",
+        "robustness:Walker-v0:g5:s0-4",
+        "UpStepper-v0:g5:s5-9",
+        "reeval:UpStepper-v0:g5:s5-9",
+        "robustness:UpStepper-v0:g5:s5-9"
+      ],
+      "stage_conditions": {},
+      "stages": [
+        {
+          "budget": 1200000,
+          "id": "reeval:UpStepper-v0:g5:s0-4",
+          "n": 10,
+          "seed_base": 20261101,
+          "sources": [
+            {
+              "phase": "UpStepper-v0:g5:s0-4"
+            }
+          ],
+          "task": "UpStepper-v0",
+          "timeout_s": 15119.187441965214
+        },
+        {
+          "budget": 2400000,
+          "id": "robustness:UpStepper-v0:g5:s0-4",
+          "kind": "robustness",
+          "n": 3,
+          "seed_base": 20261201,
+          "sources": [
+            {
+              "phase": "UpStepper-v0:g5:s0-4"
+            }
+          ],
+          "task": "UpStepper-v0",
+          "timeout_s": 30238.374883930428
+        },
+        {
+          "budget": 1000000,
+          "id": "reeval:Walker-v0:g5:s0-4",
+          "n": 10,
+          "seed_base": 20261101,
+          "sources": [
+            {
+              "phase": "Walker-v0:g5:s0-4"
+            }
+          ],
+          "task": "Walker-v0",
+          "timeout_s": 13013.800927747687
+        },
+        {
+          "budget": 2000000,
+          "id": "robustness:Walker-v0:g5:s0-4",
+          "kind": "robustness",
+          "n": 3,
+          "seed_base": 20261201,
+          "sources": [
+            {
+              "phase": "Walker-v0:g5:s0-4"
+            }
+          ],
+          "task": "Walker-v0",
+          "timeout_s": 26027.601855495373
+        },
+        {
+          "budget": 1200000,
+          "id": "reeval:UpStepper-v0:g5:s5-9",
+          "n": 10,
+          "seed_base": 20261101,
+          "sources": [
+            {
+              "phase": "UpStepper-v0:g5:s5-9"
+            }
+          ],
+          "task": "UpStepper-v0",
+          "timeout_s": 15119.187441965214
+        },
+        {
+          "budget": 2400000,
+          "id": "robustness:UpStepper-v0:g5:s5-9",
+          "kind": "robustness",
+          "n": 3,
+          "seed_base": 20261201,
+          "sources": [
+            {
+              "phase": "UpStepper-v0:g5:s5-9"
+            }
+          ],
+          "task": "UpStepper-v0",
+          "timeout_s": 30238.374883930428
+        }
+      ],
+      "unit_cutoffs": {
+        "UpStepper-v0:g5:s0-4": "2026-12-29T18:00:00+05:30",
+        "UpStepper-v0:g5:s5-9": "2026-12-29T18:00:00+05:30",
+        "Walker-v0:g5:s0-4": "2026-12-29T18:00:00+05:30",
+        "reeval:UpStepper-v0:g5:s0-4": "2026-12-29T18:00:00+05:30",
+        "reeval:UpStepper-v0:g5:s5-9": "2026-12-29T18:00:00+05:30",
+        "reeval:Walker-v0:g5:s0-4": "2026-12-29T18:00:00+05:30",
+        "robustness:UpStepper-v0:g5:s0-4": "2026-12-29T18:00:00+05:30",
+        "robustness:UpStepper-v0:g5:s5-9": "2026-12-29T18:00:00+05:30",
+        "robustness:Walker-v0:g5:s0-4": "2026-12-29T18:00:00+05:30"
+      },
+      "unit_start_by": {
+        "UpStepper-v0:g5:s0-4": "2026-12-25T18:00:00+05:30",
+        "UpStepper-v0:g5:s5-9": "2026-12-29T18:00:00+05:30",
+        "Walker-v0:g5:s0-4": "2026-12-25T18:00:00+05:30",
+        "reeval:UpStepper-v0:g5:s0-4": "2026-12-25T18:00:00+05:30",
+        "reeval:UpStepper-v0:g5:s5-9": "2026-12-29T18:00:00+05:30",
+        "reeval:Walker-v0:g5:s0-4": "2026-12-25T18:00:00+05:30",
+        "robustness:UpStepper-v0:g5:s0-4": "2026-12-25T18:00:00+05:30",
+        "robustness:UpStepper-v0:g5:s5-9": "2026-12-29T18:00:00+05:30",
+        "robustness:Walker-v0:g5:s0-4": "2026-12-25T18:00:00+05:30"
+      },
+      "unit_tiers": {
+        "UpStepper-v0:g5:s0-4": "core",
+        "UpStepper-v0:g5:s5-9": "extension",
+        "Walker-v0:g5:s0-4": "core",
+        "reeval:UpStepper-v0:g5:s0-4": "core",
+        "reeval:UpStepper-v0:g5:s5-9": "extension",
+        "reeval:Walker-v0:g5:s0-4": "core",
+        "robustness:UpStepper-v0:g5:s0-4": "core",
+        "robustness:UpStepper-v0:g5:s5-9": "extension",
+        "robustness:Walker-v0:g5:s0-4": "core"
+      },
+      "units": {
+        "B-UpStepper-direct_v-s0": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 0
+        },
+        "B-UpStepper-direct_v-s1": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 1
+        },
+        "B-UpStepper-direct_v-s2": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 2
+        },
+        "B-UpStepper-direct_v-s3": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 3
+        },
+        "B-UpStepper-direct_v-s4": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 4
+        },
+        "B-UpStepper-direct_v-s5": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s5-9",
+          "kind": "robustness",
+          "seed": 5
+        },
+        "B-UpStepper-direct_v-s6": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s5-9",
+          "kind": "robustness",
+          "seed": 6
+        },
+        "B-UpStepper-direct_v-s7": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s5-9",
+          "kind": "robustness",
+          "seed": 7
+        },
+        "B-UpStepper-direct_v-s8": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s5-9",
+          "kind": "robustness",
+          "seed": 8
+        },
+        "B-UpStepper-direct_v-s9": {
+          "arm": "direct_v",
+          "key": "robustness:UpStepper-v0:g5:s5-9",
+          "kind": "robustness",
+          "seed": 9
+        },
+        "B-Walker-direct_v-s0": {
+          "arm": "direct_v",
+          "key": "robustness:Walker-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 0
+        },
+        "B-Walker-direct_v-s1": {
+          "arm": "direct_v",
+          "key": "robustness:Walker-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 1
+        },
+        "B-Walker-direct_v-s2": {
+          "arm": "direct_v",
+          "key": "robustness:Walker-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 2
+        },
+        "B-Walker-direct_v-s3": {
+          "arm": "direct_v",
+          "key": "robustness:Walker-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 3
+        },
+        "B-Walker-direct_v-s4": {
+          "arm": "direct_v",
+          "key": "robustness:Walker-v0:g5:s0-4",
+          "kind": "robustness",
+          "seed": 4
+        },
+        "R-UpStepper-direct_v-s0": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 0
+        },
+        "R-UpStepper-direct_v-s1": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 1
+        },
+        "R-UpStepper-direct_v-s2": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 2
+        },
+        "R-UpStepper-direct_v-s3": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 3
+        },
+        "R-UpStepper-direct_v-s4": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 4
+        },
+        "R-UpStepper-direct_v-s5": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s5-9",
+          "kind": "reevaluation",
+          "seed": 5
+        },
+        "R-UpStepper-direct_v-s6": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s5-9",
+          "kind": "reevaluation",
+          "seed": 6
+        },
+        "R-UpStepper-direct_v-s7": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s5-9",
+          "kind": "reevaluation",
+          "seed": 7
+        },
+        "R-UpStepper-direct_v-s8": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s5-9",
+          "kind": "reevaluation",
+          "seed": 8
+        },
+        "R-UpStepper-direct_v-s9": {
+          "arm": "direct_v",
+          "key": "reeval:UpStepper-v0:g5:s5-9",
+          "kind": "reevaluation",
+          "seed": 9
+        },
+        "R-Walker-direct_v-s0": {
+          "arm": "direct_v",
+          "key": "reeval:Walker-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 0
+        },
+        "R-Walker-direct_v-s1": {
+          "arm": "direct_v",
+          "key": "reeval:Walker-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 1
+        },
+        "R-Walker-direct_v-s2": {
+          "arm": "direct_v",
+          "key": "reeval:Walker-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 2
+        },
+        "R-Walker-direct_v-s3": {
+          "arm": "direct_v",
+          "key": "reeval:Walker-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 3
+        },
+        "R-Walker-direct_v-s4": {
+          "arm": "direct_v",
+          "key": "reeval:Walker-v0:g5:s0-4",
+          "kind": "reevaluation",
+          "seed": 4
+        },
+        "U-UpStepper-direct_v-s0": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 0
+        },
+        "U-UpStepper-direct_v-s1": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 1
+        },
+        "U-UpStepper-direct_v-s2": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 2
+        },
+        "U-UpStepper-direct_v-s3": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 3
+        },
+        "U-UpStepper-direct_v-s4": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 4
+        },
+        "U-UpStepper-direct_v-s5": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s5-9",
+          "kind": "run",
+          "seed": 5
+        },
+        "U-UpStepper-direct_v-s6": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s5-9",
+          "kind": "run",
+          "seed": 6
+        },
+        "U-UpStepper-direct_v-s7": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s5-9",
+          "kind": "run",
+          "seed": 7
+        },
+        "U-UpStepper-direct_v-s8": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s5-9",
+          "kind": "run",
+          "seed": 8
+        },
+        "U-UpStepper-direct_v-s9": {
+          "arm": "direct_v",
+          "key": "UpStepper-v0:g5:s5-9",
+          "kind": "run",
+          "seed": 9
+        },
+        "U-Walker-direct_v-s0": {
+          "arm": "direct_v",
+          "key": "Walker-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 0
+        },
+        "U-Walker-direct_v-s1": {
+          "arm": "direct_v",
+          "key": "Walker-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 1
+        },
+        "U-Walker-direct_v-s2": {
+          "arm": "direct_v",
+          "key": "Walker-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 2
+        },
+        "U-Walker-direct_v-s3": {
+          "arm": "direct_v",
+          "key": "Walker-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 3
+        },
+        "U-Walker-direct_v-s4": {
+          "arm": "direct_v",
+          "key": "Walker-v0:g5:s0-4",
+          "kind": "run",
+          "seed": 4
+        }
+      },
+      "workers": null
+    },
+    "stop_dispatch_at": "2026-12-29T18:00:00+05:30"
+  },
+  "collision_check": {
+    "passed": true,
+    "rule": "one run key per unit and candidate task",
+    "run_keys": 107
+  },
+  "commit": "5f426c4992652aff2ae20672e4232631934cacef",
+  "format": "evodevo-a3-machine-decisions-v2",
+  "imported_decisions": {},
+  "inputs": {
+    "docs/campaign_prep/a3/A3_GRID_DECISIONS.json": "2e4779b872a0c769d4406c23f185ce56f5b2cb9ff5a0777ec1174914038c84dd",
+    "docs/campaign_prep/a3/A3_UNITS.json": "65b46fd5c44d5c69424df4c440d45826d8f890403baf2d44c0c8db69d426f812",
+    "docs/campaign_prep/a3/AMENDMENT_3.md": "e16e7f6dd4a299437689b28e2e812791879032ce84401efeaa98cc27960b1757",
+    "docs/campaign_prep/a3/AMENDMENT_3_1.md": "c1cfbef23a1f70d7b1d0550694b51766f12544b685f08b264b17bd617451cc49",
+    "docs/campaign_prep/a3/AMENDMENT_3_2.md": "605f26ebcd0c66273b4f6afe2965741e37bc28d16a1a58893c47a4a36c44bc1d",
+    "docs/campaign_prep/a3/a3_registration.json": "ec0c9273de529466b7a157f5be38d0c8e25c4e7e3fe44e5a4758f23f1a41f317",
+    "docs/campaign_prep/a3/reports/I2.md": "3d9ea74461848d049fd3167452e7daa8d46d67f6a296d4aaaa1e7f5bf2a2c154",
+    "docs/campaign_prep/ext/final_estimate_a2.json": "7e5183137887874503ed444f19433c00fc9492ce19088cdb482f021020ae8193",
+    "evodevo/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/analysis/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/analysis/ablation_report.py": "d15eff2518b38420c132377745a430b964e05c29dcff400ad86fdb0e15061df1",
+    "evodevo/analysis/aggregate.py": "960daa24ee7823b633388bcd685ec96fc272768df349f5384ed5ddf39a844802",
+    "evodevo/analysis/architecture_delta.py": "f35809bb9d12825ad76c3fc319e22a8c017875fd88016a05cdf8c064e3d05810",
+    "evodevo/analysis/budget_curves.py": "6ceb6035cad80249b0f011f188befa2e1eeeb1e09f57c55c462c2f63b631670b",
+    "evodevo/analysis/conflict_policy_selection.py": "4da94853fcc1ca934d33d5811d564e195333f9e6434a66b7d70f6806a7b07f4e",
+    "evodevo/analysis/depth_study.py": "ce1187a2172f591a8e4c8cb6e5f99680dc1a94c78ca182a1ed9e34b14faab5c0",
+    "evodevo/analysis/direct_v_sampler.py": "63c54a15e9d6a2db3702eff08e7decd44c9a731927287e6051f03ce19b54609d",
+    "evodevo/analysis/dynamics_classification.py": "f046fc38963ec8bcd74b825a8a64d3c1cf5ee05201bd0786b2886f68c11c609a",
+    "evodevo/analysis/horizon_extension.py": "465a0f6e13e679199975ee66862871f861aa4cb997fe2cf2626c128bf85ada09",
+    "evodevo/analysis/init_condition_study.py": "a253713251d8c95ec790e6a48d87a2480829f8c58156e36a844484b270cf2ad2",
+    "evodevo/analysis/joint_calibration.py": "38c2ad20f3a2cbbfc8e1ce34759aef4fb03da8bc53b3b9b3bec304c714e51e9f",
+    "evodevo/analysis/mutation_calibration.py": "0da58239c5810910b43c8d71b7521ff6b88b2467fb9a2415df13aad700e5f26e",
+    "evodevo/analysis/mutation_calibration_nca_readout.py": "8e5f0c88c570e1872903da4bbeb31e60597b72ae758cc74a0880b7d0bb6dcead",
+    "evodevo/analysis/mutation_calibration_rule_based_readout.py": "6ff91da6ec3d786881fc6758c516078e4d3551579a1c7d228a00a72376b2714b",
+    "evodevo/analysis/nca_convergence.py": "5eee95280f93d018754138ddb8949bcf2b78fdd46f6579a2398a98ab9938b7f6",
+    "evodevo/analysis/nca_readiness_check.py": "8e75359221c56050992e77cf1390cd08fb50715cd506c68a2421763222f01d07",
+    "evodevo/analysis/plots.py": "fca5b0c9830e5e138e78d6623498bce4f04900d4a4c22b6393be6fb4ddf7362d",
+    "evodevo/analysis/random_search_decomposition.py": "6f0694520c0b244d888e93962abb0344bb6fff6a1d3aabf70799339dc036ecf9",
+    "evodevo/analysis/readiness_check.py": "46d9db03682f5f1a3963b3a7b84ba8c4f957c7dbc23cee08c300b0e51f364c54",
+    "evodevo/analysis/readout_policy_selection.py": "bb8b960479c8b3455861e496171cd28bae7646aef59ca08641a3e8337575f45a",
+    "evodevo/analysis/readout_study.py": "4625aadf55cbb14a142e308a7b6a61f70723c441bb996d8b536c37eef390e53a",
+    "evodevo/analysis/regeneration.py": "19e4cee31638e790b40ea4beeb94f8ad89f720d368ebe4807872b4d1b1edc047",
+    "evodevo/analysis/report.py": "cdd8b760a185df098dec59498eb4a028bb2e578beeb121b325ff77ef31fba2f7",
+    "evodevo/analysis/rule_based_architecture_delta.py": "78c91d7ba27b34ec2c8d8301fcc54f2d0c9de024a0e5ff9884fed2aa6ec62423",
+    "evodevo/analysis/rule_based_capacity_study.py": "b63fac36f35a4cdf56144014d566c6f60226e77be6c130aa54dc503483c9267a",
+    "evodevo/analysis/rule_based_context_report.py": "555a6fc820637aaebf61c166ea3e9b326e2bf65c59f876ef5c5641ca369b63dc",
+    "evodevo/analysis/rule_based_cycles.py": "d65d1bae655d973a58dd5379853c3264257c64d4b20374aee57eaffda220c39c",
+    "evodevo/analysis/rule_based_locality_study.py": "1bf40e9abad7f60d34bafdc136117b947e2231ad156fdf8f0cabc7dbe3411ba2",
+    "evodevo/analysis/rule_based_monotone_report.py": "c0aac827fda88f9a879b69dcc9cd1ce6ee61657d81a9669fecb9a5b5fb98bc2b",
+    "evodevo/analysis/rule_based_readiness_check.py": "aa3f83a885d41ff3799d5c34b212b96ee9cead02d3e1975e62808cf301515daa",
+    "evodevo/analysis/rule_based_readout_policy.py": "25bd3f08330ba9621a7574735ec1c786a7cec736f1d15a5e7cb822f5f92233c1",
+    "evodevo/analysis/rule_based_settling_audit.py": "4574392bdb9a40e243e20004005e164b48b5287222ee0fd61deedaa16a377450",
+    "evodevo/analysis/rule_based_tiebreak_check.py": "de21159c44fbcb545617da160ab569410afaa353e3c99c9bd582e73f8ce9837a",
+    "evodevo/analysis/statistics.py": "ab83a672349369b25837a57556442d7640da5141775f5d53b4c833797b8ec896",
+    "evodevo/analysis/stats_protocol.py": "d52bfbe27caeebe8fc5fbabb0e62ef9459ad145fe659e9cb3f82cda05be647a1",
+    "evodevo/analysis/stats_protocol_validation.py": "9b532b2b897f6cd9839eee46d1584dfbd8ab0fd50143e15bc1eb6834a0cabd66",
+    "evodevo/analysis/structural.py": "d8db8d5d9d327c31f9645b3ffd05e13b1915a39dbdb6c84f2e8ec370e9e9e7ea",
+    "evodevo/analysis/structural_report.py": "a85239dd629a77d5e2697b3c79c9c05bed70d871dc8d7b5a45d8b6bccbfcdc93",
+    "evodevo/analysis/t_primary_unified.py": "eb1777cf48454d04542f0b8c04836eeb4d389c029cbecb0ec76ddd82bc3e70a0",
+    "evodevo/analysis/timescale_calibration.py": "09968083eaf4d46b4ec42af83fe979b68018bb334b385fc92ae844b01a243809",
+    "evodevo/analysis/windowed_readout.py": "d2771c55e8c6d8e30a39971b49e4c0e6353836069534a98720f048165a00acba",
+    "evodevo/analysis/windowed_validity_check.py": "ee4fb5cba8567475ef15b75e74989e747422a272036dd5060066233933360dc6",
+    "evodevo/campaign/__init__.py": "060a9b642a4930ebe632e30668051e9e928d85ed39d9c3d4f80ba08474b8d3d0",
+    "evodevo/campaign/__main__.py": "bc8b6dc757d071826d1b403615343eccc4f22eea04cbbf04a7f5dc75ddb38aed",
+    "evodevo/campaign/a2_report.py": "97730ea52bf1640f92dcefde824b63942a7d645f3c3de1263a203a97a1f16c1d",
+    "evodevo/campaign/a3_launch.py": "5daffd1f524e2ca367dcca15bf17d7596f61720d95bd0ce3697b842c1120cfba",
+    "evodevo/campaign/a3_units_runtime.py": "97c4419ab45c810ff72b7d1f9895713c4ac0e8819acaa24ea869e9d7a95f603e",
+    "evodevo/campaign/alerts.py": "98a0ef61106e19d0ae9b247e9f9ea41a277287be76fe263e5a10a954e2490cf2",
+    "evodevo/campaign/amend2.py": "91ac564fa2f8f13cb089b4436191cd2996a4ba582726bff6ce6792ccff39be2e",
+    "evodevo/campaign/amend3.py": "e4466642c3d4f375b3cd4131362ecabf6a17778af58a688f08abc4a696fec8bd",
+    "evodevo/campaign/backup.py": "a559dd1cee20baec69fe9abfe869f9b3b12ad842c8eb91f230b9994a4d905635",
+    "evodevo/campaign/checkpoint.py": "019a419c86361e9bd3a44e0dad14342399cf86053c1eb186788214bd0b711284",
+    "evodevo/campaign/cron.py": "0fe828eb98dd95c2d8fef1df88f431aabee5c3f2779bbd6fc32b9ea5797fd937",
+    "evodevo/campaign/ctl.py": "dacf79a8691d4e7b5fbb8b6a2ffe1f1b2f25ec8bcff310ff57e2d9799437fbd2",
+    "evodevo/campaign/dashboard.py": "ee7bd68ec92168cec2678e1609a9e2b56e4926d542dbb66b76fa460c28a1a00f",
+    "evodevo/campaign/dispatch.py": "9c498e2330cd875ad1d431e93ad021f76eaafdce647e5c8608e9d313b6608008",
+    "evodevo/campaign/dry_run.py": "e5df6d0657254c087db95b1d391f8807ae3e596d0620efa3828c1dd70136c1e3",
+    "evodevo/campaign/estimate.py": "c59cca1d8e844ea3bb403ac920c9602cee11c55a2bd1229d098bc583545f9131",
+    "evodevo/campaign/events.py": "ace8133d4ac0387a61ca8809318b1412cc7a3ac8f75595bd11874867e6717a88",
+    "evodevo/campaign/governor.py": "4b1640486495c56aadcc1e8f532464433f0ac257be190bb1ef142309addf1f96",
+    "evodevo/campaign/heartbeat.py": "145abde5db6b63baab14c371d2b1f595588faafa473d810f4254923176842a7d",
+    "evodevo/campaign/idle_gate.py": "66669a95211ffe9e2fc43020d93b16e3e491524be3afa3a34970d63d43320c2f",
+    "evodevo/campaign/intent.py": "10b25e51b0a99e56abf06081f67d50b2ff8222e1e423f66f81f9199bbaa43c29",
+    "evodevo/campaign/journal.py": "1095eefcdc4e243b9a4c19fa430a9dbfb9d60603ac128ba6554066e61d33e715",
+    "evodevo/campaign/launch_checks.py": "7fcb69090b1f12a0b3ba0968a2cfcc8afe196eee57018794908dd5e05f570f40",
+    "evodevo/campaign/localcfg.py": "e0de8dc0378ad1e4a268fe4ff7f1a599df3f8485fc856e1bd9231c22851f95ed",
+    "evodevo/campaign/machine.py": "dcc2c5d32beb00ddf1f89f3d9e5328e53eb1cbf5b55f2a34794f8ed3bcc9d3ba",
+    "evodevo/campaign/measure.py": "f675610a2e8c8cf91c028e5a1077a90183ef75896f5cc742ae453e0ab91f4db4",
+    "evodevo/campaign/milestone.py": "c2f1489e345c838b76747aabfa8d161c31e56cae6e55eabc11d965cb916268c7",
+    "evodevo/campaign/mirror.py": "06bd7515ea941723ce2b83e0e866ad2cc970a1dabb1b0af90fcb1a85f92bfb01",
+    "evodevo/campaign/monitor.py": "59aed137c59b3eed0cbb1204d761866a1af755e00ea5a0062a5819cc93c2a784",
+    "evodevo/campaign/ntfy.py": "7ab780ad97beb13bf13ee14e5d198a7b3a631b4cdb0504072127e28033f1686e",
+    "evodevo/campaign/path_safety.py": "c544cd327e9abc6fac3a6c54ab494c0f5e4c656b1cdd2504a00e2a8c64e38177",
+    "evodevo/campaign/plan.py": "982ddfd702c32e5446dd360eead9eb9d0b9c59827b69d4e7ce2894a5500759d1",
+    "evodevo/campaign/production.py": "6698d0381a399fed8338ffe018a6dc088ac46c6fa75cac25a9d0f5dc9dcf75e8",
+    "evodevo/campaign/production_runtime.py": "2c45ecd8ecd5fc5708aaa9c0a75f1dba088aa3110e8118c51b8c7c97f303296e",
+    "evodevo/campaign/progress.py": "a06d6a9328f4f4aed1d98511ba574b2f3ca9cc39466f4db5e50990e8c4216d68",
+    "evodevo/campaign/replay_check.py": "352f57919f2d652751ee8fe99d0d57be7164e7fd60a1d994ca7d6bec30082ff4",
+    "evodevo/campaign/resume.py": "c548c13f1652cb5b1372e9fb1ae8641b39ff9e41c2b92b868694a4137aee1b22",
+    "evodevo/campaign/runcontrol.py": "ebfb8557ff1b7492320f1b9c0ced98a4f8d0230f107f5b0eae906faff6218ee9",
+    "evodevo/campaign/scheduler.py": "269301fde0bead4a59d34402fbf9619b709eb06cafe0c9ccef2ac3cc65cb7163",
+    "evodevo/campaign/screen_events.py": "3b7cfd9357178a030e423e18c783af79a84fb083a1bbd8c5132b8ac6bcfd9b4f",
+    "evodevo/campaign/status.py": "57a993fdb850f4f2db66738b4f0507b219435a6f53322306f4c94305311e69f5",
+    "evodevo/campaign/units.py": "b67307d7c07c848f2e11115497465613edf292d8fd83be08dcd6c5c21ef3befb",
+    "evodevo/campaign/watchdog.py": "17a6d76785482d9ff2fa7fb83efd9d3b78a927d0ff863f69471e221d94da3ecd",
+    "evodevo/core/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/core/config.py": "8ebdc6ac982f0e07f8e1fb16d9ad5f7cd05098b14e1b2e02ad3f685f9f3508d6",
+    "evodevo/core/factors.py": "ba3ad41af1ae2f114b8416fc4520d1e8abc54325e8e81bc019e16812a3261c97",
+    "evodevo/core/initial_conditions.py": "cc98622f06531a9bc2c129a95e5a547c418b55875c538459f36d406a7f34224e",
+    "evodevo/core/materials.py": "333e6564d791ae6d6dd0f8f7e557cfc64899af4db6522cff1c0acc0aa7560c28",
+    "evodevo/core/provenance.py": "5fbf93cb5f12154986745db4b5cc64deb64c5beeb26d8fe2ba9754c10e5af8af",
+    "evodevo/core/seeding.py": "728e6c84df800ed0cd94d2c7f8c8de303cffd35db35fef86541bc4ea89ed47a8",
+    "evodevo/encoders/__init__.py": "8d259d3ea5c1596ee8910e06bf67a25ef4a5ada6ff6e75cf06c05c9e5c85af81",
+    "evodevo/encoders/base.py": "df77701784f860061b05a9eb8c5f3b62780c6d90ca8d6b5324c0f95430c13186",
+    "evodevo/encoders/direct/__init__.py": "36db9b357751ef2fd7689d0d73a646aeb3afeb7028f6e65d843250c7d2fce735",
+    "evodevo/encoders/direct/encoder.py": "1f2d82362630d1b566c44f3bbc0ce16a78168bc94e9a5ed2202fa47f11733160",
+    "evodevo/encoders/nca/__init__.py": "67b5fea434cc649cc97adb9161d46c8fbe731b916ba447129f0a7a72f37227c9",
+    "evodevo/encoders/nca/certificate.py": "9030bf6300fd929ce6b4cae5f8477889efbb6b7d7397b746edac6c62700eb3cb",
+    "evodevo/encoders/nca/encoder.py": "ea49b996cb72020b20363d8b831748a6422e4f8ec7c59d8bed25d5de396ac9ff",
+    "evodevo/encoders/nca/resolved_config.py": "215ce05f5ff5a8c952f76782c4a14b6e27f0aa43ae00c23c860dc5ba806f14f6",
+    "evodevo/encoders/registry.py": "3af7a796ed6a84eae4f5828e6837cedd9919ac8ca6991316071bd7f6ad81e0ea",
+    "evodevo/encoders/rule_based/__init__.py": "c74cbeebf2fac34ca4676a3134407802566142b32f070cd89566024c4666c7ec",
+    "evodevo/encoders/rule_based/_rules/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/encoders/rule_based/_rules/genome.py": "5fcede1442d6919f07aec23e5e375fe38a31fab00832916049a272dfdc2758d6",
+    "evodevo/encoders/rule_based/_rules/interpreter.py": "a356cc29e0b0494d1ab17efa1e9f67faeb6137559528a776fe99b85f47fd28cf",
+    "evodevo/encoders/rule_based/_rules/types.py": "23488045f1fcad7761cd98be0fd9758d26d1382d24f993714ca8d657b120e2c9",
+    "evodevo/encoders/rule_based/context_analysis.py": "c2d2011552552ec1a4f54d34ec7c7526def5b31a7f28f5a1ca53a1e5a1059cb2",
+    "evodevo/encoders/rule_based/encoder.py": "2b98e4b16d815ea19bd09864e89520880a537994f73b4a9a7ca958cb542f94df",
+    "evodevo/encoders/rule_based/resolved_config.py": "c3148ca1b59adb510e574671f3162394280ed2401237889abcf09b9645577b0a",
+    "evodevo/evaluation/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/evaluation/cache.py": "36fa362ca203fb2be3af25b66d23ce12c699d011a340a884af9be64e1c20aa6b",
+    "evodevo/evaluation/ppo_runner.py": "34e1c8159049639588384f9ac47ec3e6e91c8efd7e7043fb27f845162b7d0016",
+    "evodevo/evolution/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/evolution/ea.py": "e8b93533c102d82e402177260bb24840b054a3cc7571cb6a06d02a0cedc6fdeb",
+    "evodevo/evolution/eval_bookkeeping.py": "67a76343f4514bf3277cdcfe716bc84eaa3f93fb334f66df579f5fe859238269",
+    "evodevo/evolution/logging.py": "ad5f37567394961e52f764e9c25e14f193833648a633e1fc45ba37243735e013",
+    "evodevo/evolution/progress.py": "2b0c0235261519578fe2371220e4aa4228176ae63bc2f4d5a27acc7b5bb2ac41",
+    "evodevo/evolution/random_search.py": "39106d1ae0e3843a6565516e193f2c5b874ea4a845616f17ce1c8bf934fbfaae",
+    "evodevo/evolution/samplers.py": "a8b67892410495a43a4b8689b7849b09dd76e8ab520ea7a5e6dcea10e12fad79",
+    "evodevo/experiments/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/experiments/benchmark.py": "02f1146f938ef30e141bdf3705c7f47f9d8c81fde21e7d5ff6709e32906d8291",
+    "evodevo/experiments/configs/benchmark.yaml": "a11838b790859d7307008bbb3853161cea2f61faab3237e0949c06453dd42730",
+    "evodevo/experiments/configs/direct/walker.yaml": "d3dad264fe2231723ecdefe461d22d1ffb3ec6be5a9f51189d7a727f73f06cbf",
+    "evodevo/experiments/configs/nca/walker.yaml": "284b3238c99d11f5ae4563c1e0c9b08b2342d69b5b5cf9cf95692c1bf8e953ef",
+    "evodevo/experiments/configs/rule_based/walker.yaml": "9c1d60162080cccde9b29b181f6e3b395f3d8fd48fddbc8f4f1f68aa0730a30a",
+    "evodevo/experiments/configs/shared/base.yaml": "51e47a847e19ad15a0b7cd72bc9ede4076cf5089883cf9eae59da3a20778bbb5",
+    "evodevo/experiments/fairness.py": "715f49ebfdb81ecf1d44947af6f1171cfd9b41b067b63fc76852c28c71861e04",
+    "evodevo/experiments/grid_settings.py": "fa18af427c5ceeaa739c633d2cf063b611f747bd6812abdba584ba7d01466d24",
+    "evodevo/experiments/inspect_encoder.py": "06563d6bc9d2e81c1d5a92c1f281562df044857fb01381fc608bf5bd6587797e",
+    "evodevo/experiments/lock_hash.py": "26242444242c827679c0cdabe91fd8c74fe78d481603cbea1e41362827e1c64e",
+    "evodevo/experiments/nca_sanity.py": "2b8209b245bfa6c079b4126bfe08a050769a9e719229f75d750ef197b6ec66ae",
+    "evodevo/experiments/run_experiment.py": "425394a35c0036a26e8197eda16e6df7046202415d42e51247e5e5b455cfde7b",
+    "evodevo/extension/__init__.py": "7421adb23d1d7c5b005ef8c16da3d7901d3d6fc36d0483e80f78a9ce7caab03d",
+    "evodevo/extension/__main__.py": "4becdb406e416b0bc5546d872412670dd7f3a1e145ff3029faa94311923cae7b",
+    "evodevo/extension/a3_alloc.py": "6d9f652ad9f087964baac98e16b3224efd30688f25bd32dff5f992e1ae13a4a7",
+    "evodevo/extension/a3_capacity.py": "bc6d425327a8d1e92c1aebfccd8558f771f7e235a2b1441594dfbba495551f75",
+    "evodevo/extension/a3_cli.py": "b743cd1999e76497534481b169241266c7e7ba07e93311db53bdae34e84b4cfd",
+    "evodevo/extension/a3_derive.py": "0bc2e9da59c53ea8ab512f353264738fc609137ada3e59b3a8181b4ae0d4d0eb",
+    "evodevo/extension/a3_headroom.py": "3321edffea80079778fc4a4688f3d17039b49b601f1dfc8d9c207c815d37fe5f",
+    "evodevo/extension/a3_io.py": "53db7785d4aed863ae0dd375378890170ae67bd9622eadcfd60c6d90c9621951",
+    "evodevo/extension/a3_ledger.py": "bc598c05378d0f7fec7ab50ddb72dfd45fe0a39412c44b34f7f103eabafd9101",
+    "evodevo/extension/a3_measure.py": "a26b535695962cfcfdb788f207511ada223c1be4e9c16909daa3f36a2eaa592a",
+    "evodevo/extension/a3_runs.py": "1a0dc052c36cfc8a0b063e490acf813e352e730499b7df045ffca81015b85abc",
+    "evodevo/extension/a3_transfer.py": "d9b757d35370060ff277235b5944a73cb11125c21e61e02e27fdda6ad82d697c",
+    "evodevo/extension/a3_units.py": "9bcf3c340bbcb7fc951b9c30bfa0763f646048a0bc0a390b8123783bdd6c7032",
+    "evodevo/extension/amend2.py": "d00b7e274c7a33bc17fbb7f28910034c3e1f609ab9a5e9415d2205cc43f773f7",
+    "evodevo/extension/amend3.py": "dd33bb5848f23682effa33db8ad1e40b2c08c60cc3a48252907a832524b52d2d",
+    "evodevo/extension/derive.py": "88e82c50e9166696261cf5aec3d6d443d415939f9c683d945b4a14a2f6cef5a7",
+    "evodevo/extension/grid_study.py": "89279d596c54ce40f683f8461d95a05b846bd3227e0f84bd599fdd7122116bb5",
+    "evodevo/extension/preflight.py": "315273638bf651640e791f8b8e76d19726a351cd3bccf70ec0cdf96d879a3853",
+    "evodevo/extension/replay_check.py": "1602dae6f99bc96fc5dc4bffb0a3c2183c55aaf9a1457730075f44d87775049d",
+    "evodevo/extension/rules.py": "bcd912082fe4fdd79914b6aa5138bb2ea35c8ef26f3cddefe20b24ff89a3c7a2",
+    "evodevo/extension/spec.py": "a821d9ea5c1d5e1ec47231bde041d69ebef5fc5678c3a217ab86f05604013e7b",
+    "evodevo/morphology/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/morphology/connectivity.py": "388528c8e213b911acac5c4e3830f14a13704cb866ee8c7d341f395741be3175",
+    "evodevo/morphology/metrics.py": "e681ab152860f461a6064edfa1c6fd00059c74b7fb169e0adda89f126c4639fc",
+    "evodevo/morphology/validate.py": "f4e0760ac413cb028f291a164ac73eed8f1dfbde54bc93d4451b80f40fdf591b",
+    "evodevo/parallel/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/parallel/affinity.py": "9ddd6d3630a4fd6ccb8fafd45d7cbc1d4c464e6180556a7ba77bb6b7c7c47d3c",
+    "evodevo/parallel/evaluator_entry.py": "ffe06026ffc7c6a504da5cf643fd5cae8ef34bd4d17dd4bb6f049248a0ad9e56",
+    "evodevo/parallel/threading_control.py": "c3d488876ab8fc3846e5e185ec170f9bb5fbc7cb230016d77f4283a109d9ad81",
+    "evodevo/parallel/topology.py": "cec059078f644170455f88c93a239f7d3f664adebcfd4af1572e764953e3a7c0",
+    "evodevo/parallel/worker_pool.py": "92d34ba8825c8a36475d3c847c738f70f023985056fd5f9bb66f46c36f991fbb",
+    "evodevo/platform/__init__.py": "92ddc3efc9a0d03d513b90567f44e35827db0d7ece26fecce3d4d408b9fa501a",
+    "evodevo/platform/__main__.py": "fe53fe3b4fd3f960192e862b10ff120d700012ce7bb6346d6d62fa21b39be0bc",
+    "evodevo/platform/base.py": "0ac1aff7ef938c23e3c1d7882723606b77a399d68922931f9c13e2a0e7735e46",
+    "evodevo/platform/cputime.py": "724441d640692e979155e200b6e962225c2d3a7faa6591811768bee449244853",
+    "evodevo/platform/files.py": "1968fdd43acd50689793acf951300de0bc08f98ce9570992ca45a6a680317e44",
+    "evodevo/platform/hashing.py": "445bdc5344ec575c41f435104809a7ca17c36bd7b8cd286fc3f997355f143b29",
+    "evodevo/platform/paths.py": "7801c13f4795437d698ae743a7a16260cf1e1d07b65b1aae0a56ff1ac8dca984",
+    "evodevo/platform/process.py": "85a9fb341d48080dbadf6d7c8a301f2cd2e8f125456098277ad9861c06377256",
+    "evodevo/platform/system.py": "836d0018df51a8bc30d236ba5af2f8ab6ff6395ff4943c52732742b43ba5d287",
+    "evodevo/platform/winapi.py": "6cb290f750854777a7c0aa7b3c330ad91725c7565174016ac68de1143a803db3",
+    "evodevo/preflight/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/preflight/__main__.py": "d1ea39b5e93726eb6af4e7a9b1815f5fad5e7c98373a632591bc93ecbc8c52b1",
+    "evodevo/preflight/context.py": "5581532b0538889526996a8042c49008081629bbf016494e361e1a30791516fa",
+    "evodevo/preflight/dashboard.py": "0021352e76620619b752ab05e8f42224c90f202e1b770e475492cc47afed57a2",
+    "evodevo/preflight/dirty_check.py": "f346d29f0254ab8ce4efb197aad21d33e598ba62a76bc374b1300e3d88f37aa5",
+    "evodevo/preflight/events.py": "9530b6b5708319cc065872368dfffc31585db19a345d398ab483e43b0d56e646",
+    "evodevo/preflight/readiness.py": "d005d6d49094166c10c0bfb27c2c2ead561e58b49d813cc83ca7fa1bcb171890",
+    "evodevo/preflight/report.py": "d7624509abe987dcde31ce958b8fefa9b4377f679c7ecea63faa437314df12f6",
+    "evodevo/preflight/run_dir.py": "12f6d1615a22112641fde8b51c7190a2ab578159b5e1bd5fd6645e7e3a4a1fb5",
+    "evodevo/preflight/stages/__init__.py": "e408bbdcf1af17f626c291a2b533c919f5f8a0f1623e1798d2c8d3fa1cb895f3",
+    "evodevo/preflight/stages/b1_machine.py": "40a00c2fe1d1191b7ed68300caa133933eef4546f7332c5b88e252413b820c28",
+    "evodevo/preflight/stages/b2_sweep.py": "7f6f7434f670045e1181831a19f2905e24584b2c9800c21ac4bc5a2fb9fa2e0c",
+    "evodevo/preflight/stages/b3_cost.py": "2366885e7da89205b22d9f570512a6cc2f29e0d29bab440c036f590fa837db30",
+    "evodevo/preflight/stages/b4_learning_curves.py": "3cb0ccdb197239520ca3f1a76236cbd77ab1c59db53d7a2fa4a6eefa3f39bc7b",
+    "evodevo/preflight/stages/b5_noise.py": "522c706b0c0468ae63c3621b898099c5dac7015efc00f435cd0501d1ecd79c03",
+    "evodevo/preflight/stages/b6_projection.py": "725896464151ab707353302666a4ef1c542945ecacbf9f717e9bb0a4f01e58fe",
+    "evodevo/preflight/stages/b7_reliability.py": "a89521d2ef3daaa7c20974838bbc3768ee6858705d8230820cc38d6184466f0b",
+    "evodevo/preflight/telemetry.py": "88a0d0e778e228694f073766722192922fb60fc64904d532a26dde199916df76",
+    "evodevo/visualization/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evodevo/visualization/check.py": "2b3687850c8604ccc73f91c5cb2e9521a804dddd23fc2fb741122097efe04a01",
+    "evodevo/visualization/development.py": "12d5d8e468db571607d85f41c23a500feb453e1da4e1318794c0a1ca9a56c8bf",
+    "evodevo/visualization/morphology.py": "7c6334eebe46001c3f02cc416691dd0e6855b104c7673c73abce88dd079d79f4",
+    "evodevo/visualization/render.py": "4a03b2c670abae9bd141651db8400d843da8e1bbe4c46ad33521da3048c1787b",
+    "evodevo/visualization/render_results.py": "e92088225c56837e94b6311db08ada8246cac3ed8e157511c336baafc5e9b0ce",
+    "results/mutation/mutation_calibration_raw.json": "21979f58f988e0340196915f3a95c715812ecea5242e390dbae42494d61124cc",
+    "scripts/campaign/analyze_thermal_matrix.py": "a035bc9b40531b86c3b1d545d8b48bf052da8ac51c120157a5e8d26ab6013210",
+    "scripts/campaign/benchmark_thermal_affinity.py": "0a2ce56ec332b398be1f29335912acfa6df0d150474ce4bbf94d1b4fbca31de9",
+    "scripts/campaign/dashboard_watch.sh": "4daa8187da0f01f3ee60069a84a54e5fee83b0403711bfab71925e2c5be51228",
+    "scripts/campaign/run_a3_campaign.sh": "ef048b9c10ba9eb316520e49aefb110d761013e5ce488a004903fb758321f4ce",
+    "scripts/campaign/run_campaign.sh": "ee0a809c29949823be31dc4e0b7de293129ed265f98b1aea4b556004a3e2efac",
+    "scripts/campaign/run_production_campaign.sh": "f1f6fd44804b6f7f8f635359de4373dcc4564e401e9209627e05b65adae6102d",
+    "scripts/campaign/status_a3_campaign.sh": "e1ac062a36eaf4929a415886ce726996cfaaa7859bd91ef163fb09043cd75df9",
+    "scripts/campaign/status_campaign.sh": "9725b76b371f973b8d2c239358cf7a0ce9f683a0ab1a402d4f824df7bccf9c2f",
+    "scripts/campaign/stop_a3_campaign.sh": "d7eed2498b5da2f73551a8e3f3d3c23fa244b959ba34efba3685cc0c8d73fb46",
+    "scripts/campaign/stop_campaign.sh": "a77f0f608b2f87579c7bf55de72fea1168f6359074d917ab5e0b9b92327a5d89",
+    "scripts/campaign/validate_equivalence.py": "b7f96829d38da565bca1e069a0abc94e1d5b4bbc408be0ab2e0e7d2b69c11f10",
+    "scripts/campaign/validate_real_resume.py": "636d4bad2cd191357f9bc3bd0422b23e10b4096db9c415a74f3a2c1c5a8462e4",
+    "scripts/campaign/validate_resilience.py": "654f379c0fbae9e674b597bfe8bb7077e6c1754150bd8dafd7ffd754c78f86e4",
+    "scripts/campaign/verify_control_guardian.py": "76230e470b055ee8cce9d359e62c35537da94b273a2cefa37157bbd85dc01244",
+    "scripts/campaign/with_cpu_power_cap.sh": "a50c66878dfe017f792482525b7f46f271c4566dda25a601e0ad7f5b23f1a047"
+  },
+  "label": "PRODUCTION",
+  "ledger_revision": 6,
+  "lock_hash": "c5aa5aec70292748cd32b762e71f49318c158ab22672b9eedd0c910da5510978",
+  "lock_hash_note": "over resolved phases only; pending phases are locked after their screen",
+  "machine": "lab",
+  "machine_os": "Linux",
+  "plan_hash": "fd55cd34518b8b7a6e1fa5df9dafa8a55f55ee6b139a44d69840115fd2dca79a",
+  "queue": [
+    [
+      "U-UpStepper-direct_v-s0",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s1",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s2",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s3",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s4",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s0",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s1",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s2",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s3",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s4",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s0",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s1",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s2",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s3",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s4",
+      "assigned:lab"
+    ],
+    [
+      "U-Walker-direct_v-s0",
+      "assigned:lab"
+    ],
+    [
+      "U-Walker-direct_v-s1",
+      "assigned:lab"
+    ],
+    [
+      "U-Walker-direct_v-s2",
+      "assigned:lab"
+    ],
+    [
+      "U-Walker-direct_v-s3",
+      "assigned:lab"
+    ],
+    [
+      "U-Walker-direct_v-s4",
+      "assigned:lab"
+    ],
+    [
+      "R-Walker-direct_v-s0",
+      "assigned:lab"
+    ],
+    [
+      "R-Walker-direct_v-s1",
+      "assigned:lab"
+    ],
+    [
+      "R-Walker-direct_v-s2",
+      "assigned:lab"
+    ],
+    [
+      "R-Walker-direct_v-s3",
+      "assigned:lab"
+    ],
+    [
+      "R-Walker-direct_v-s4",
+      "assigned:lab"
+    ],
+    [
+      "B-Walker-direct_v-s0",
+      "assigned:lab"
+    ],
+    [
+      "B-Walker-direct_v-s1",
+      "assigned:lab"
+    ],
+    [
+      "B-Walker-direct_v-s2",
+      "assigned:lab"
+    ],
+    [
+      "B-Walker-direct_v-s3",
+      "assigned:lab"
+    ],
+    [
+      "B-Walker-direct_v-s4",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s5",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s6",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s7",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s8",
+      "assigned:lab"
+    ],
+    [
+      "U-UpStepper-direct_v-s9",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s5",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s6",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s7",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s8",
+      "assigned:lab"
+    ],
+    [
+      "R-UpStepper-direct_v-s9",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s5",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s6",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s7",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s8",
+      "assigned:lab"
+    ],
+    [
+      "B-UpStepper-direct_v-s9",
+      "assigned:lab"
+    ]
+  ],
+  "revision": 1,
+  "rules_applied": [
+    "Units and order from A3_LEDGER.json at the recorded ledger revision (AMENDMENT_3_1 change 7)",
+    "Cache enabled iff I2 equivalence passed",
+    "Invalid below valid; incomplete runs excluded",
+    "Population/offspring 15; max over K",
+    "Tiers (AMENDMENT_3_2 c): core starts only with a p95 finish by 2026-12-25 18:00 IST, the extension before 2026-12-29 18:00 IST, the hard stop for new trainings",
+    "Projected p95 finish from journal throughput, else bench x 1.45 (AMENDMENT_3_2 g)",
+    "Timeouts are CPU time (AMENDMENT_3_1 change 6): E2 uses the registered E1 timeout of the same task and budget, measured on lab (AMENDMENT_3_2 g)"
+  ],
+  "status": "FINAL",
+  "units": [
+    "U-UpStepper-direct_v-s0",
+    "U-UpStepper-direct_v-s1",
+    "U-UpStepper-direct_v-s2",
+    "U-UpStepper-direct_v-s3",
+    "U-UpStepper-direct_v-s4",
+    "R-UpStepper-direct_v-s0",
+    "R-UpStepper-direct_v-s1",
+    "R-UpStepper-direct_v-s2",
+    "R-UpStepper-direct_v-s3",
+    "R-UpStepper-direct_v-s4",
+    "B-UpStepper-direct_v-s0",
+    "B-UpStepper-direct_v-s1",
+    "B-UpStepper-direct_v-s2",
+    "B-UpStepper-direct_v-s3",
+    "B-UpStepper-direct_v-s4",
+    "U-Walker-direct_v-s0",
+    "U-Walker-direct_v-s1",
+    "U-Walker-direct_v-s2",
+    "U-Walker-direct_v-s3",
+    "U-Walker-direct_v-s4",
+    "R-Walker-direct_v-s0",
+    "R-Walker-direct_v-s1",
+    "R-Walker-direct_v-s2",
+    "R-Walker-direct_v-s3",
+    "R-Walker-direct_v-s4",
+    "B-Walker-direct_v-s0",
+    "B-Walker-direct_v-s1",
+    "B-Walker-direct_v-s2",
+    "B-Walker-direct_v-s3",
+    "B-Walker-direct_v-s4",
+    "U-UpStepper-direct_v-s5",
+    "U-UpStepper-direct_v-s6",
+    "U-UpStepper-direct_v-s7",
+    "U-UpStepper-direct_v-s8",
+    "U-UpStepper-direct_v-s9",
+    "R-UpStepper-direct_v-s5",
+    "R-UpStepper-direct_v-s6",
+    "R-UpStepper-direct_v-s7",
+    "R-UpStepper-direct_v-s8",
+    "R-UpStepper-direct_v-s9",
+    "B-UpStepper-direct_v-s5",
+    "B-UpStepper-direct_v-s6",
+    "B-UpStepper-direct_v-s7",
+    "B-UpStepper-direct_v-s8",
+    "B-UpStepper-direct_v-s9"
+  ]
+}

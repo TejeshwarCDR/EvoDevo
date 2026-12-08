@@ -274,6 +274,10 @@ def plan_limits(plan) -> list:
         rows.append({"unit": stage.stage_id, "kind": "re-evaluation", "task": stage.task, "grid": grid,
                      "steps": int(stage.budget), "cpu_limit_s": stage.timeout_s})
     for pending in design_of(plan).get("pending_phases") or ():
+        if pending.get("capacity"):  # Amendment 3.2 (d): task and budget known, limit set by amend3 capacity
+            rows.append({"unit": pending["id"], "kind": "block", "task": pending["primary"],
+                         "grid": int(pending["grid"]), "steps": int(pending["ppo_timesteps"]), "cpu_limit_s": None})
+            continue
         rows.append({"unit": pending["id"], "kind": "screened block", "task": None, "grid": int(pending.get("grid", 5)),
                      "steps": None, "cpu_limit_s": None, "screen": pending.get("screen"),
                      "candidates": [pending.get("primary"), pending.get("fallback")]})

@@ -7,7 +7,9 @@
 - ``assigned:X``     X will run it;
 - ``running:X``      X has started it;
 - ``released:X``     X drained it (``amend3 release``) and gives it up;
-- ``done:X``         X finished it.
+- ``done:X``         X finished it;
+- ``not_run``        it will not run (Amendment 3.2 a: its slot has no task);
+- ``withdrawn``      its experiment was withdrawn (Amendment 3.2 e).
 
 Every change is one ledger revision. A history entry carries the revision,
 the date (IST), the new state, the unit's position in the machine's queue
@@ -32,8 +34,9 @@ from .a3_io import write_json
 FORMAT = "evodevo-a3-ledger-v1"
 LEDGER_PATH = a3_units.DOCS / "A3_LEDGER.json"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
-STATES = ("planned", "assigned", "running", "released", "done")
-# (from kind, to kind) -> allowed. "planned" has no machine; every other state names one.
+STATES = ("planned", "assigned", "running", "released", "done", "not_run", "withdrawn")
+NO_MACHINE = ("planned", "not_run", "withdrawn")
+# (from kind, to kind) -> allowed. A NO_MACHINE state names no machine; every other state names one.
 TRANSITIONS = {
     ("planned", "assigned"),
     ("assigned", "assigned"),     # reassign before it started
@@ -43,6 +46,7 @@ TRANSITIONS = {
     ("assigned", "done"),
     ("assigned", "released"),
     ("running", "released"),
+    *((before, after) for before in ("planned", "assigned", "released") for after in ("not_run", "withdrawn")),
 }
 
 class LedgerError(ValueError):
@@ -78,7 +82,7 @@ def initial_allocation(units: dict) -> dict:
 
 def parse_state(state: str) -> tuple:
     kind, _, machine = state.partition(":")
-    if kind not in STATES or (kind == "planned") != (machine == ""):
+    if kind not in STATES or (kind in NO_MACHINE) != (machine == ""):
         raise LedgerError(f"invalid ledger state {state!r}")
     if machine and machine not in a3_units.MACHINES:
         raise LedgerError(f"unknown machine {machine!r} in state {state!r}")
@@ -243,9 +247,14 @@ def reassign_problems(units: dict, ledger: dict, unit_ids, target: str, derived=
         return [f"unknown machine {target!r}; executors are {list(a3_units.EXECUTORS)}"]
     if not a3_units.MACHINES[target]["executor"]:
         problems.append(f"{target} is not an executor: the Mac no longer runs experiments (AMENDMENT_3_1 change 4)")
+    if (units.get("machines") or {}).get(target, {}).get("production") is False \
+            and a3_units.MACHINES[target]["executor"]:
+        problems.append(f"{target} runs no production units (AMENDMENT_3_2 b)")
     moving = set(unit_ids)
     for unit_id in unit_ids:
         kind, machine = parse_state(ledger["units"][unit_id]["state"])
+        if kind in {"not_run", "withdrawn"}:
+            problems.append(f"{unit_id} is {kind}; it does not run")
         campaigns = (derived or {}).get((machine, unit_id), ()) if machine != target else ()
         for campaign_id in sorted(campaigns):
             if kind != "released" or (machine, unit_id, campaign_id) not in receipts:
@@ -266,7 +275,7 @@ def reassign_problems(units: dict, ledger: dict, unit_ids, target: str, derived=
                                 "(AMENDMENT_3_1 change 5)")
                 break
     for unit_id, unit in catalog.items():
-        if unit["kind"] == "reevaluation":
+        if unit["kind"] in a3_units.CHAMPION_KINDS:
             run = unit["requires"][0]
             if (unit_id in moving or run in moving) and after[unit_id] != after[run]:
                 problems.append(f"{unit_id} must run where its run unit {run} runs "
@@ -285,6 +294,11 @@ def reassign_problems(units: dict, ledger: dict, unit_ids, target: str, derived=
             if elsewhere:
                 problems.append(f"{unit_id} is block 2 of {label}: it starts only after block 1, so it runs where "
                                 f"block 1 runs unless block 1 is done ({len(elsewhere)} block-1 units are not)")
+        # Amendment 3.2 b, h: one machine runs every seed and arm (blocks seed_0 ... seed_4).
+        by_seed = [u for u, v in slot.items() if v["block"].startswith("seed_")]
+        if len({after[u] for u in by_seed}) > 1:
+            problems.append(f"{label}: all {len(by_seed)} units run on one machine (AMENDMENT_3_2 b): "
+                            "move them together")
     e4 = [u for u, v in catalog.items() if v["experiment"] == "E4"]
     if moving & set(e4) and len({after[u] for u in e4}) != 1:
         problems.append("E4 is one block with an all-or-nothing start gate: move all its units together")
@@ -332,18 +346,91 @@ def release(ledger, unit_ids, reason, *, machine=None, now=None) -> dict:
 
 
 def mark(ledger, unit_ids, state_kind, reason, *, machine=None, now=None) -> dict:
-    if state_kind not in {"running", "done"}:
-        raise LedgerError("ledger mark sets running or done")
+    if state_kind not in {"running", "done", "not_run", "withdrawn"}:
+        raise LedgerError("ledger mark sets running, done, not_run or withdrawn")
     changes = []
     for unit_id in unit_ids:
         if unit_id not in ledger["units"]:
             raise LedgerError(f"unknown unit {unit_id}")
+        if state_kind in NO_MACHINE:
+            changes.append((unit_id, state_kind, None))
+            continue
         _kind, owner_machine = parse_state(ledger["units"][unit_id]["state"])
         if owner_machine is None or (machine is not None and owner_machine != machine):
             raise LedgerError(f"{unit_id} is {ledger['units'][unit_id]['state']}, not on {machine}")
         changes.append((unit_id, f"{state_kind}:{owner_machine}", ledger["units"][unit_id]["order"]))
     return _apply(ledger, changes, command=f"amend3 ledger mark --state {state_kind}", reason=reason,
                   now=now or now_ist())
+
+
+def allocation_3_2() -> dict:
+    """{machine: [unit id, ...]} in queue order (AMENDMENT_3_2 b, c, i): each block's post-run stages after it."""
+    def block(task, seeds):
+        return [f"{letter}-{task}-direct_v-s{s}" for letter in "URB" for s in seeds]
+    capacity = a3_units.change_3_2(a3_units.amendment_3_2(), "d")
+    return {"lab": block("UpStepper", range(5)) + block("Walker", range(5)) + block("UpStepper", range(5, 10)),
+            "lab2": [f"U-Pusher-{arm}-s{s}" for s in capacity["seeds"] for arm in capacity["arms"]]}
+
+
+def apply_3_2(units: dict, ledger: dict, note: str, *, units_sha256=None, now=None) -> dict:
+    """Amendment 3.2 in one ledger revision: the screens done, Carrier not run, E4 withdrawn, E2 on lab, Pusher
+    on lab2, and the new post-run units. Each unit gets its own reason, followed by ``note``.
+
+    No release receipt is asked of the laptops: their configs are refused from 3.2 on (item j), and the screen
+    reports show that they started none of these units."""
+    if not note or not note.strip():
+        raise LedgerError("every ledger change needs a reason")
+    catalog = a3_units.by_id(units)
+    if set(ledger["units"]) - set(catalog):
+        raise LedgerError("the ledger has units that A3_UNITS.json does not")
+    done = [u for u, e in ledger["units"].items() if any(h["command"].startswith("amend3 ledger apply-3.2")
+                                                          for h in e["history"])]
+    if done:
+        raise LedgerError("Amendment 3.2 is already in this ledger")
+    changes = {"S-Pusher": ("done:msi", "S-Pusher locked on msi on 2026-12-04 17:20 IST (Pusher-v0, 1,100,000 steps, "
+                            "K=1); values recorded from the screen report, zip import pending (AMENDMENT_3_2 a)"),
+               "S-Carrier": ("done:acer", "S-Carrier locked on acer on 2026-12-05 16:48 IST (no task passed its "
+                             "gates); values recorded from the screen report, zip import pending (AMENDMENT_3_2 a)")}
+    for unit_id, unit in catalog.items():
+        if unit_id.startswith("U-Carrier-"):
+            changes[unit_id] = ("not_run", "no task passed its gates (S-Carrier); AMENDMENT_3_2 a")
+        elif unit["experiment"] == "E4":
+            changes[unit_id] = ("withdrawn", "E4 (7x7) withdrawn: the NCA at 7x7 is chaotic, 86% of children "
+                                "unchanged at the calibrated sigma; AMENDMENT_3_2 e")
+    orders = {}
+    for machine, queue in allocation_3_2().items():
+        for order, unit_id in enumerate(queue):
+            orders[unit_id] = order
+            entry = ledger["units"].get(unit_id)
+            old = parse_state(entry["state"])[1] if entry else None
+            if entry is None:
+                reason = "new post-run unit, EXPLORATORY (AMENDMENT_3_2 f), on the machine of its run"
+            elif machine == "lab2":
+                reason = "E3 Pusher-v0 runs on lab2, seed by seed, all four arms (AMENDMENT_3_2 b)"
+            elif old == "msi":
+                reason = ("lab runs all of E2 (AMENDMENT_3_2 b). msi did not run it: MSI-8 (2026-12-03) set "
+                          "throughput utilization 0.5 so that the start gate skipped every unit after S-Pusher, and "
+                          "no ledger entry recorded that; this entry closes the gap")
+            elif old == "acer":
+                reason = ("lab runs all of E2 (AMENDMENT_3_2 b): acer, like the other laptops, overheated and its "
+                          "throughput is too low for production units; acer never started it")
+            else:
+                reason = "stays on lab; queue order of AMENDMENT_3_2 i"
+            changes[unit_id] = (f"assigned:{machine}", reason)
+    if missing := [u for u in catalog if u not in changes]:
+        raise LedgerError(f"Amendment 3.2 does not place {missing}")
+    rev, now = revision(ledger) + 1, now or now_ist()
+    out = copy.deepcopy(ledger)
+    if units_sha256 is not None:
+        out["units_sha256"] = units_sha256
+    for unit_id, (state, reason) in changes.items():
+        entry = out["units"].setdefault(unit_id, {"state": "planned", "order": None, "history": []})
+        order = orders.get(unit_id, entry["order"] if state.startswith("done:") else None)
+        entry["history"].append({"rev": rev, "date": now, "state": state, "order": order,
+                                 "command": "amend3 ledger apply-3.2", "reason": f"{reason}; {note.strip()}"})
+        entry["state"], entry["order"] = state, order
+    validate(out, units)
+    return out
 
 
 def save(ledger, path=LEDGER_PATH) -> None:
@@ -363,4 +450,8 @@ def summary(ledger) -> list:
         lines.append("released: " + ", ".join(released))
     if planned:
         lines.append("planned: " + ", ".join(planned))
+    for kind in ("not_run", "withdrawn"):
+        listed = [u for u, e in ledger["units"].items() if e["state"] == kind]
+        if listed:
+            lines.append(f"{kind}: " + ", ".join(listed))
     return lines

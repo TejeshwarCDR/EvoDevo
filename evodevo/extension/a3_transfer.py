@@ -317,6 +317,39 @@ def export_decisions(machine=None, out_dir=OUTBOX, search_root=ROOT / "results",
     return _zip(Path(out_dir) / f"decisions_{machine}_{digest}.zip", members)
 
 
+def _close(value, recorded) -> bool:
+    """``value`` rounds to ``recorded`` at the precision the screen report printed."""
+    from decimal import Decimal
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    exact = Decimal(repr(recorded))
+    half = Decimal(1).scaleb(exact.as_tuple().exponent) / 2
+    return abs(Decimal(repr(float(value))) - exact) <= half
+
+
+def recorded_screen_problems(screen_id: str, value: dict, data: bytes) -> list:
+    """Amendment 3.2 (a): how an imported decision file differs from the registration's recorded values."""
+    recorded = a3_units.recorded_screen(screen_id)
+    if recorded is None:
+        return []
+    problems = []
+    digest, wanted = _sha(data), recorded["decision_sha256"]
+    if not (digest.startswith(wanted["prefix"]) and digest.endswith(wanted["suffix"])):
+        problems.append(f"sha256 {digest}, recorded {wanted['prefix']}...{wanted['suffix']}")
+    if (value.get("selected") or {}) != recorded["selected"]:
+        problems.append(f"selected {value.get('selected')}, recorded {recorded['selected']}")
+    tasks = value.get("tasks") or {}
+    if set(tasks) != set(recorded["tasks"]):
+        problems.append(f"screened tasks {sorted(tasks)}, recorded {sorted(recorded['tasks'])}")
+    for task, fields in recorded["tasks"].items():
+        for field, expected in fields.items():
+            found = (tasks.get(task) or {}).get(field)
+            same = _close(found, expected) if isinstance(expected, float) else found == expected
+            if not same:
+                problems.append(f"{task} {field} {found!r}, recorded {expected!r}")
+    return problems
+
+
 def import_decisions(archive, docs_root=a3_units.DOCS / "machines", *, allow_test=False, commit=True,
                      repo=ROOT, rehearsal=False) -> list:
     """Verify an exported decisions archive and place (and commit) its files.
@@ -344,6 +377,9 @@ def import_decisions(archive, docs_root=a3_units.DOCS / "machines", *, allow_tes
                 raise TransferError(f"{name}: not FINAL screen decisions")
             if value.get("machine", {}).get("name") not in (machine, None):
                 raise TransferError(f"{name}: decisions from {value['machine'].get('name')}, archive says {machine}")
+            if not rehearsal and (found := recorded_screen_problems(Path(name).stem, value, data)):
+                raise TransferError(f"STOP: {name} differs from the values recorded in Amendment 3.2 (a); nothing "
+                                    "was imported:\n  - " + "\n  - ".join(found))
         elif name.startswith("bench/"):
             if value.get("format") != "evodevo-a3-bench-v1":
                 raise TransferError(f"{name}: not an A3 benchmark record")
