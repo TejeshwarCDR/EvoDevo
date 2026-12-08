@@ -591,6 +591,10 @@ def governor_settings(raw: dict | None) -> dict:
 # --- F6: measured throughput -------------------------------------------------------------------
 
 THROUGHPUT_KEY = "throughput"
+JOURNAL_CELL_NUMBERS = ("workers", "trainings", "trainings_per_day", "steps",
+                        "wall_p50_s", "wall_p90_s", "wall_p95_s", "wall_max_s")
+CORE_CELL_NUMBERS = ("trainings", "wall_mean_s", "wall_p50_s", "wall_p95_s")
+CELL_KEYS = {"mean", "sd", "cpu_mean", "source", "stage", *JOURNAL_CELL_NUMBERS, "p_core", "e_core"}
 THROUGHPUT_KEYS = ("measured", "utilization", "effective_workers", "relative_error", "seconds_per_million_steps")
 
 
@@ -613,6 +617,11 @@ def throughput_settings(raw: dict | None) -> dict | None:
     screen. CPU headroom compares the scaled ``cpu_mean`` with the per-training
     CPU-time limit once the budget is known. ``amend3 bench
     --write-local-throughput`` writes this block.
+
+    A cell from ``amend3 throughput --from-journal`` (OPS) also has ``source:
+    journal`` and what was measured (:data:`JOURNAL_CELL_NUMBERS`, ``stage``,
+    ``p_core``/``e_core``). A cell without ``source: journal`` is a bench, which
+    the start gate multiplies by measure.BENCH_REAL_FACTOR.
 
     Like the governor, it only decides *when* work starts, never what it
     computes, so it lives in this git-ignored file. Unknown keys are refused."""
@@ -643,8 +652,9 @@ def throughput_settings(raw: dict | None) -> dict | None:
         task, _, grid = str(cell).partition("|")
         if not task or not grid.isdigit():
             raise LocalConfigError(f"throughput.seconds_per_million_steps key {cell!r} must be 'Task-v0|5'")
-        if not isinstance(value, dict) or set(value) - {"mean", "sd", "cpu_mean"} or "mean" not in value:
-            raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}] must be {{mean, sd[, cpu_mean]}}")
+        if not isinstance(value, dict) or set(value) - CELL_KEYS or "mean" not in value:
+            raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}] must be {{mean, sd[, cpu_mean]}} "
+                                   "(or as `amend3 throughput --from-journal` writes it)")
         mean, sd = value["mean"], value.get("sd", 0.0)
         if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (mean, sd)) or mean <= 0 or sd < 0:
             raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}] needs mean > 0 and sd >= 0")
@@ -654,7 +664,40 @@ def throughput_settings(raw: dict | None) -> dict | None:
             if isinstance(cpu, bool) or not isinstance(cpu, (int, float)) or cpu <= 0:
                 raise LocalConfigError(f"throughput.seconds_per_million_steps[{cell!r}].cpu_mean must be > 0")
             entry["cpu_mean"] = float(cpu)
+        entry.update(_journal_cell(cell, value))
         out["seconds_per_million_steps"][f"{task}|{int(grid)}"] = entry
+    return out
+
+
+def _journal_cell(cell: str, value: dict) -> dict:
+    """OPS: the validated extra keys of a ``source: journal`` cell ({} for a bench cell)."""
+    where = f"throughput.seconds_per_million_steps[{cell!r}]"
+
+    def number(name, item):
+        if isinstance(item, bool) or not isinstance(item, (int, float)) or item <= 0:
+            raise LocalConfigError(f"{where}.{name} must be a number > 0, got {item!r}")
+        return item
+    source = value.get("source")
+    if source not in (None, "bench", "journal"):
+        raise LocalConfigError(f"{where}.source must be bench or journal, got {source!r}")
+    if source != "journal":
+        extra = sorted(set(value) - {"mean", "sd", "cpu_mean", "source"})
+        if extra:
+            raise LocalConfigError(f"{where} has {extra}, which only a 'source: journal' cell may have")
+        return {}
+    out = {"source": "journal"}
+    for name in JOURNAL_CELL_NUMBERS:
+        if value.get(name) is not None:
+            out[name] = number(name, value[name])
+    if value.get("stage") is not None:
+        out["stage"] = str(value["stage"])
+    for kind in ("p_core", "e_core"):
+        item = value.get(kind)
+        if item is None:
+            continue
+        if not isinstance(item, dict) or set(item) - set(CORE_CELL_NUMBERS):
+            raise LocalConfigError(f"{where}.{kind} may hold only {list(CORE_CELL_NUMBERS)}")
+        out[kind] = {name: number(f"{kind}.{name}", entry) for name, entry in item.items()}
     return out
 
 

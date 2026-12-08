@@ -255,7 +255,13 @@ The scheduler and every worker run in one Windows Job Object with kill-on-close.
 
 ## 7a. Measured throughput and CPU headroom (F10–F11)
 
-An Amendment 3.1 campaign starts a block only if its projected p95 finish is before its cutoff. It uses the machine's bench cell from `campaign.local.yaml` until the campaign journal contains six completed, timed PPO trainings for the same task and grid on this campaign. It then uses their median elapsed seconds per million steps and their sample standard deviation. Timings imported with a moved run and timings in the separate screen logs are excluded. If neither source is available, the campaign stops with a HIGH "throughput missing" alert. The source (`bench` or `measured`) appears in the run manifest and the block start or skip event.
+An Amendment 3.1 campaign starts a block only if its projected p95 finish is before its cutoff. It takes the time of a training from the first of these that exists (OPS):
+
+1. `measured`: the campaign's own journal, once it contains six completed, timed PPO trainings for the same task and grid: their median elapsed seconds per million steps and their sample standard deviation. Timings imported with a moved run and timings in the separate screen logs are excluded.
+2. `journal`: a cell of `campaign.local.yaml` with `source: journal`, measured from an earlier campaign's journal (below), as it is.
+3. `bench x 1.45`: a bench cell of `campaign.local.yaml`, mean and standard deviation multiplied by 1.45. A bench times short trainings: real ones cost about 1.33 to 1.45 times as much (S-Pusher screen report, section 7; `measure.BENCH_REAL_FACTOR`).
+
+If none is available, the campaign stops with a HIGH "throughput missing" alert. The source appears in the dry run, the status view, the run manifest and the block start or skip event.
 
 Exact schema (all keys of the block; anything else is refused):
 
@@ -273,7 +279,26 @@ throughput:
 - Keys of `seconds_per_million_steps` are `"Task-v0|N"` (N = grid size). Each value is `{mean, sd}` with `mean > 0` and `sd >= 0`, plus the optional `cpu_mean > 0` (worker CPU seconds per 1M steps, used only for the CPU headroom check below).
 - Cells each laptop needs: **acer** `UpStepper-v0|5`; **msi** `Walker-v0|5` and `UpStepper-v0|5`; **lenovo** both `Carrier-v0|5` and `BeamToppler-v0|5` before its screen.
 
-**Write it with the bench**, never by hand (the bench always includes Walker-v0):
+**Write it from a campaign's journal (OPS)**, when this machine has run the task before. The campaign directory is only read:
+
+```bash
+python -m evodevo.extension amend3 throughput --from-journal results/campaign/ID --task Walker-v0 --stage main \
+    --workers 18 --write-local-throughput     # without the last option: print only
+```
+
+It writes the same block with more keys in the cell, for example (a2-production on lab-1):
+
+```yaml
+    "Walker-v0|5": {mean: 2555.1, sd: 77.2, source: journal, stage: main, workers: 18, trainings: 2837,
+                    trainings_per_day: 606.8, steps: 1000000, wall_p50_s: 1830.1, wall_p90_s: 3898.2,
+                    wall_p95_s: 3912.1, wall_max_s: 4014.2,
+                    p_core: {trainings: 1781, wall_mean_s: 1809.2, wall_p50_s: 1810.4, wall_p95_s: 1855.0},
+                    e_core: {trainings: 1056, wall_mean_s: 3813.0, wall_p50_s: 3861.9, wall_p95_s: 3933.1}}
+```
+
+(in the file each cell is one line). `mean` is the mean, not the median: on a machine with P- and E-cores the median is the P-cores' time alone. `sd` is the spread within a core class. `trainings_per_day` is the steady rate, without the first 5% and the last 10% of each block. `--stage` is `main`, `reeval` or `robustness`. `--workers` must be the worker count that campaign ran. `cpu_mean` is written only if the journal has CPU seconds. A later bench does not replace a journal cell; it only adds a missing `cpu_mean`.
+
+**Otherwise write it with the bench**, never by hand (the bench always includes Walker-v0):
 
 ```powershell
 .venv\Scripts\python.exe -m evodevo.extension amend3 bench --tasks UpStepper-v0 --workers 8 --trainings 3 `
@@ -295,9 +320,9 @@ For a pre-screen candidate, the bench JSON reports `protocol_timesteps` and the 
 
 Once the screen is locked, the scheduler scales the selected cell by the chosen PPO budget. K multiplies the number of trainings in the block projection. CPU headroom compares the scaled CPU seconds for one training with that training's CPU-time limit. The scheduler warns when the ratio is below 2 and can proceed directly to block 1 when the projection fits the cutoff.
 
-The Windows dry run (`evodevo.ps1 launch -DryRun`) reports:
+The dry run (`evodevo.ps1 launch -DryRun`; on Linux `run_a3_campaign.sh --dry-run`, the throughput line only) reports:
 
-- `[FAIL] throughput` when a required cell is missing. Before a screen that feeds a training block, the check requires a cell for each candidate. After the screen is locked, it checks the selected task.
+- `[PASS] throughput` with the source of each projection, `[FAIL] throughput` when a required cell is missing. Before a screen that feeds a training block, the check requires a cell for each candidate. After the screen is locked, it checks the selected task.
 - `[WARN] cpu headroom` when a known CPU-time limit is less than twice the expected CPU seconds for one training, or a required cell has no `cpu_mean` for a known limit. Pending blocks get their CPU-headroom ratio once the screen determines the budget and limit. A CPU timeout stops the campaign under F8b.
 
 ## 7b. Results backup (F10)

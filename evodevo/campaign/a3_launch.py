@@ -331,8 +331,34 @@ def _throughput_rows(args):
     return settings, rows, machine_id
 
 
+def _journal_samples(args):
+    """{(task, grid): own-journal cell} the start gate would use now (a resume; nothing is written)."""
+    from types import SimpleNamespace
+    from .a3_units_runtime import _journal_throughput
+    from .progress import iter_jsonl
+    root = Path(args.output_root)
+    root = (root if root.is_absolute() else REPO_ROOT / root) / args.campaign_id
+    plan = _a3_plan_for_checks(args) if (root / "journal.jsonl").is_file() else None
+    if plan is None:
+        return lambda task, grid: None
+    rows = {(r["run_key"], r["eval_index"], r["ppo_k"]): r for r in iter_jsonl(root / "journal.jsonl")}
+    scheduler = SimpleNamespace(plan=plan, root=str(root), journal=SimpleNamespace(indexed=lambda: rows))
+    return lambda task, grid: _journal_throughput(scheduler, task, grid)
+
+
+def _source_text(cell, source, imported):
+    if source == "measured":
+        return f"this campaign's journal ({cell['samples']} trainings)"
+    if source == "journal":
+        per_day = (imported or {}).get("trainings_per_day")
+        return "imported journal" + (f" ({per_day:g} trainings/day on {imported.get('workers', '?')} workers)"
+                                     if per_day else "")
+    return source
+
+
 def check_throughput(args):
-    """F10 (Windows dry run): the measured throughput: block the block-start rule needs."""
+    """F10: the measured throughput: block the block-start rule needs, and (OPS) which source each
+    projection will use: this campaign's journal, an imported journal, or the bench x 1.45."""
     try:
         settings, rows, machine_id = _throughput_rows(args)
     except localcfg.LocalConfigError as exc:
@@ -345,15 +371,24 @@ def check_throughput(args):
         return "INFO", "throughput: this plan has no training blocks or re-evaluations"
     hint = BENCH_HINT.format(tasks=",".join(sorted({task for task, _grid in required})),
                              workers=max(1, int(args.workers)), machine=machine_id or "<machine>")
-    if settings is None:
+    from .a3_units_runtime import start_gate_cell
+    samples = _journal_samples(args)
+    sources, missing = [], []
+    for task, grid in sorted(required):
+        cell, source = start_gate_cell(samples(task, grid), settings, task, grid)
+        if cell is None:
+            missing.append(f"{task}|{grid}")
+        else:
+            imported = settings["seconds_per_million_steps"].get(f"{task}|{grid}") if settings else None
+            sources.append(f"{task}|{grid} from {_source_text(cell, source, imported)}")
+    if settings is None and not sources:
         return "FAIL", ("throughput: campaign.local.yaml has no throughput: block, so no block of this campaign "
                         f"can start (it would stop with 'throughput missing'). Measure it first: {hint}")
-    cells = {f"{task}|{grid}" for task, grid in required}
-    missing = sorted(cells - settings["seconds_per_million_steps"].keys())
     if missing:
         return "FAIL", (f"throughput: campaign.local.yaml has no measured throughput for {', '.join(missing)}. "
                         f"Measure it: {hint}")
-    return "PASS", f"throughput: measured for {', '.join(sorted(cells))} ({settings.get('measured') or 'no source given'})"
+    return "PASS", ("throughput: " + "; ".join(sources)
+                    + f" (campaign.local.yaml: {(settings or {}).get('measured') or 'no source given'})")
 
 
 def check_cpu_headroom(args):
@@ -449,8 +484,11 @@ def run_checklist(args, *, python=None, checks=None, out=print) -> int:
         ]
         if args.profile == WINDOWS_PROFILE:
             checks.insert(1, lambda: check_line_endings(args.config))
-            # F10: the laptops' block-start rule needs measured throughput; CPU-time headroom is warned.
-            checks += [lambda: check_throughput(args), lambda: check_cpu_headroom(args)]
+        # F10: the block-start rule needs measured throughput; CPU-time headroom is warned. OPS: the throughput
+        # check on every profile (a lab campaign without it would stop as a laptop's does).
+        checks.append(lambda: check_throughput(args))
+        if args.profile == WINDOWS_PROFILE:
+            checks.append(lambda: check_cpu_headroom(args))
     out(f"A3 LAUNCH CHECKLIST: campaign {args.campaign_id}, profile {args.profile}, workers {args.workers}, "
         f"cpu profile {args.cpu_profile}" + (", resume" if getattr(args, "resume", False) else "")
         + (", REHEARSAL" if getattr(args, "rehearsal", False) else ""))

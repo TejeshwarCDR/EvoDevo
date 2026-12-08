@@ -83,9 +83,10 @@
 # The lab (a desktop with a validated worker count) usually wants the day count
 # equal to its worker count, e.g. `governor: {workers_day: 18}`, or `enabled: false`.
 
-# Bench throughput for Amendment 3.1 block projections, superseded after six
-# completed timings for the task and grid in the campaign journal. For a block
-# with a budget from screen, bench both candidates before the screen.
+# Throughput for Amendment 3.1 block projections, superseded after six completed
+# timings for the task and grid in the campaign journal. A bench cell counts x 1.45
+# (OPS); a cell measured from an earlier campaign's journal counts as it is. For a
+# block with a budget from screen, bench both candidates before the screen.
 # throughput:
 #   measured: "S3 bench, 2026-11-29"
 #   utilization: 1.0              # fraction of worker time spent training
@@ -98,6 +99,9 @@
 # F10: write this block with the bench, never by hand:
 #   python -m evodevo.extension amend3 bench --tasks UpStepper-v0 --workers 8 --trainings 3 \
 #       --machine acer --out results/a3/bench/bench.json --write-local-throughput
+# or, better, from a campaign this machine has run (OPS):
+#   python -m evodevo.extension amend3 throughput --from-journal results/campaign/ID --task Walker-v0 \
+#       --stage main --workers 18 --write-local-throughput
 # (exact schema: docs/campaign_prep/a3/WINDOWS_SETUP.md section 7a)
 
 # F10 (Windows laptops): where `ctl backup` (daily 19:00 task, "EvoDevo Backup now"

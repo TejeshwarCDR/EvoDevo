@@ -433,6 +433,9 @@ def campaign(root, now=None, *, zone=None, throughput=None) -> dict:
         projection = state.get("projection") or {}
         if projection.get("seconds_per_training") and projection.get("workers"):
             entry["planned_per_day"] = DAY_S * float(projection["workers"]) / float(projection["seconds_per_training"])
+        gate = projection or (state if state.get("throughput_source") else {})  # a skipped unit keeps it in its status
+        entry["start_gate"] = ({"source": gate["throughput_source"], "p95_finish": gate.get("projected_p95_finish")}
+                               if gate.get("throughput_source") else None)
         cutoff = _epoch(cutoffs.get(key) or default_cutoff)
         entry.update(cutoff=cutoff, eta_p50=None, eta_p95=None, eta_source=None, margin_s=None)
         if current is None and not finished and entry["status"] != "drained":

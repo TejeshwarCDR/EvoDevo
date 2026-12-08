@@ -97,8 +97,14 @@ def _f6_parsers(commands):
     import_decisions.add_argument("--rehearsal-dir", type=Path,
                                   help="F7: place REHEARSAL decisions under DIR/machines/ (inside results/), never commit")
     force(import_decisions)
-    throughput = commands.add_parser("throughput", help="print the campaign.local.yaml throughput block of a bench")
-    throughput.add_argument("bench", type=Path)
+    throughput = commands.add_parser("throughput", help="print the campaign.local.yaml throughput block of a bench, "
+                                                             "or (OPS) of a campaign's own journal")
+    throughput.add_argument("bench", type=Path, nargs="?")
+    throughput.add_argument("--from-journal", type=Path, metavar="CAMPAIGN_DIR",
+                            help="OPS: measure it from this campaign's journal (only read), with --task and --workers")
+    throughput.add_argument("--task", help="with --from-journal: the task, such as Walker-v0")
+    throughput.add_argument("--stage", choices=("main", "reeval", "robustness"), default="main")
+    throughput.add_argument("--workers", type=int, help="with --from-journal: the worker count the campaign ran")
     throughput.add_argument("--write-local-throughput", action="store_true",
                             help="F10: also write it into campaign.local.yaml (untracked)")
     throughput.add_argument("--local-config", type=Path, default=None)

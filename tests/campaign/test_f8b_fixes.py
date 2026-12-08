@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from evodevo.campaign import a3_launch, ctl, events as events_mod, intent as intent_mod, localcfg
+from evodevo.campaign import a3_launch, ctl, events as events_mod, intent as intent_mod, localcfg, ntfy
 from evodevo.campaign import a3_units_runtime as runtime
 from evodevo.campaign import watchdog as watchdog_mod
 from evodevo.campaign.governor import Governor
@@ -353,15 +353,15 @@ def test_n4_a_hanging_heartbeat_post_never_stalls_the_watchdog(tmp_path, monkeyp
     """N4: a post that does not return within the timeout is a failed attempt (retried later), not a hang."""
     monkeypatch.setattr(watchdog_mod, "HEARTBEAT_POST_TIMEOUT_S", 0.2)
     with pytest.raises(TimeoutError):
-        watchdog_mod._call_with_timeout(lambda: time.sleep(5), 0.2)
-    assert watchdog_mod._call_with_timeout(lambda: 7, 1.0) == 7
+        ntfy.call_with_timeout(lambda: time.sleep(5), 0.2)
+    assert ntfy.call_with_timeout(lambda: 7, 1.0) == 7
     from tests.campaign.test_a3_watchdog import _fake_campaign
     _fake_campaign(tmp_path / "camp", heartbeat=NOW - 5)
     dog, _beats, _sent = _beating_dog(tmp_path, Clock(NOW))
     dog.heartbeat_sender = lambda config, payload: time.sleep(5)
     started = time.monotonic()
     assert dog.maybe_heartbeat(NOW) is False and time.monotonic() - started < 3
-    assert "did not return" in dog.state["last_heartbeat_error"]["error"]
+    assert "no answer within" in dog.state["last_heartbeat_error"]["error"]
 
 
 # --- S10 / S11: an unreadable intent, and durable state files --------------------------------------------------

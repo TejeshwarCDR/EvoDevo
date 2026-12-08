@@ -442,15 +442,16 @@ def test_ra1_acer_latest_config_is_the_screen_only_revision(plans, tmp_path):
     assert status == "WARN" and "no cpu_mean" in text
 
 
-def test_posix_checklists_never_run_the_throughput_checks(monkeypatch, tmp_path):
+def test_posix_checklists_check_the_throughput_but_not_the_cpu_headroom(monkeypatch, tmp_path):
     from tests.campaign.test_f2_windows_runtime import _launch_args
     for name in ("check_git", "check_config", "check_versions", "check_notifier", "check_timezone", "check_disk",
-                 "check_processes", "check_schedule", "check_tools"):
+                 "check_processes", "check_schedule", "check_tools", "check_throughput"):
         monkeypatch.setattr(a3_launch, name, lambda *a, _n=name, **k: ("PASS", _n))
-    for name in ("check_throughput", "check_cpu_headroom"):
-        monkeypatch.setattr(a3_launch, name, lambda *a, _n=name: pytest.fail(f"{_n} on the lab"))
+    monkeypatch.setattr(a3_launch, "check_cpu_headroom", lambda *a: pytest.fail("check_cpu_headroom on the lab"))
     for profile in ("lab", "linux", "macos"):
-        assert a3_launch.run_checklist(_launch_args(tmp_path, profile=profile), out=lambda line: None) == 0
+        lines = []
+        assert a3_launch.run_checklist(_launch_args(tmp_path, profile=profile), out=lines.append) == 0
+        assert "[PASS] check_throughput" in lines  # OPS: the dry run names each projection's source everywhere
 
 
 # --- msi queue order: re-derive an existing revision at a later ledger revision -------------------

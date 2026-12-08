@@ -82,22 +82,23 @@ def test_windows_checklist_adds_line_endings_and_replaces_the_tmux_check(monkeyp
     assert a3_launch.run_checklist(args, out=lines.append) == 0
     texts = [line.split("] ", 1)[1] for line in lines[1:-1]]
     assert texts[:2] == ["check_git", "line endings"] and "windows runtime" in texts
-    assert texts[-2:] == ["check_throughput", "check_cpu_headroom"]  # F10: Windows only
+    assert texts[-2:] == ["check_throughput", "check_cpu_headroom"]  # F10: the headroom only on Windows
     assert lines[0].startswith("A3 LAUNCH CHECKLIST: campaign c-win, profile windows")
     assert lines[-1] == "LAUNCH CHECKS: PASS"
 
 
-def test_linux_and_macos_checklists_are_unchanged(monkeypatch, tmp_path):
+def test_linux_and_macos_checklists_have_no_windows_checks(monkeypatch, tmp_path):
     seen = []
     for name in ("check_git", "check_config", "check_versions", "check_notifier", "check_timezone", "check_disk",
-                 "check_processes", "check_schedule", "check_tools"):
+                 "check_processes", "check_schedule", "check_tools", "check_throughput"):
         monkeypatch.setattr(a3_launch, name, lambda *a, _n=name, **k: seen.append(_n) or ("PASS", _n))
     monkeypatch.setattr(a3_launch, "check_line_endings", lambda *a: pytest.fail("line-ending check on POSIX"))
     for profile in ("linux", "macos"):
         seen.clear()
         assert a3_launch.run_checklist(_launch_args(tmp_path, profile=profile), out=lambda line: None) == 0
         assert seen == ["check_git", "check_config", "check_versions", "check_notifier", "check_timezone",
-                        "check_disk", "check_processes", "check_tools", "check_schedule"]
+                        "check_disk", "check_processes", "check_tools", "check_schedule",
+                        "check_throughput"]  # OPS: the throughput sources on every profile
 
 
 def test_windows_runtime_check(tmp_path, monkeypatch):

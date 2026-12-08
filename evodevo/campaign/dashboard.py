@@ -599,6 +599,8 @@ def unit_lines(data) -> list:
             text += f"; p95 {_when(unit['eta_p95'])} ({unit['eta_source']})"
             if unit["margin_s"] is not None:
                 text += f", margin {unit['margin_s'] / 3600:+.1f} h"
+        if unit.get("start_gate"):
+            text += f"; start gate used: {unit['start_gate']['source']}"
         lines.append(text)
     return lines
 

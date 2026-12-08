@@ -231,11 +231,26 @@ def _run(args, parser) -> int:
     if command == "throughput":
         from evodevo.campaign import localcfg
         from . import a3_headroom
-        bench = json.loads(Path(args.bench).read_text(encoding="utf-8"))
-        print(a3_headroom.throughput_block(bench, measured=Path(args.bench).name), end="")
+        journal = getattr(args, "from_journal", None)
+        if (journal is None) == (args.bench is None):
+            parser.error("give a bench result or --from-journal CAMPAIGN_DIR (one of the two)")
+        bench, cells = {}, None
+        if journal is not None:
+            if not args.task or not args.workers:
+                parser.error("--from-journal needs --task and --workers")
+            try:
+                cells = a3_headroom.journal_cells(_root(journal), args.task, args.stage, args.workers)
+            except localcfg.LocalConfigError as exc:
+                print(f"refused: {exc}")
+                return 2
+            source = f"journal of {_root(journal).resolve().name}, {args.task} {args.stage}"
+        else:
+            bench = json.loads(Path(args.bench).read_text(encoding="utf-8"))
+            source = Path(args.bench).name
+        print(a3_headroom.throughput_block(bench, measured=source, cells=cells), end="")
         if getattr(args, "write_local_throughput", False):
             path = localcfg.config_path(str(args.local_config) if args.local_config else None)
-            settings = a3_headroom.write_local_throughput(bench, path, source=f"amend3 throughput {Path(args.bench).name}")
+            settings = a3_headroom.write_local_throughput(bench, path, source=f"amend3 throughput {source}", cells=cells)
             print(f"wrote the throughput: block to {path} ({len(settings['seconds_per_million_steps'])} cell(s))")
         return 0
     parser.error(f"unknown command {command}")

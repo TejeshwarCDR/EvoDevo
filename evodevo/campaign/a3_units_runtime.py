@@ -35,6 +35,8 @@ from pathlib import Path
 
 from evodevo.platform import files as platform_files
 
+from . import measure
+
 LOCK = "screen_lock.json"
 RELEASES = "released_units.json"
 RECEIPTS = "release_receipts.json"
@@ -280,7 +282,7 @@ def projection_skip(scheduler, unit, key, now):
         budget, task = int(unit.budget), unit.task
     bench = throughput.get("seconds_per_million_steps", {}).get(f"{task}|{grid}")
     measured = _journal_throughput(scheduler, task, grid)
-    cell = measured or bench
+    cell, source = start_gate_cell(measured, throughput, task, grid)
     if cell is None:
         return "missing", {"block": key, "rule": "p95_finish_before_cutoff", "task": task, "grid": grid,
                            "problem": f"campaign.local.yaml has no measured throughput for {task}|{grid}"}
@@ -301,7 +303,7 @@ def projection_skip(scheduler, unit, key, now):
                "workers_source": workers_source, "projected_at": amend3._iso(now),
                "available_worker_hours": workers * max(0, cutoff - now) / 3600,
                "projected_p95_finish": amend3._iso(projected), "cutoff": cutoff_text,
-               "throughput_source": "measured" if measured else "bench",
+               "throughput_source": source,
                "throughput_sha256": getattr(scheduler, "throughput_hash", None) or throughput_sha256(throughput)}
     if measured:
         details["throughput_samples"] = measured["samples"]
@@ -311,6 +313,17 @@ def projection_skip(scheduler, unit, key, now):
         if ratio is not None:
             details["cpu_headroom"] = {"cpu_s": cpu_s, "cpu_limit_s": unit.timeout_s, "ratio": ratio}
     return ("skip", details) if projected > cutoff else ("start", details)
+
+
+def start_gate_cell(measured, throughput, task, grid) -> tuple:
+    """(cell, source) of the start gate, in this order (OPS): this campaign's journal (at least 6 samples)
+    -> "measured"; the imported journal of campaign.local.yaml -> "journal"; its bench x
+    measure.BENCH_REAL_FACTOR -> "bench x 1.45". (None, None) without any."""
+    if measured:
+        return measured, "measured"
+    cell, source = measure.prior_cell(throughput, task, grid)
+    return cell, None if cell is None else "journal" if source == "prior: imported journal" \
+        else source.removeprefix("prior: ")
 
 
 def throughput_sha256(throughput) -> str:

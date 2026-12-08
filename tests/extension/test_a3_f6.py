@@ -369,14 +369,14 @@ def test_screen_applies_the_rules_locks_the_decisions_and_continues(world, sent)
     assert {(p.task, p.ppo_timesteps, p.ppo_seeds) for p in resolved.phases} == {
         ("Carrier-v0", decision["ppo_timesteps"], decision["ppo_seeds"])}
     projection = state["phase_status"]["Carrier:g5:s0-2"]["projection"]
-    assert projection["throughput_source"] == "bench"
-    assert projection["seconds_per_training"] == decision["ppo_timesteps"] / 1e6
+    assert projection["throughput_source"] == "bench x 1.45"  # OPS: a bench is optimistic by that factor
+    assert projection["seconds_per_training"] == pytest.approx(1.45 * decision["ppo_timesteps"] / 1e6)
     assert projection["trainings_upper_bound"] == 12 * 15 * decision["ppo_seeds"]
     expected_cpu_s = 1000 * decision["ppo_timesteps"] / 1e6
     assert projection["cpu_headroom"] == {"cpu_s": expected_cpu_s, "cpu_limit_s": resolved.phases[0].timeout_s,
                                          "ratio": resolved.phases[0].timeout_s / expected_cpu_s}
     starts = [e for e in events(sched) if e["kind"] == "block_start"]
-    assert starts[0]["details"]["throughput_source"] == "bench"
+    assert starts[0]["details"]["throughput_source"] == "bench x 1.45"
     assert any(e["kind"] == "cpu_headroom" for e in events(sched))
     lock = json.loads((Path(sched.root) / "screen_lock.json").read_text())
     assert lock["resolved_plan_hash"] == resolved.config_hash
@@ -456,8 +456,8 @@ def test_block_rule_uses_measured_throughput_and_missing_throughput_stops(world,
     state = manifest(sched)
     skipped = state["phase_status"]["UpStepper-v0:g5:s0-3"]
     assert skipped["status"] == "skipped" and skipped["rule"] == "p95_finish_before_cutoff"
-    assert skipped["throughput_source"] == "bench"
-    assert any(e["kind"] == "block_skipped" and e["details"].get("throughput_source") == "bench"
+    assert skipped["throughput_source"] == "bench x 1.45"
+    assert any(e["kind"] == "block_skipped" and e["details"].get("throughput_source") == "bench x 1.45"
                for e in events(sched))
     assert state["phase_status"]["reeval:UpStepper-v0:g5:s0-3"]["rule"] == "source_block_skipped"
     world["local"].write_text(NTFY + "throughput:\n  seconds_per_million_steps: {}\n")
@@ -481,8 +481,8 @@ def test_screened_budget_and_k_scale_elapsed_projection_and_cpu_headroom(world, 
     assert kind == "start" and phase.ppo_timesteps == 700_000 and phase.ppo_seeds == 2
     expected_count = 12 * 15 * 2
     assert projection["trainings_upper_bound"] == expected_count
-    assert projection["seconds_per_training"] == pytest.approx(0.7)
-    assert projection["p95_h"] == pytest.approx((expected_count + 0.5) * 0.7 * 1.1 / 3600)
+    assert projection["seconds_per_training"] == pytest.approx(0.7 * 1.45)
+    assert projection["p95_h"] == pytest.approx((expected_count + 0.5) * 0.7 * 1.45 * 1.1 / 3600)
     assert projection["cpu_headroom"]["cpu_s"] == pytest.approx(700)
 
     # The Windows check on resume receives the concrete plan after restoring the screen lock.
@@ -509,7 +509,7 @@ def test_second_block_switches_to_campaign_median_after_six_completed_trainings(
                 sched.journal.append({"run_key": run_key, "eval_index": index, "ppo_k": 0,
                                       "result": {"completed": False, "wall_clock_s": elapsed}})
                 source = runtime.projection_skip(sched, second, second.key, sched.clock())[1]
-                assert source["throughput_source"] == "bench"
+                assert source["throughput_source"] == "bench x 1.45"
                 sched.journal.append({"run_key": run_key, "eval_index": index, "ppo_k": 0,
                                       "result": {"completed": True, "wall_clock_s": elapsed}})
         return ok
