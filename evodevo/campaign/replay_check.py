@@ -54,7 +54,7 @@ def main(argv=None) -> int:
     from evodevo.campaign.plan import RunPlan
     from evodevo.campaign.scheduler import encoder_and_config_for
     from evodevo.evaluation.ppo_runner import PPOTask, PPOTaskResult, aggregate_seed_results, ppo_seed
-    from evodevo.morphology.metrics import body_hash
+    from evodevo.morphology.metrics import body_hash, body_label
     from evodevo.parallel.topology import AffinityPlan
     from evodevo.parallel.worker_pool import EvaluationPool
     from evogym import get_full_connectivity
@@ -73,7 +73,7 @@ def main(argv=None) -> int:
         assert row["eval_index"] == eval_index and row["valid"] and not row["cache_hit"], row["eval_index"]
         genome = encoder.deserialize_genome(row["genome"])
         body = encoder.decode(genome)
-        if body.tolist() != row["body"] or body_hash(body) != row["body_hash"]:
+        if body.tolist() != row["body"] or row["body_hash"] not in (body_hash(body), body_label(body)):
             print(f"REPLAY ERROR: {task_name} {arm} seed_{seed} eval {eval_index}: the decoded body differs "
                   "from the recorded one", file=sys.stderr)
             return 2

@@ -20,6 +20,7 @@ import numpy as np
 from evodevo.evaluation.cache import FitnessCache
 from evodevo.evolution.logging import RunLogger
 from evodevo.morphology.metrics import body_hash as compute_body_hash
+from evodevo.morphology.metrics import body_label
 from evodevo.morphology.metrics import body_metrics
 from evodevo.morphology.validate import categorize_reason, validation_kwargs
 
@@ -206,7 +207,9 @@ class EvaluationTracker:
             "valid": result.valid,
             "reason": result.reason,
             "reason_category": reason_category,
-            "body_hash": result.body_hash,
+            # A label only (nothing in a run reads it back; the cache keys on result.body_hash).
+            # An int64 body (every Linux and macOS run) keeps result.body_hash itself.
+            "body_hash": result.body_hash if np.asarray(body).dtype == np.int64 else body_label(body),
             # A cache hit returns the stored fitness and per-seed fitness
             # exactly but ran no training, so its own wall time is 0 (the
             # stored result's time belongs to the slot that trained it).

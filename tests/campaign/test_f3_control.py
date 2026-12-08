@@ -569,6 +569,9 @@ def test_our_processes_finds_evodevo_commands_workers_and_children_but_never_its
     assert ctl.process_ancestors(table, 60) == {60, 50, 1}
 
 
+DEAD_PID = 2 ** 22 + 4321  # above Linux's and macOS's largest pid, so never a live process of this host
+
+
 def test_stop_oa_reports_not_safe_when_a_process_survives(tmp_path, notify_config):
     import subprocess
     # a live process of this test that the (no-op) end function leaves running
@@ -577,12 +580,12 @@ def test_stop_oa_reports_not_safe_when_a_process_survives(tmp_path, notify_confi
         directory = _campaign(tmp_path, status="complete")
         table = [{"pid": child.pid, "ppid": os.getpid(), "pgid": child.pid,
                   "command": f"python -c sleep -m evodevo.campaign.watchdog --campaign-dir {directory}"},
-                 {"pid": 4321, "ppid": 1, "pgid": 4321, "command": "python -m evodevo.campaign --resume gone"}]
+                 {"pid": DEAD_PID, "ppid": 1, "pgid": DEAD_PID, "command": "python -m evodevo.campaign --resume gone"}]
         ended = []
         code, lines, sent = _ctl(tmp_path, "stop-oa", table=lambda: table, end=ended.append)
         assert ended == [[child.pid]]
         assert code == 1 and lines[-1].startswith("NOT SAFE FOR OA: 1 EvoDevo process(es) still running: "
-                                                  f"{child.pid}")  # 4321 is not alive, so not left over
+                                                  f"{child.pid}")  # DEAD_PID is not alive, so not left over
         assert sent[-1]["priority"] == "high" and "NOT SAFE" in sent[-1]["title"]
     finally:
         child.kill()

@@ -62,6 +62,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -87,6 +88,8 @@ TEMPERATURE_BUCKET_S = 600.0   # F5: temperature samples are kept as 10-min min/
 HEARTBEAT_RETRY_S = 300.0      # F5: a failed heartbeat is retried after this long
 HEARTBEAT_POST_TIMEOUT_S = 30.0  # F8b (N4): a hanging post (DNS) never stalls the watchdog's other checks
 LAUNCHING_AFTER_S = 600.0        # F8b (N5): no manifest or intent this long after start -> state LAUNCHING
+ORPHAN_NAME = re.compile(r"^tmp[a-z0-9_]{8}$")  # tempfile's names for the atomic state writes
+ORPHAN_MIN_AGE_S = 600.0
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LEGACY_HEARTBEAT_FILES = ("dispatch_status.json", "journal.jsonl", "reeval.jsonl", "robustness.jsonl",
                           "manifest.json", "phase_metrics.json")
@@ -161,6 +164,7 @@ class Watchdog:
         # (Tests that call tick() with clock jumps leave it off, or set it.)
         self.detect_gaps = False
         self._awake_since = None     # last wake-up seen (sleep, reboot or restart after a gap)
+        self._clean_orphans()
         self.state = self._load_state()
         self.dedup = ntfy.Deduper(sent=self.state.get("sent"))
         self.heartbeat_sender = None  # tests: callable(config, payload); default heartbeat.post
@@ -174,6 +178,27 @@ class Watchdog:
         if resolved.is_relative_to(self.dir) or resolved in Path(self.dir).parents:
             raise ValueError("watchdog state must be outside the campaign directory")
         return str(resolved)
+
+    def _clean_orphans(self):
+        """Remove temporary state files that an earlier watchdog left behind (on Windows every state
+        write used to fail and leave one). Only our own ``tmpXXXXXXXX`` names, only files older than
+        ORPHAN_MIN_AGE_S, so another campaign's watchdog is never robbed of the file it is writing."""
+        removed = 0
+        for directory in sorted({os.path.dirname(self.state_path), os.path.dirname(self.summary_path)}):
+            try:
+                entries = list(os.scandir(directory))
+            except OSError:
+                continue
+            for entry in entries:
+                try:
+                    if (ORPHAN_NAME.match(entry.name) and entry.is_file(follow_symlinks=False)
+                            and time.time() - entry.stat(follow_symlinks=False).st_mtime > ORPHAN_MIN_AGE_S):
+                        os.unlink(entry.path)
+                        removed += 1
+                except OSError:
+                    continue
+        if removed:
+            self.out(f"watchdog removed {removed} orphaned temporary state file(s)")
 
     def _load_state(self) -> dict:
         state = progress_mod.read_json(self.state_path, None)

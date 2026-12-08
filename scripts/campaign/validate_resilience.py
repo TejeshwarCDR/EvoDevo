@@ -112,7 +112,7 @@ def assert_matches(baseline, candidate, plan):
 
 
 def process_group_survivors(pgid):
-    output = subprocess.run(["ps", "-eo", "pgid=,stat=,args="], capture_output=True, text=True).stdout
+    output = subprocess.run(["ps", "-ewwo", "pgid=,stat=,args="], capture_output=True, text=True).stdout
     return [line.strip() for line in output.splitlines()
             if line.split() and line.split()[0] == str(pgid) and not line.split()[1].startswith("Z")]
 

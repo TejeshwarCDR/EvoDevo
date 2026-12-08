@@ -167,8 +167,8 @@ function Missing([string]$Text, [string]$Fix) {
     if ($Fix) { Write-Host "          fix: $Fix" -ForegroundColor Red }
     [void]$script:Problems.Add("$Text :: $Fix")
 }
-function Die([string]$Text) {
-    function Write-ElevatedResult($Value) {
+# Top level (not inside Die): the elevated step calls it after a success and from its own catch block.
+function Write-ElevatedResult($Value) {
     if (-not $ResultFile) { return }
     $stream = [IO.File]::Open($ResultFile, [IO.FileMode]::CreateNew)
     try {
@@ -179,7 +179,8 @@ function Die([string]$Text) {
     }
 }
 
-if ($ElevatedPart) { throw $Text }  # reported back to the owner's window through -ResultFile
+function Die([string]$Text) {
+    if ($ElevatedPart) { throw $Text }  # reported back to the owner's window through -ResultFile
     Write-Host ""
     Write-Host "SETUP STOPPED: $Text" -ForegroundColor Red
     exit 1
@@ -547,8 +548,22 @@ function Get-MaxProcessorAc([string]$Scheme) {
     return [Convert]::ToInt32($values[$values.Count - 2].Groups[1].Value, 16)
 }
 
-function Set-MaxProcessorAc([string]$Scheme, [int]$Value) {
+# Hybrid Intel: PROCTHROTTLEMAX governs the E-cores (efficiency class 0) and PROCTHROTTLEMAX1 the
+# P-cores (class 1). Its GUID ends in ...ed. $null: this Windows has no such setting (not hybrid-aware).
+function Get-MaxProcessor1Ac([string]$Scheme) {
+    $out = (Invoke-Native "powercfg.exe" @("/qh", $Scheme, "SUB_PROCESSOR", "PROCTHROTTLEMAX1") -AllowFail).Out
+    $guid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}'
+    $section = [regex]::Match($out, "(?ims)^[^\r\n]*bc5038f7-23e0-4960-96da-33abaf5935ed[^\r\n]*\r?\n(.*?)(?=^[^\r\n]*${guid}|\z)")
+    $values = [regex]::Matches($section.Groups[1].Value, "(?m):[ \t]*0x([0-9a-fA-F]{8})[ \t]*\r?$")
+    if ($values.Count -lt 2) { return $null }
+    return [Convert]::ToInt32($values[$values.Count - 2].Groups[1].Value, 16)
+}
+
+function Set-MaxProcessorAc([string]$Scheme, [int]$Value, [switch]$PCores) {
     [void](Invoke-Native "powercfg.exe" @("/setacvalueindex", $Scheme, "SUB_PROCESSOR", "PROCTHROTTLEMAX", "$Value") -Changes)
+    if ($PCores) {
+        [void](Invoke-Native "powercfg.exe" @("/setacvalueindex", $Scheme, "SUB_PROCESSOR", "PROCTHROTTLEMAX1", "$Value") -Changes)
+    }
     $active = Get-ActiveScheme
     if ($active -eq $Scheme) { [void](Invoke-Native "powercfg.exe" @("/setactive", $Scheme) -Changes) }
 }
@@ -680,6 +695,7 @@ function Invoke-ElevatedInstall([string]$Sid, [bool]$WithUserTask) {
     $state = Read-State $StatePath
     $scheme = Get-ActiveScheme
     $current = Get-MaxProcessorAc $scheme
+    $current1 = Get-MaxProcessor1Ac $scheme
     $schemes = Saved-Schemes $state
     if (Has-Prop $schemes $scheme) {
         Info "original value already saved ($($schemes.$scheme.ac_max_processor_state) % on plan $scheme); not overwritten"
@@ -690,11 +706,22 @@ function Invoke-ElevatedInstall([string]$Sid, [bool]$WithUserTask) {
             ac_max_processor_state = $current; saved_at = (Get-Date).ToString("s") })
         Info "saved the original value: $current % on plan $scheme"
     }
+    # An install from before the P-core cap saved only the first value: keep it, add the second once.
+    if (($null -ne $current1) -and -not (Has-Prop ([pscustomobject]$schemes.$scheme) "ac_max_processor_state_1")) {
+        $saved = [ordered]@{ ac_max_processor_state = $schemes.$scheme.ac_max_processor_state
+                             saved_at = $schemes.$scheme.saved_at; ac_max_processor_state_1 = $current1 }
+        $schemes.$scheme = $saved
+        Info "saved the original P-core value: $current1 % on plan $scheme"
+    }
     Set-StateValue $state "power_schemes" $schemes
     Set-StateValue $state "power" ([ordered]@{ scheme = $scheme; ac_max_processor_state = $schemes.$scheme.ac_max_processor_state;
                                                saved_at = $schemes.$scheme.saved_at })
-    if ($current -ne $MaxProcessorStateAc) { Set-MaxProcessorAc $scheme $MaxProcessorStateAc }
+    $hybrid = ($null -ne $current1)
+    if (($current -ne $MaxProcessorStateAc) -or ($hybrid -and $current1 -ne $MaxProcessorStateAc)) {
+        Set-MaxProcessorAc $scheme $MaxProcessorStateAc -PCores:$hybrid
+    }
     Ok "plan $scheme, AC maximum processor state $MaxProcessorStateAc % (was $current %)"
+    if ($hybrid) { Ok "plan $scheme, AC maximum processor state of the P-cores $MaxProcessorStateAc % (was $current1 %)" }
     Set-StateValue $state "payload" (Split-Path -Leaf $PayloadDir)
     Set-StateValue $state "installed_at" (Get-Date).ToString("s")
     Set-StateValue $state "repo_root" $RepoRoot
@@ -739,6 +766,11 @@ function Invoke-ElevatedUninstall {
         $value = [int]$schemes.$name.ac_max_processor_state
         [void](Invoke-Native "powercfg.exe" @("/setacvalueindex", $name, "SUB_PROCESSOR", "PROCTHROTTLEMAX", "$value") -Changes)
         Ok "plan ${name}: AC maximum processor state back to $value %"
+        if (Has-Prop ([pscustomobject]$schemes.$name) "ac_max_processor_state_1") {
+            $value1 = [int]$schemes.$name.ac_max_processor_state_1
+            [void](Invoke-Native "powercfg.exe" @("/setacvalueindex", $name, "SUB_PROCESSOR", "PROCTHROTTLEMAX1", "$value1") -Changes)
+            Ok "plan ${name}: AC maximum processor state of the P-cores back to $value1 %"
+        }
     }
     [void](Invoke-Native "powercfg.exe" @("/setactive", $active) -Changes)
     Set-StateValue $state "power" $null

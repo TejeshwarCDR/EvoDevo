@@ -48,3 +48,14 @@ def body_hash(body) -> str:
     body_arr = np.asarray(body)
     payload = str(body_arr.shape).encode() + b"|" + str(body_arr.dtype).encode() + b"|" + body_arr.tobytes()
     return hashlib.sha256(payload).hexdigest()
+
+
+def body_label(body) -> str:
+    """The *recorded* body hash: :func:`body_hash` of the body as int64, the same on every platform.
+
+    ``np.array([...], dtype=int)`` is int32 on Windows (NumPy < 2) and int64 elsewhere, and
+    :func:`body_hash` covers the dtype, so one body used to get two hashes. Only records
+    (``run_log.jsonl``, screen and preflight body files) use this label. The fitness cache and
+    its resume checkpoints keep :func:`body_hash`, byte for byte: they are per run and per
+    machine, and changing their keys would change cache hits after a resume."""
+    return body_hash(np.asarray(body, dtype=np.int64))

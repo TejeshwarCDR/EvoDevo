@@ -194,7 +194,7 @@ def list_processes(*, runner=subprocess.run) -> list[tuple[int, str]] | None:
     PowerShell's Win32_Process (no bash, no ps)."""
     if not base.is_windows():
         try:
-            output = runner(["ps", "-axo", "pid=,args="], capture_output=True, text=True, timeout=30).stdout
+            output = runner(["ps", "-axwwo", "pid=,args="], capture_output=True, text=True, timeout=30).stdout
         except (OSError, subprocess.SubprocessError):
             return None
         return _parse_pid_lines(output)
@@ -222,11 +222,12 @@ def list_processes(*, runner=subprocess.run) -> list[tuple[int, str]] | None:
 def list_process_table(*, runner=subprocess.run) -> list[dict] | None:
     """F3: [{pid, ppid, pgid, command}] of every process, or None when they cannot be listed.
 
-    POSIX: ``ps -axo pid=,ppid=,pgid=,args=``. Windows: psutil, else
+    POSIX: ``ps -axwwo pid=,ppid=,pgid=,args=`` (``ww``: without a terminal, e.g. under cron, ps
+    otherwise cuts each command at 80 columns and a running scheduler is not recognised). Windows: psutil, else
     PowerShell's Win32_Process; ``pgid`` is None there (the Job Object holds the tree)."""
     if not base.is_windows():
         try:
-            output = runner(["ps", "-axo", "pid=,ppid=,pgid=,args="], capture_output=True, text=True,
+            output = runner(["ps", "-axwwo", "pid=,ppid=,pgid=,args="], capture_output=True, text=True,
                             timeout=30).stdout
         except (OSError, subprocess.SubprocessError):
             return None

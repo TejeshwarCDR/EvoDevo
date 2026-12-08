@@ -167,7 +167,7 @@ def test_the_cli_routes_v2_specs_and_ledger_copies_never_touch_the_registered_le
     assert main(["check", "--machine", "acer", "--rehearsal-dir", str(rehearsal.out)]) == 0
     assert "rehearsal-a3-acer: byte-for-byte check PASS" in capsys.readouterr().out
     assert main(["reassign", "--units", "U-UpStepper-direct_v-s3,R-UpStepper-direct_v-s3", "--to", "msi",
-                 "--reason", "F7 test", "--ledger", str(ledger)]) == 0
+                 "--reason", "F7 test", "--ledger", str(ledger), "--force-local"]) == 0  # also off the Mac
     assert "rehearsal ledger" in capsys.readouterr().out
     assert a3_ledger.revision(json.loads(ledger.read_text())) == a3_ledger.revision(json.loads(registered)) + 1
     assert LEDGER_PATH.read_bytes() == registered

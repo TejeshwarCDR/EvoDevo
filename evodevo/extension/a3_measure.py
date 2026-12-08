@@ -242,7 +242,7 @@ def measurement_sources(bodies):
 
 def random_screen_bodies():
     from .grid_study import make_encoder
-    from evodevo.morphology.metrics import body_hash
+    from evodevo.morphology.metrics import body_label
     from evodevo.morphology.validate import validate_body
     bodies = {}
     for index, arm in enumerate(("rule_based", "nca", "direct_v")):
@@ -255,7 +255,7 @@ def random_screen_bodies():
             if validate_body(body).valid:
                 label = f"{arm}:ceiling:{found}"
                 bodies[label] = {"arm": arm, "body": body.tolist(), "genome": encoder.serialize_genome(genome),
-                                 "rng_seed": entropy, "body_hash": body_hash(body)}
+                                 "rng_seed": entropy, "body_hash": body_label(body)}
                 found += 1
                 if found == 4:
                     break

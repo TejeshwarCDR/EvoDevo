@@ -189,7 +189,7 @@ def other_evodevo_processes(ps_output=None, own=None):
         ps_output = "\n".join(f"{pid} {args}" for pid, args in rows)
     if ps_output is None:
         try:
-            ps_output = subprocess.run(["ps", "-axo", "pid=,args="], capture_output=True, text=True,
+            ps_output = subprocess.run(["ps", "-axwwo", "pid=,args="], capture_output=True, text=True,
                                        timeout=30).stdout
         except (OSError, subprocess.SubprocessError):
             return None
