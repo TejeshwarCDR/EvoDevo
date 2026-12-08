@@ -114,6 +114,42 @@ def test_windows_runtime_check(tmp_path, monkeypatch):
     assert status == "FAIL" and "already has a running scheduler" in text
 
 
+@pytest.mark.parametrize("windows", [True, False])
+def test_scheduler_pid_from_previous_boot_is_stale_only_on_windows(tmp_path, monkeypatch, windows):
+    campaign = tmp_path / "c-win"
+    campaign.mkdir()
+    recorded = campaign / "scheduler.pgid"
+    recorded.write_text("7748\n")
+    os.utime(recorded, (100, 100))
+    monkeypatch.setattr(base, "is_windows", lambda: windows)
+    monkeypatch.setattr(a3_launch.platform_system, "boot_time", lambda: 200)
+    monkeypatch.setattr(process, "group_alive", lambda pid: pid == 7748)
+    assert a3_launch.live_scheduler(str(tmp_path), "c-win") == (None if windows else 7748)
+    assert recorded.read_text() == "7748\n"
+
+
+@pytest.mark.parametrize("command,expected", [
+    ("MSI.CentralServer.exe", None),
+    ("python -m evodevo.campaign --campaign-id another-campaign", None),
+    ("python -m evodevo.campaign --campaign-id c-win", 4242),
+])
+def test_windows_live_scheduler_checks_recorded_campaign_identity(tmp_path, monkeypatch, command, expected):
+    from evodevo.campaign import ctl
+    campaign = tmp_path / "c-win"
+    campaign.mkdir()
+    (campaign / "scheduler.pgid").write_text("4242\n")
+    (campaign / "manifest.json").write_text(json.dumps({"campaign_id": "c-win"}))
+    (campaign / "launch_context.json").write_text(json.dumps({"scheduler_pid": 4242}))
+    monkeypatch.setattr(base, "is_windows", lambda: True)
+    monkeypatch.setattr(a3_launch.platform_system, "boot_time", lambda: 1)
+    monkeypatch.setattr(ctl, "running", lambda pid: pid == 4242)
+    monkeypatch.setattr(a3_launch.platform_system, "list_process_table", lambda: [
+        {"pid": 4242, "ppid": 1, "pgid": None, "command": command},
+    ])
+    assert a3_launch.live_scheduler(str(tmp_path), "c-win") == expected
+    assert (campaign / "scheduler.pgid").read_text() == "4242\n"
+
+
 def test_line_ending_check_on_this_repository(tmp_path):
     lf = tmp_path / "lf.yaml"
     lf.write_bytes(b"a: 1\n")

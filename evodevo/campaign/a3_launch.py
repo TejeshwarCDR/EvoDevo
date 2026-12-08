@@ -253,10 +253,17 @@ def check_line_endings(config_path, repo=REPO_ROOT):
 
 
 def live_scheduler(output_root, campaign_id):
-    """The pid/pgid in ``scheduler.pgid`` when that scheduler still runs, else None."""
+    """The live recorded scheduler, rejecting Windows PID reuse across boots."""
     path = platform_paths.CampaignFiles.at(output_root, campaign_id).scheduler_pgid
     try:
         ident = int(path.read_text(encoding="ascii").strip())
+        if platform_base.is_windows():
+            boot = platform_system.boot_time()
+            if boot is not None and path.stat().st_mtime < boot:
+                return None
+            if (path.parent / platform_paths.MANIFEST).is_file():
+                from .ctl import Campaign, scheduler_pid
+                return scheduler_pid(Campaign.at(path.parent))
     except (OSError, ValueError):
         return None
     return ident if platform_process.group_alive(ident) else None
