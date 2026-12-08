@@ -24,6 +24,29 @@ LIVE_FILES = ("heartbeat.json", "progress.json", "events.jsonl")
 LIVE_FILES += ("intent.json", "intent.lock", "control_state.json", "autoresume.json")
 # F5: appended by the scheduler's control thread whenever what it applies changes.
 LIVE_FILES += ("control_history.jsonl",)
+# OPS: the notification outbox, written by the watchdog and ctl too (alerts.jsonl, its record, is mirrored).
+LIVE_FILES += ("ntfy_outbox.json", "mirror_alert.json")
+
+
+FAILURES_BEFORE_ALERT = 2
+
+
+def failure_step(state: dict, ok: bool, now: float) -> str | None:
+    """OPS: advance ``state`` ({"failures", "alerted", "since"}) by one mirror result.
+
+    -> "alert" once, at the second consecutive failure; "recovered" once, at the
+    first success after an alert; None otherwise (a single failure stays quiet)."""
+    if ok:
+        alerted = bool(state.get("alerted"))
+        state.clear()
+        state.update(failures=0, alerted=False)
+        return "recovered" if alerted else None
+    state["failures"] = int(state.get("failures") or 0) + 1
+    state.setdefault("since", now)
+    if state["failures"] >= FAILURES_BEFORE_ALERT and not state.get("alerted"):
+        state["alerted"] = True
+        return "alert"
+    return None
 
 
 def _is_live(path, directory) -> bool:

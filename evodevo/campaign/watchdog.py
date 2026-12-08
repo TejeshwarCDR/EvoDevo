@@ -55,6 +55,21 @@ F5 additions:
   file; the daily summary gives the last 24 h's min, average and max.
 - The daily summary also gives the **intent** and the **frozen time in the
   last 24 h by reason** (``control_history.jsonl``, see ``heartbeat.frozen_time``).
+
+OPS additions:
+
+- Every step of a tick (gap, temperature, liveness, mirror, outbox, summary,
+  heartbeat, state) runs on its own: one failing step never skips the others,
+  and a step that keeps failing is logged at most once an hour.
+- Messages go through ``ntfy.Courier``: three attempts, a delivery record
+  (``alerts.jsonl``), and an outbox that this process retries every 5 min. A
+  summary that could not be sent waits there, so it is neither lost nor sent
+  twice. ``--legacy`` keeps those files beside its state file
+  (``<campaign id>.alerts.jsonl``), never in the campaign directory.
+- The summary gives real trainings (``measure.campaign``), measured ETAs with
+  the margin to each cutoff, undelivered messages and the mirror.
+- A campaign that is complete or drained gets exactly one final summary; the
+  watchdog exits once its outbox is empty (24 h at most).
 """
 from __future__ import annotations
 
@@ -73,7 +88,7 @@ from evodevo.platform import system as platform_system
 
 from . import heartbeat as heartbeat_mod
 from . import intent as intent_mod
-from . import localcfg, machine, ntfy
+from . import localcfg, machine, measure, mirror, ntfy
 from . import progress as progress_mod
 
 TERMINAL = ("complete", "DRAINED")
@@ -86,10 +101,13 @@ BOOT_TOLERANCE_S = 120.0
 RELAUNCH_GRACE_S = 180.0  # an intent set this recently is not marked CRASHED (relaunch window)
 TEMPERATURE_BUCKET_S = 600.0   # F5: temperature samples are kept as 10-min min/sum/count/max buckets
 HEARTBEAT_RETRY_S = 300.0      # F5: a failed heartbeat is retried after this long
-HEARTBEAT_POST_TIMEOUT_S = 30.0  # F8b (N4): a hanging post (DNS) never stalls the watchdog's other checks
+HEARTBEAT_POST_TIMEOUT_S = 45.0  # (three 10 s attempts and their waits) F8b (N4): a hanging post (DNS) never stalls the watchdog's other checks
 LAUNCHING_AFTER_S = 600.0        # F8b (N5): no manifest or intent this long after start -> state LAUNCHING
 ORPHAN_NAME = re.compile(r"^tmp[a-z0-9_]{8}$")  # tempfile's names for the atomic state writes
 ORPHAN_MIN_AGE_S = 600.0
+MIRROR_EVERY_S = 300.0
+STEP_ERROR_EVERY_S = 3600.0      # OPS: a step that keeps failing is logged at most this often
+MAX_BODY_BYTES = 3800            # ntfy turns a body over 4096 bytes into an attachment
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LEGACY_HEARTBEAT_FILES = ("dispatch_status.json", "journal.jsonl", "reeval.jsonl", "robustness.jsonl",
                           "manifest.json", "phase_metrics.json")
@@ -139,7 +157,8 @@ def default_state_path(campaign_dir) -> str:
 
 class Watchdog:
     def __init__(self, campaign_dir, config: dict, *, legacy=False, state_path=None, clock=None, sender=None,
-                 heat_reader=None, disk_reader=None, out=None, boot_reader=None, interval_s=INTERVAL_S):
+                 heat_reader=None, disk_reader=None, out=None, boot_reader=None, interval_s=INTERVAL_S,
+                 throughput=None, publish=None, mirror_reader=None):
         self.dir = str(Path(campaign_dir).resolve())
         self.config = localcfg.normalize(config)
         self.zone = localcfg.zone(self.config)
@@ -150,12 +169,25 @@ class Watchdog:
         self.disk_reader = disk_reader or machine.disk_free_gb
         self.out = out or (lambda line: print(line, flush=True))
         self.target = localcfg.ntfy_target(self.config)
-        self.sender = sender or self._publish
+        # ``sender`` (tests) replaces the courier: it raises on failure and nothing is queued.
+        self.sender = sender
+        self.throughput = throughput
+        self.mirror_reader = mirror_reader or mirror_reachable
         self.state_path = self._outside_campaign(state_path or default_state_path(self.dir))
         self.summary_path = self._outside_campaign(default_state_path(self.dir) + ".daily")
         self.summary_lock = self._outside_campaign(self.summary_path + ".lock")
         if self.state_path in (self.summary_path, self.summary_lock):
             raise ValueError("watchdog state file overlaps daily-summary bookkeeping")
+        if self.legacy:
+            where = {"directory": os.path.dirname(self.state_path), "shared": os.path.dirname(self.state_path),
+                     "prefix": os.path.basename(self.dir) + "."}
+        else:
+            where = {"directory": self.dir}
+        self.courier = ntfy.Courier(lambda: self.target, source="watchdog", zone=self.zone, clock=self.clock,
+                                    publish=publish, **where)
+        self._heartbeat_where = {"directory": where["directory"], "prefix": where.get("prefix", "")}
+        self.last_delivery = None
+        self._step_errors = {}       # step -> (last logged at, failures since)
         self.started_at = self.clock()
         self.boot_reader = boot_reader or platform_system.boot_time
         self.interval_s = float(interval_s)
@@ -244,13 +276,17 @@ class Watchdog:
     def title(self, text) -> str:
         return f"[{self.machine}] {self.campaign_id}: {text}"
 
-    def _publish(self, title, body, priority, tags):
-        if self.target is None:
-            raise ntfy.NtfyError("no ntfy target configured (ntfy block or ntfy_topic_url)")
-        url, token = self.target
-        ntfy.publish(url, title=title, body=body, priority=priority, tags=tags, token=token)
+    def _send(self, kind, title, body, priority, tags, fold) -> ntfy.Delivery:
+        if self.sender is None:
+            return self.courier.send(title, body, priority, tags, kind=kind, fold=fold)
+        try:
+            self.sender(title, body, priority, tags)
+            return ntfy.Delivery(True, attempts=1)
+        except Exception as exc:  # noqa: BLE001 -- retried on the next tick; never fatal
+            return ntfy.Delivery(False, cause="error", attempts=1, error=f"{type(exc).__name__}: {exc}")
 
-    def notify(self, kind, text, lines, *, priority="high", tags=()) -> bool:
+    def notify(self, kind, text, lines, *, priority="high", tags=(), fold=True) -> bool:
+        """True when the message was delivered, or is safely kept (the outbox, the next summary)."""
         title = self.title(text)
         body = "\n".join(str(line) for line in lines if line is not None)
         now = self.clock()
@@ -258,18 +294,18 @@ class Watchdog:
             self.out(f"{self.when(now)} suppressed [{priority}] {title} (identical notification sent less than "
                      f"{ntfy.DEDUP_WINDOW_S // 60} min ago)")
             return True
-        try:
-            self.sender(title, body, priority, list(tags))
-            ok, error = True, None
-        except Exception as exc:  # noqa: BLE001 -- retried on the next tick; never fatal
-            ok, error = False, f"{type(exc).__name__}: {exc}"
-        self.out(f"{self.when(now)} {'sent' if ok else 'NOT SENT'} [{priority}] {title}" + (f" ({error})" if error else ""))
-        if ok and priority in ("high", "urgent"):
+        delivery = self.last_delivery = self._send(kind, title, body, priority, list(tags), fold)
+        word = ("sent" if delivery.ok else "queued for a retry" if delivery.queued else
+                "kept for the summary" if delivery.folded else "NOT SENT")
+        error = delivery.error if not delivery.ok else None
+        self.out(f"{self.when(now)} {word} [{priority}] {title}" + (f" ({error})" if error else ""))
+        if delivery.handled and priority in ("high", "urgent"):
             self.state["last_alert"] = {"ts": now, "title": title}
-        if not ok:
+        if not delivery.handled:
             self.dedup.forget(title, body)
-            self.state["last_delivery_error"] = {"ts": now, "title": title, "error": error}
-        return ok
+        if not delivery.ok and not delivery.folded:
+            self.state["last_delivery_error"] = {"ts": now, "title": title, "error": error or delivery.cause}
+        return delivery.handled
 
     # --- F5: temperature samples and heartbeats ---------------------------------------------------
 
@@ -354,8 +390,8 @@ class Watchdog:
         self.state["last_heartbeat_attempt"] = now
         try:
             send = (lambda: self.heartbeat_sender(self.config, payload)) if self.heartbeat_sender is not None \
-                else (lambda: heartbeat_mod.post(self.config, payload))
-            _call_with_timeout(send, HEARTBEAT_POST_TIMEOUT_S)
+                else (lambda: heartbeat_mod.post(self.config, payload, **self._heartbeat_where))
+            ntfy.call_with_timeout(send, HEARTBEAT_POST_TIMEOUT_S, name="watchdog-heartbeat-post")
         except Exception as exc:  # noqa: BLE001 -- retried later; never fatal
             self.state["last_heartbeat_error"] = {"ts": now, "error": f"{type(exc).__name__}: {exc}"}
             self.out(f"{self.when(now)} heartbeat NOT sent ({type(exc).__name__}: {exc})")
@@ -520,6 +556,34 @@ class Watchdog:
                          "the campaign is neither complete nor drained"],
                         priority="default" if stopped else "high", tags=("skull", "rotating_light"))
 
+    # --- OPS: the mirror and the outbox ---------------------------------------------------------
+
+    def check_mirror(self, now):
+        """The backup disk is there (checked every 5 min): HIGH after two misses, one notice when it is back."""
+        if self.legacy or now - float(self.state.get("mirror_checked_at") or 0) < MIRROR_EVERY_S:
+            return
+        manifest = progress_mod.read_json(os.path.join(self.dir, "manifest.json"), {}) or {}
+        target = manifest.get("mirror_dir")
+        if not target or manifest.get("no_mirror") or manifest.get("status") in TERMINAL:
+            return
+        self.state["mirror_checked_at"] = now
+        ok, problem = self.mirror_reader(target, self.dir)
+        step = mirror.failure_step(self.state.setdefault("mirror", {}), ok, now)
+        if step == "alert":
+            self.notify("mirror_failure", "mirror not reachable",
+                        [f"mirror {target}: {problem}", f"last copy {self.when(last_mirror(self.dir, manifest))}",
+                         f"checked {self.when(now)}"], tags=("warning",))
+        elif step == "recovered":
+            self.notify("mirror_recovered", "mirror recovered", [f"mirror {target}", f"checked {self.when(now)}"],
+                        priority="default", tags=("ok",))
+
+    def flush_outbox(self):
+        if self.sender is not None:
+            return
+        for message, delivery in self.courier.flush():
+            self.out(f"{self.when(self.clock())} {'sent' if delivery.ok else 'still not sent'} (from the outbox) "
+                     f"{message['title']}" + (f" ({delivery.error})" if delivery.error and not delivery.ok else ""))
+
     # --- summary ------------------------------------------------------------------------
 
     def _last_alert(self):
@@ -553,11 +617,83 @@ class Watchdog:
             return now + (planned - done) / rate, None, "last-24 h throughput (upper bound)"
         return None, None, "not enough data"
 
+    def _unit_line(self, unit) -> str:
+        text = f"  {unit['kind']} {unit['key']} [{unit['status']}]: "
+        if unit["kind"] == "screen":
+            parts = [f"{task} " + ", ".join(f"{stage} {count['done']}/{count['total']}" for stage, count in stages.items())
+                     for task, stages in unit["stages"].items()]
+            text += "; ".join(parts)
+        elif unit["kind"] == "pending":
+            return text + "waits for its screen"
+        elif "evaluations_total" in unit:
+            text += (f"runs {unit['runs_done']}/{unit['runs_total']}, evaluations {unit['evaluations_done']}/"
+                     f"{unit['evaluations_total']}")
+        else:
+            text += f"re-trainings {unit['real_done'] + unit['excluded']}/{unit['slots_total']}"
+        text += f"; trainings today {unit['real_today']}, total {unit['real_done']} of {unit['real_expected']} expected"
+        apart = [f"{unit[key]} {word}" for key, word in (("invalid", "invalid"), ("cache_hits", "cache hits"),
+                                                        ("excluded", "excluded")) if unit.get(key)]
+        if apart:
+            text += f" (not trained: {', '.join(apart)})"
+        if unit.get("eta_p50") is not None:
+            text += f"; ETA p50 {self.when(unit['eta_p50'])}, p95 {self.when(unit['eta_p95'])} ({unit['eta_source']})"
+            if unit.get("margin_s") is not None:
+                text += f", margin to its cutoff {_hours_signed(unit['margin_s'])}"
+        return text
+
+    def _unit_lines(self, units) -> list:
+        """The running unit and what is next in full, what is done in one line each way."""
+        lines, done, later = [], [], []
+        for unit in units:
+            if unit["status"] in measure.DONE:
+                done.append(f"{unit['key']} {unit['status']} ({unit['real_done']} trainings)")
+            elif unit["status"] == "pending" and any(u["status"] == "pending" for u in lines_units(units, unit)):
+                later.append(f"{unit['key']}" + (f" (p95 {self.when(unit['eta_p95'])}, {unit['eta_source']}"
+                                                 + (f", margin {_hours_signed(unit['margin_s'])})"
+                                                    if unit.get("margin_s") is not None else ")")
+                                                 if unit.get("eta_p95") else ""))
+            else:
+                lines.append(self._unit_line(unit))
+        if done:
+            lines.insert(0, f"  done: {'; '.join(done[-6:])}" + (f"; and {len(done) - 6} earlier" if len(done) > 6 else ""))
+        if later:
+            lines.append(f"  later: {'; '.join(later[:6])}" + (f"; and {len(later) - 6} more" if len(later) > 6 else ""))
+        return lines
+
+    def _workers_line(self, snap, info) -> str:
+        if not self.legacy:
+            state = intent_mod.read_control_state(self.dir) or {}
+            if state.get("workers"):
+                busy, suspended = set(state.get("busy_pids") or ()), set(state.get("suspended_pids") or ())
+                reasons = (info or {}).get("frozen_reasons") or state.get("reasons") or ()
+                return (f"workers: {len(busy - suspended)} active, {len(suspended)} frozen"
+                        + (f" ({', '.join(reasons)})" if suspended and reasons else "") + f", of {state['workers']}")
+        return f"workers busy {snap['workers_busy']}/{snap['workers'] or '?'}"
+
+    def _undelivered_lines(self) -> list:
+        box = self.courier.outbox()
+        self._listed = {name: box[name] for name in ("undelivered", "folded")}
+
+        def titles(rows):
+            names = [str(row.get("title") or "").split(": ", 1)[-1] for row in rows]
+            return "; ".join(names[-8:]) + (f"; and {len(names) - 8} more" if len(names) > 8 else "")
+        lines = [f"undelivered messages: {len(box['undelivered'])} given up after 24 h, {len(box['pending'])} "
+                 "waiting for a retry" if box["undelivered"] or box["pending"] else "undelivered messages: none"]
+        if box["undelivered"]:
+            lines.append(f"  given up: {titles(box['undelivered'])}")
+        if box["folded"]:
+            lines.append(f"  over the daily limit of {ntfy.DAILY_BUDGET}, not sent one by one ({len(box['folded'])}): "
+                         f"{titles(box['folded'])}")
+        return lines
+
     def summary(self, now, *, late=False, final=False, for_date=None):
         """(title, body) of the daily summary."""
         snap = progress_mod.compute(self.dir, now, include_journal=True,
                                     include_fitness=self.config["summary_include_fitness"])
+        data = measure.campaign(self.dir, now, zone=self.zone, throughput=self.throughput)
+        manifest = progress_mod.read_json(os.path.join(self.dir, "manifest.json"), {}) or {}
         status = snap.get("status") or "unknown"
+        clock = data["as_of"]  # a finished campaign's clocks stop at its end
         label = "final summary" if final else "daily summary"
         title = f"{label} {for_date or dt.datetime.fromtimestamp(now, self.zone).date().isoformat()}"
         if late:
@@ -569,85 +705,98 @@ class Watchdog:
             lines.append(f"intent {intent_mod.describe(record, self.zone)} (since {self.when(record.get('set_at'))})")
         else:
             lines.append("intent n/a (legacy campaign: no intent file)" if self.legacy else "intent n/a (no intent.json)")
-        started = snap.get("started_at")
+        started = data["started_at"]
         beat = progress_mod.read_json(os.path.join(self.dir, "heartbeat.json"), None) if not self.legacy else None
-        uptime = f"uptime: campaign {_duration(now - started if started else None)} (started {self.when(started)})"
-        if isinstance(beat, dict) and beat.get("started_at"):
-            uptime += f"; scheduler process {_duration(now - beat['started_at'])}"
+        uptime = f"uptime: campaign {_duration(data['elapsed_s'])} (started {self.when(started)}"
+        uptime += f", ended {self.when(data['ended_at'])})" if data["ended_at"] else ")"
+        if isinstance(beat, dict) and beat.get("started_at") and not data["ended_at"]:
+            uptime += f"; scheduler process {_duration(clock - beat['started_at'])}"
         lines.append(uptime)
-        lines.append(f"progress {snap['progress_pct']:.1f}% of planned trainings "
-                     f"({snap['trainings_done']}/{snap['trainings_planned']})")
-        # Per phase (task), then per block (a seed block of a task, or a stage).
-        # A legacy plan's unit is the whole task, so it has no block line.
-        tasks = {}
-        for unit in snap["units"]:
-            if "evaluations_total" in unit:
-                agg = tasks.setdefault(unit["task"], {"rc": 0, "rt": 0, "ed": 0, "et": 0, "status": []})
-                agg["rc"] += unit["runs_complete"]
-                agg["rt"] += unit["runs_total"]
-                agg["ed"] += unit["evaluations_done"]
-                agg["et"] += unit["evaluations_total"]
-                agg["status"].append(unit["status"])
-        for task, agg in tasks.items():
-            state = agg["status"][0] if len(set(agg["status"])) == 1 else "partly " + "/".join(sorted(set(agg["status"])))
-            lines.append(f"phase {task} [{state}]: runs {agg['rc']}/{agg['rt']}, evaluations {agg['ed']}/{agg['et']}")
-        for unit in snap["units"]:
-            if "evaluations_total" not in unit:
-                lines.append(f"  {unit['kind']} {unit['key']} [{unit['status']}]: re-trainings "
-                             f"{unit['trainings_done']}/{unit['trainings_total']}")
-            elif unit["key"] != unit["task"]:
-                lines.append(f"  block {unit['key']} [{unit['status']}]: runs {unit['runs_complete']}/"
-                             f"{unit['runs_total']}, evaluations {unit['evaluations_done']}/{unit['evaluations_total']}")
-        lines.append(f"runs complete {snap['runs_complete']}/{snap['runs_total']}; evaluations "
-                     f"{snap['evaluations_done']}/{snap['evaluations_total']}")
+        expected = data["real_expected"]
+        lines.append(f"progress {data['real_pct']:.1f}%: {data['real_done']} trainings of "
+                     + (f"{expected} expected" if expected is not None else "an unknown total (a unit waits for its screen)"))
+        rate = f"trainings finished in the last 24 h: {data['real_24h']}"
+        if data.get("planned_per_day"):
+            rate += f" (plan {data['planned_per_day']:.0f}: {100 * data['real_24h'] / data['planned_per_day']:.0f}%)"
+        lines.append(rate + f"; today {data['real_today']}")
+        mean, p95, source = None, None, None
+        if status in TERMINAL:
+            lines.append(f"ETA: campaign {status}")
+        else:
+            eta = data["eta"]
+            if eta["p50"] is not None:
+                text = f"ETA p50 {self.when(eta['p50'])}, p95 {self.when(eta['p95'])} ({eta['source']})"
+                if eta.get("partial"):
+                    text += f" for the units up to {eta['partial']}"
+                if eta.get("margin_s") is not None:
+                    text += f"; margin to the cutoff {_hours_signed(eta['margin_s'])}"
+            elif self.legacy:
+                mean, p95, source = self._eta(snap, now)
+                text = f"ETA mean {self.when(mean)}, p95 {self.when(p95)} ({source})"
+            else:
+                text = "ETA not measured yet"
+            lines.append(text)
+        lines.append(UNITS_HERE)
         shares = ", ".join(f"{arm} {share:.1%}" if share is not None else f"{arm} n/a"
                            for arm, share in snap["valid_share"].items())
         lines.append(f"valid share per arm: {shares or 'n/a'}")
         if self.config["summary_include_fitness"] and snap.get("best_fitness"):
             lines.append("best fitness per arm: " + ", ".join(f"{arm} {value:.4f}"
                                                               for arm, value in snap["best_fitness"].items()))
-        lines.append(f"workers busy {snap['workers_busy']}/{snap['workers'] or '?'}")
-        lines.append(f"trainings finished in the last 24 h: {snap['trainings_finished_24h']}")
-        mean, p95, source = self._eta(snap, now) if status not in TERMINAL else (None, None, f"campaign {status}")
-        stop = snap.get("stop_dispatch_at")
-        stop_epoch = None
-        if stop:
-            try:
-                stop_epoch = dt.datetime.fromisoformat(stop).timestamp()
-            except ValueError:
-                stop_epoch = None
-        eta = f"ETA mean {self.when(mean)}, p95 {self.when(p95)} ({source})"
-        if stop_epoch:
-            reference = p95 if p95 is not None else mean
-            eta += (f"; stop_dispatch_at {self.when(stop_epoch)}, margin "
-                    f"{_hours_signed(stop_epoch - reference if reference else None)}"
-                    + (" to p95" if p95 is not None else " to mean"))
-        else:
-            eta += "; no stop_dispatch_at"
-        lines.append(eta)
-        lines.append(f"infra failures {snap['infra_failures']}")
-        free = self.disk_reader(self.dir)
-        lines.append(f"disk free {free:.1f} GB" if free is not None else "disk free n/a")
-        lines.append(f"temperature: {machine.heat_text(self.read_heat())}")
-        lines.append(self.temperature_line(now))
+        frozen = None
         if not self.legacy:
             alive = self.scheduler_alive()
-            beat = progress_mod.read_json(os.path.join(self.dir, "heartbeat.json"), None)
             end = (beat or {}).get("ts") if alive is False and isinstance(beat, dict) else None
-            lines.extend(heartbeat_mod.frozen_lines(heartbeat_mod.frozen_time(self.dir, now, end=end)))
+            frozen = heartbeat_mod.frozen_time(self.dir, now, end=end)
+        if status in TERMINAL:
+            lines.append(f"workers: none (campaign {status})")
+        else:
+            lines.append(self._workers_line(snap, frozen))
+        if frozen is not None:
+            lines.extend(heartbeat_mod.frozen_lines(frozen))
+        lines.append(f"temperature: {machine.heat_text(self.read_heat())}")
+        lines.append(self.temperature_line(now))
+        lines.append(f"failures in the last 24 h: {data['failures_24h']}, CPU timeouts {data['timeouts_24h']} "
+                     f"(infra failures {snap['infra_failures']} in all)")
+        lines.extend(self._undelivered_lines())
+        target = manifest.get("mirror_dir")
+        free = self.disk_reader(self.dir)
+        disk = f"disk free {free:.1f} GB" if free is not None else "disk free n/a"
+        if target and not manifest.get("no_mirror"):
+            mirror_free = self.disk_reader(target)
+            disk += f", mirror {mirror_free:.1f} GB" if mirror_free is not None else ", mirror n/a"
+            lines.append(f"last mirror success: {self.when(last_mirror(self.dir, manifest))}")
+        else:
+            lines.append("last mirror success: no mirror configured")
+        lines.append(disk)
         from . import backup as backup_mod
         backup_line = backup_mod.summary_line(backup_mod.status(self.config), self.when)
         if backup_line:  # F10: only where backup_dir is set (the Windows laptops)
             lines.append(backup_line)
         lines.append(f"last alert: {self._last_alert()}")
-        lines.append(f"next milestone: {progress_mod.next_milestone(snap, self.config['progress_every_pct'])}")
+        lines.append(f"next milestone: {next_milestone(data, self.config['progress_every_pct'])}")
         lines.append(f"as of {self.when(now)}")
-        return self.title(title), "\n".join(lines)
+        units = self._unit_lines(data["units"])
+        at = lines.index(UNITS_HERE)
+
+        def body():
+            return "\n".join([*lines[:at], *units, *lines[at + 1:]])
+        while len(body().encode("utf-8")) > MAX_BODY_BYTES and len(units) > 1:
+            units[-2:] = ["  (more units: see the status view)"]
+        return self.title(title), body()
 
     def send_summary(self, now, *, late=False, final=False, for_date=None) -> bool:
+        self._listed = None
         title, body = self.summary(now, late=late, final=final, for_date=for_date)
         text = title.split(": ", 1)[1] if ": " in title else title
-        return self.notify("summary", text, [body], priority="low", tags=("bar_chart",))
+        ok = self.notify("daily_summary", text, [body], priority="low", tags=("bar_chart",), fold=False)
+        if ok and self._listed and self.last_delivery and self.last_delivery.handled:
+            try:
+                if any(self._listed.values()):
+                    self.courier.forget_listed(self._listed)  # listed once
+            except OSError as exc:
+                self.out(f"watchdog could not tidy its outbox: {exc}")
+        return ok
 
     def maybe_summary(self, now) -> bool:
         lock = self._outside_campaign(self.summary_lock)
@@ -681,27 +830,43 @@ class Watchdog:
         status = manifest.get("status")
         self._heat = None
         self._force_heartbeat = False
-        try:
-            self.check_gap(now)
-            self.sample_temperature(now)
-            self.check_liveness(now, status)
-            self.maybe_summary(now)
-            if status in TERMINAL and not self.state.get("final_sent"):
-                if self.send_summary(now, final=True):
-                    self.state["final_sent"] = True
-            final_beat = status in TERMINAL and not self.state.get("final_heartbeat_sent")
-            if self.maybe_heartbeat(now, force=self._force_heartbeat or final_beat) and final_beat:
-                self.state["final_heartbeat_sent"] = True
-        except Exception as exc:  # noqa: BLE001 -- the watchdog must outlive bad input
-            self.out(f"{self.when(now)} watchdog tick failed: {type(exc).__name__}: {exc}")
-        finally:
-            self.state["last_tick"] = now
-            self.state["sent"] = self.dedup.snapshot(now)
-            try:
-                self._save_state()
-            except (OSError, ValueError) as exc:
-                self.out(f"watchdog could not persist state: {exc}")
+        terminal = status in TERMINAL
+        self._step("gap", now, lambda: self.check_gap(now))
+        self._step("temperature", now, lambda: self.sample_temperature(now))
+        self._step("liveness", now, lambda: self.check_liveness(now, status))
+        self._step("mirror check", now, lambda: self.check_mirror(now))
+        self._step("outbox", now, self.flush_outbox)
+        self._step("summary", now, lambda: self._final_summary(now) if terminal else self.maybe_summary(now))
+        self._step("heartbeat", now, lambda: self._heartbeat_step(now, terminal))
+        self.state["last_tick"] = now
+        self.state["sent"] = self.dedup.snapshot(now)
+        self._step("state write", now, self._save_state)
         return status
+
+    def _step(self, name, now, call):
+        """One step of a tick: its failure is logged (at most hourly) and never reaches the next step."""
+        try:
+            call()
+        except Exception as exc:  # noqa: BLE001 -- the watchdog must outlive bad input
+            logged, count = self._step_errors.get(name, (None, 0))
+            count += 1
+            if logged is None or now - logged >= STEP_ERROR_EVERY_S:
+                self.out(f"{self.when(now)} watchdog step failed: {name}: {type(exc).__name__}: {ntfy.redact(exc)}"
+                         + (f" ({count} times since the last report)" if count > 1 else ""))
+                logged, count = now, 0
+            self._step_errors[name] = (logged, count)
+        else:
+            self._step_errors.pop(name, None)
+
+    def _final_summary(self, now):
+        """A complete or drained campaign gets one final summary, and no daily one after it."""
+        if not self.state.get("final_sent") and self.send_summary(now, final=True):
+            self.state["final_sent"] = True
+
+    def _heartbeat_step(self, now, terminal):
+        final_beat = terminal and not self.state.get("final_heartbeat_sent")
+        if self.maybe_heartbeat(now, force=self._force_heartbeat or final_beat) and final_beat:
+            self.state["final_heartbeat_sent"] = True
 
     def _heartbeat_gave_up(self) -> bool:
         """The final heartbeat has failed for 30 min: exit anyway (the fleet check sees a stale beat)."""
@@ -719,33 +884,60 @@ class Watchdog:
         while True:
             status = self.tick()
             beat_done = self.state.get("final_heartbeat_sent") or localcfg.heartbeat_target(self.config) is None
-            if status in TERMINAL and self.state.get("final_sent") and (beat_done or self._heartbeat_gave_up()):
+            waiting = self.sender is None and self.courier.outbox()["pending"]  # 24 h at most, then given up
+            if status in TERMINAL and self.state.get("final_sent") and not waiting and \
+                    (beat_done or self._heartbeat_gave_up()):
                 self.out(f"campaign {status}; final summary sent; watchdog exits")
                 return 0
             sleep(interval_s)
 
 
-def _call_with_timeout(call, timeout_s):
-    """F8b (N4): ``call()`` in a daemon thread; TimeoutError when it has not returned within ``timeout_s``.
+UNITS_HERE = object()
 
-    urllib's timeout does not bound a hanging name lookup, which would otherwise stall the watchdog loop."""
-    import threading
-    box = {}
 
-    def target():
-        try:
-            box["value"] = call()
-        except BaseException as exc:  # noqa: BLE001 -- re-raised in the caller
-            box["error"] = exc
+def lines_units(units, unit):
+    """The unfinished units before ``unit``: the first pending one is shown in full, later ones briefly."""
+    return [u for u in units[:units.index(unit)] if u["status"] not in measure.DONE]
 
-    thread = threading.Thread(target=target, name="watchdog-heartbeat-post", daemon=True)
-    thread.start()
-    thread.join(timeout_s)
-    if thread.is_alive():
-        raise TimeoutError(f"heartbeat post did not return within {timeout_s:.0f} s")
-    if "error" in box:
-        raise box["error"]
-    return box.get("value")
+
+def last_mirror(campaign_dir, manifest) -> float | None:
+    """When the last verified copy was made (the six-hourly legacy mirror or a unit-end one)."""
+    data = progress_mod.read_json(os.path.join(str(campaign_dir), "mirror_status.json"), {}) or {}
+    stamps = [v for v in (data.get("last_success"), manifest.get("last_mirror_success")) if isinstance(v, (int, float))]
+    return max(stamps, default=None)
+
+
+def mirror_reachable(target, campaign_dir) -> tuple:
+    """(ok, problem): the mirror directory is there, on a mounted disk of its own (as mirror.sync requires)."""
+    def look():
+        if not os.path.isdir(target):
+            return False, "the directory does not exist"
+        os.listdir(target)
+        if os.name == "posix":
+            device = os.stat(target).st_dev
+            if device in (os.stat("/").st_dev, os.stat(campaign_dir).st_dev):
+                return False, "the backup disk is not mounted there"
+        return True, None
+    try:
+        return ntfy.call_with_timeout(look, 10.0, name="mirror-check")
+    except OSError as exc:  # TimeoutError included: a hanging mount
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+def next_milestone(data, step_pct=10.0) -> str:
+    """The unit that ends next, and its next progress mark, in real trainings."""
+    unit = next((u for u in data["units"] if u["key"] == data["current"]), None)
+    if unit is None:
+        return "none (campaign finished)"
+    parts = []
+    done, expected = unit["real_done"], unit["real_expected"]
+    if expected and done < expected:
+        mark = min(100.0, (int(100.0 * done / expected // step_pct) + 1) * step_pct)
+        if mark < 100:
+            needed = max(1, int(-(-mark * expected // 100)) - done)
+            parts.append(f"{mark:.0f}% of {unit['key']} (trainings to go: {needed})")
+    parts.append(f"{unit['key']} ends")
+    return "; ".join(parts)
 
 
 def legacy_same_checkout(campaign_dir, repo_root=None) -> bool:
@@ -783,6 +975,10 @@ def main(argv=None):
     try:
         config = localcfg.load(args.local_config)
         localcfg.zone(config)
+        try:
+            throughput = localcfg.throughput_settings(localcfg.read_raw(args.local_config))
+        except localcfg.LocalConfigError:
+            throughput = None  # only a labelled prior in the summary; the launcher refuses a bad block
     except localcfg.LocalConfigError as exc:
         parser.error(str(exc))
     if localcfg.ntfy_target(config) is None:
@@ -790,7 +986,8 @@ def main(argv=None):
         return 2
     if not os.path.isfile(os.path.join(args.campaign_dir, "manifest.json")) and not args.summary_now:
         print(f"note: {args.campaign_dir} has no manifest.json yet; waiting for the scheduler", flush=True)
-    watchdog = Watchdog(args.campaign_dir, config, legacy=args.legacy, state_path=args.state_file)
+    watchdog = Watchdog(args.campaign_dir, config, legacy=args.legacy, state_path=args.state_file,
+                        throughput=throughput)
     if args.heartbeat_now:
         ok = watchdog.maybe_heartbeat(watchdog.clock(), force=True)
         watchdog._save_state()
@@ -799,7 +996,7 @@ def main(argv=None):
                                          ": no heartbeat_topic in the local config"), file=sys.stderr)
         return 0 if ok else 1
     if args.summary_now:
-        ok = watchdog.send_summary(watchdog.clock())
+        ok = watchdog.send_summary(watchdog.clock()) and (watchdog.last_delivery is None or watchdog.last_delivery.ok)
         watchdog._save_state()
         return 0 if ok else 1
     try:

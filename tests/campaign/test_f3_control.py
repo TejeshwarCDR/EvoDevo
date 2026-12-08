@@ -441,11 +441,11 @@ def test_freezes_and_sleep_never_cause_a_stall_alert_but_a_real_stall_does(tmp_p
     clock.now += 8 * 3600  # the lid was closed for 8 h
     events.tick()
     assert _stalls(tmp_path) == []
-    for _ in range(4):  # 4 min of active time: still under 3 x 100 s
+    for _ in range(119):  # 119 min of active time: under the 2 h floor
         clock.now += 60
         events.tick()
     assert _stalls(tmp_path) == []
-    for _ in range(2):  # 6 min of active time with nothing finishing: a real stall
+    for _ in range(3):  # over 2 h of active time with nothing finishing: a real stall
         clock.now += 60
         events.tick()
     stalls = _stalls(tmp_path)

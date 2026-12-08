@@ -448,10 +448,11 @@ def load_config(path) -> dict:
 class Reporter:
     """Prints the plain-words result, and journals and sends the ntfy event."""
 
-    def __init__(self, config: dict, *, out=print, publish=None, clock=time.time):
+    def __init__(self, config: dict, *, out=print, publish=None, clock=time.time, machine_dir=None):
         self.config = config
+        self.machine_dir = machine_dir
         self.out = out
-        self.publish = publish or ntfy.publish
+        self.publish = publish
         self.clock = clock
         try:
             self.zone = localcfg.zone(config)
@@ -478,12 +479,13 @@ class Reporter:
                 row["notify"] = False
                 row["suppressed"] = f"identical notification sent less than {ntfy.DEDUP_WINDOW_S // 60} min ago"
         if target is not None:
-            url, token = target
-            try:
-                self.publish(url, title=title, body=body, priority=priority, tags=["joystick"], token=token)
-                delivered = True
-            except Exception as exc:  # noqa: BLE001 -- a notification failure never fails the command
-                delivered, error = False, f"{type(exc).__name__}: {exc}"
+            # OPS: the shared delivery path; what fails waits in the campaign's outbox for the watchdog.
+            courier = ntfy.Courier(lambda: target, self.delivery_dir(campaign), source="ctl", shared=self.machine_dir,
+                                   zone=self.zone, publish=self.publish, clock=self.clock)
+            delivery = courier.send(title, body, priority, ["joystick"], kind="control", fold=False)
+            delivered, error = delivery.ok, delivery.error
+            if not delivered:
+                row.update(cause=delivery.cause, queued=delivery.queued)
         row["delivery"] = "delivered" if delivered else ("failed" if delivered is False else "journal_only")
         if error:
             row["error"] = error
@@ -494,12 +496,16 @@ class Reporter:
             except OSError:
                 pass
         if delivered is False:
-            self.out(f"(notification NOT sent: {error})")
+            self.out(f"(notification NOT sent: {error})" + (" (the watchdog will retry it)" if row.get("queued") else ""))
         elif row.get("suppressed"):
             self.out(f"(notification not repeated: {row['suppressed']})")
         elif delivered is None:
             self.out("(no ntfy target configured: the event is only journalled)")
         return row
+
+    def delivery_dir(self, campaign: Campaign | None):
+        """Where a message's delivery record goes: the campaign's directory, else ``<output root>/.ntfy``."""
+        return campaign.dir if campaign is not None else self.machine_dir
 
     def heartbeat(self, campaign: Campaign | None, *, alive=None) -> str:
         """F5: post the campaign's heartbeat now (after a change of intent). Never raises."""
@@ -511,7 +517,7 @@ class Reporter:
         return heartbeat_mod.post_quietly(
             self.config, lambda: heartbeat_mod.build(campaign.dir, self.config, now=self.clock(), source="ctl",
                                                      scheduler_alive=alive, scheduler_heartbeat_ts=beat.get("ts")),
-            publish=self.publish, out=self.out)
+            publish=self.publish, out=self.out, directory=campaign.dir)
 
 
 def resume_gap(campaign: Campaign, before: dict | None, now: float):
@@ -763,7 +769,8 @@ class Controller:
 
     def reporter(self, campaign):
         return Reporter(load_config(local_config_path(self.args, campaign)), out=self.out,
-                        publish=self.publish, clock=self.clock)
+                        publish=self.publish, clock=self.clock,
+                        machine_dir=os.path.join(self.args.output_root, ".ntfy"))
 
     def _refuse_if_terminal(self, campaign, verb):
         if campaign.status in TERMINAL and not later_work(campaign, self.clock()):

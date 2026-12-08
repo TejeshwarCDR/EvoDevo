@@ -414,12 +414,23 @@ def main(argv=None):
                f"machine_id: {machine}\n"
                f"time zone: {timezone} (now {now.strftime('%Y-%m-%d %H:%M %Z')})\n"
                f"daily summary at {settings['daily_summary_time']} {timezone}")
-    try:
-        channels = notifier.send(message, title=f"[{machine}] test notification ({timezone})",
-                                 priority="default", tags=["test_tube"])
-    except Exception as exc:
-        print(f"NOTIFICATION DELIVERY FAILED: {type(exc).__name__}: {exc}")
-        return 1
+    channels = []
+    target = localcfg.ntfy_target(config)
+    if target is not None:
+        # OPS: the same delivery path as every Amendment 3 message (retries, Retry-After, redaction).
+        delivery = ntfy.Courier(lambda: target, None, source="test").send(
+            f"[{machine}] test notification ({timezone})", message, "default", ["test_tube"], kind="test")
+        if not delivery.ok:
+            print(f"NOTIFICATION DELIVERY FAILED: {delivery.error} (cause {delivery.cause}, HTTP "
+                  f"{delivery.http_status}, {delivery.attempts} attempts, topic {delivery.topic_tail})")
+            return 1
+        channels.append("ntfy" if notifier._ntfy_block() else "ntfy_topic_url")
+    if config.get("shell_command"):
+        try:
+            channels += Notifier({"shell_command": config["shell_command"]}).send(message)
+        except Exception as exc:
+            print(f"NOTIFICATION DELIVERY FAILED: {type(exc).__name__}: {ntfy.redact(exc)}")
+            return 1
     print(f"Test notification delivered via {', '.join(channels)} "
           f"(machine_id {machine}, time zone {timezone}, now {now.strftime('%Y-%m-%d %H:%M %Z')})")
     return 0

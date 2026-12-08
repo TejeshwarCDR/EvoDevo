@@ -140,8 +140,9 @@ def _fake_campaign(root, *, status="running", heartbeat=None, stop="2026-12-18T1
                 handle.write(json.dumps({"eval_index": index, "valid": valid, "fitness": index * 1.25}) + "\n")
     now = ist(2026, 11, 24, 18, 0)
     with open(root / "journal.jsonl", "w") as handle:
-        for finished in (now - 3600, now - 7200, now - 90000):
-            handle.write(json.dumps({"run_key": "direct/Walker-v0/seed_0", "completed_at": finished,
+        for index, finished in enumerate((now - 3600, now - 7200, now - 90000)):
+            handle.write(json.dumps({"run_key": "direct/Walker-v0/seed_0", "eval_index": index, "ppo_k": 0,
+                                     "completed_at": finished,
                                      "result": {"finished_at": finished, "wall_clock_s": 600.0, "reason": None}}) + "\n")
         handle.write(json.dumps({"run_key": "nca/Walker-v0/seed_1", "completed_at": now - 60,
                                  "result": {"finished_at": now - 60, "wall_clock_s": 1.0,
@@ -176,14 +177,14 @@ def test_daily_summary_contents(tmp_path):
     title, body, priority, _tags = summaries[0]
     assert title == "[lab] camp: daily summary 2026-11-24" and priority == "low"
     for needle in ("machine lab", "status running", "uptime: campaign 4d 9.0h", "scheduler process 1d 9.0h",
-                   "phase Walker-v0 [running]: runs 1/4, evaluations 22/40",
-                   "block Walker-v0:s0-1 [running]: runs 1/4, evaluations 22/40",
-                   "runs complete 1/4; evaluations 22/40", "valid share per arm: direct 50.0%, nca 100.0%",
-                   "workers busy 2/3", "trainings finished in the last 24 h: 3",
-                   "ETA mean 2026-12-10 04:00 IST, p95 2026-12-11 02:00 IST",
-                   "stop_dispatch_at 2026-12-18 18:00 IST, margin +184.0 h to p95",
-                   "infra failures 1", "disk free 812.2 GB", "temperature: 71 °C package",
-                   "next milestone: Walker-v0:s0-1 ends (22/40 evaluations, 1/4 runs); 60% of planned trainings"):
+                   "progress 60.0%: 3 trainings of 5 expected",
+                   "phase Walker-v0:s0-1 [running]: runs 1/4, evaluations 22/40; trainings today 2, total 3 of 5 expected",
+                   "valid share per arm: direct 50.0%, nca 100.0%", "workers busy 2/3",
+                   "trainings finished in the last 24 h: 2; today 2", "ETA not measured yet",
+                   "failures in the last 24 h: 1, CPU timeouts 0 (infra failures 1 in all)",
+                   "undelivered messages: none", "last mirror success: no mirror configured",
+                   "disk free 812.2 GB", "temperature: 71 °C package",
+                   "next milestone: 70% of Walker-v0:s0-1 (trainings to go: 1); Walker-v0:s0-1 ends"):
         assert needle in body, (needle, body)
     assert "fitness" not in body  # summary_include_fitness defaults to false
 

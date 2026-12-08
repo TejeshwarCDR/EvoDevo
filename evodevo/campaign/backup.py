@@ -155,17 +155,22 @@ def _when(config, epoch) -> str:
     return dt.datetime.fromtimestamp(epoch, zone).strftime("%Y-%m-%d %H:%M %Z")
 
 
-def _notify(config, title, body, priority, publish, out) -> str:
+def _notify(config, title, body, priority, publish, out, repo_root=None) -> str:
     target = localcfg.ntfy_target(config)
     if target is None:
         return "journal only (no ntfy target)"
-    url, token = target
-    try:
-        (publish or ntfy.publish)(url, title=title, body=body, priority=priority, tags=["floppy_disk"], token=token)
+    # OPS: the shared delivery path; its record and outbox are next to the backup log.
+    directory = (Path(repo_root or REPO_ROOT) / LOG).parent
+    courier = ntfy.Courier(lambda: target, directory, source="backup", publish=publish)
+    delivery = courier.send(title, body, priority, ["floppy_disk"], kind="backup")
+    if delivery.ok:
+        try:
+            courier.flush()  # what an earlier backup could not send
+        except Exception:  # noqa: BLE001 -- a notification failure never fails the backup
+            pass
         return "sent"
-    except Exception as exc:  # noqa: BLE001 -- a notification failure never fails the backup
-        out(f"(notification NOT sent: {type(exc).__name__}: {exc})")
-        return f"failed: {type(exc).__name__}"
+    out(f"(notification NOT sent: {delivery.error or delivery.cause})")
+    return f"failed: {delivery.cause}"
 
 
 def _append_log(repo_root, lines) -> None:
@@ -205,7 +210,7 @@ def run_backup(config: dict, *, repo_root=None, now=None, runner=None, robocopy=
             title = f"[{machine_id}] backup FAILED: backup folder not reachable"
             body = "\n".join([_when(config, now), problem, "The campaign keeps running. Plug in the drive or fix "
                               "backup_dir, then press 'EvoDevo Backup now'. (Sent at most once a day.)"])
-            lines.append("alert: " + _notify(config, title, body, "high", publish, out))
+            lines.append("alert: " + _notify(config, title, body, "high", publish, out, repo_root))
         else:
             lines.append("alert: not repeated (already sent today)")
         _append_log(repo_root, lines)
@@ -236,7 +241,7 @@ def run_backup(config: dict, *, repo_root=None, now=None, runner=None, robocopy=
         body = "\n".join([_when(config, now), problem, f"copied: {', '.join(copied) or 'nothing'}",
                           "The campaign is not affected. Details: results/a3/logs/backup.log"])
         log_lines.append("FAILED: " + problem)
-        log_lines.append("alert: " + _notify(config, title, body, "high", publish, out))
+        log_lines.append("alert: " + _notify(config, title, body, "high", publish, out, repo_root))
         code = 1
     else:
         state.update(last_status="ok", last_error=None, last_ok_ts=now, last_destination=str(destination),
@@ -245,7 +250,7 @@ def run_backup(config: dict, *, repo_root=None, now=None, runner=None, robocopy=
         body = "\n".join([_when(config, now), f"{len(copied)} folder(s) copied to {destination}",
                           *(f"  {name}" for name in copied)])
         log_lines.append(f"OK: {len(copied)} folder(s)")
-        log_lines.append("notification: " + _notify(config, title, body, "default", publish, out))
+        log_lines.append("notification: " + _notify(config, title, body, "default", publish, out, repo_root))
         code = 0
     _append_log(repo_root, log_lines)
     write_state(repo_root, state)

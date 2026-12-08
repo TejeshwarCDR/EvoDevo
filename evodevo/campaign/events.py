@@ -14,9 +14,9 @@ scheduler death ``high``; completion and drain ``default``; progress and summary
 
 A ticker thread (:meth:`start`) writes ``heartbeat.json`` every minute (the
 watchdog's liveness signal) and runs the periodic checks: progress every
-``progress_every_pct`` of planned trainings (``progress.json``), ETA shift,
-stall (no finished training for 3x the expected training time while trainings
-are in flight), disk free and heat. A condition alert is sent when it starts,
+``progress_every_pct`` of each unit's real trainings (``progress.json``), ETA
+shift, stall (no finished training for max(3 x p95 training time, 2 h) while
+trainings are in flight), disk free and heat. A condition alert is sent when it starts,
 again every 6 h while it lasts, and once when it clears.
 
 F5: an identical notification (same title, same body apart from its
@@ -31,6 +31,13 @@ time while the campaign is frozen does not count, and once the ticker runs, a
 gap between two of its samples longer than 3 ticks (host sleep, lid closed)
 does not count either. So sleep, lid-close and freezes never cause a stall
 alert.
+
+OPS: every message goes through ``ntfy.Courier`` (retries, delivery records in
+``alerts.jsonl``, the outbox, the daily budget). ETAs are the measured ones of
+``measure.campaign``; an ETA shift is reported only for the current unit, never
+in a screen, when its measured p50 moved by at least ``eta_shift_alert_hours``
+*and* 10% of the time that was left, at most once a day. A mirror failure is
+reported at the second consecutive failure, then one recovery.
 """
 from __future__ import annotations
 
@@ -40,7 +47,6 @@ import json
 import logging
 import os
 import queue
-import statistics
 import threading
 import time
 import uuid
@@ -50,7 +56,7 @@ from evodevo.platform import files as platform_files
 from evodevo.platform import process as platform_process
 
 from . import heartbeat as heartbeat_mod
-from . import localcfg, machine, ntfy
+from . import localcfg, machine, measure, mirror, ntfy
 from . import progress as progress_mod
 from .runcontrol import ActiveClock
 
@@ -59,6 +65,7 @@ LOG = logging.getLogger("evodevo.campaign.events")
 EVENTS_FILE = "events.jsonl"
 HEARTBEAT_FILE = "heartbeat.json"
 PROGRESS_FILE = "progress.json"
+MIRROR_ALERT_FILE = "mirror_alert.json"
 
 TICK_S = 60.0
 PROGRESS_EVERY_S = 300.0
@@ -66,17 +73,23 @@ ETA_EVERY_S = 1800.0
 PROBE_EVERY_S = 300.0
 RENOTIFY_S = 6 * 3600.0
 STALL_FACTOR = 3.0
+STALL_MIN_S = 2 * 3600.0
+STALL_UNKNOWN_S = 12 * 3600.0   # nothing measured and no prior: longer than any registered training
+ETA_SHIFT_MIN_SHARE = 0.1       # ... of the time that was left
+ETA_SHIFT_EVERY_S = 24 * 3600.0
+MEASURE_MAX_AGE_S = 60.0
 MIN_DURATION_SAMPLES = 5
 INFRA_NOTIFY_PER_HOUR = 10
 FLUSH_TIMEOUT_S = 20.0
-NOTIFY_ATTEMPTS = 4
-NOTIFY_BACKOFF_S = 2.0
+NOTIFY_ATTEMPTS = ntfy.ATTEMPTS
+NOTIFY_BACKOFF_S = ntfy.BACKOFF_S
 EXIT_HEARTBEAT_TIMEOUT_S = 5.0  # F5: the last heartbeat at exit must not eat the flush budget
 
 TAGS = {
     "campaign_start": ["rocket"], "phase_start": ["arrow_forward"], "phase_end": ["checkered_flag"],
     "block_start": ["arrow_forward"], "block_end": ["checkered_flag"],
     "reeval_start": ["repeat"], "reeval_end": ["checkered_flag"],
+    "screen_start": ["microscope"], "screen_end": ["checkered_flag"],
     "run_complete": ["white_check_mark"], "progress": ["chart_with_upwards_trend"],
     "eta_shift": ["hourglass"], "infra_failure": ["warning"], "stall": ["rotating_light"],
     "control": ["joystick"], "freeze_ended": ["joystick"],
@@ -86,6 +99,7 @@ TAGS = {
     "cpu_headroom": ["warning"],
     "block_skipped": ["fast_forward"], "drained": ["octagonal_sign"], "complete": ["tada"],
     "milestone_failure": ["warning"], "mirror_failure": ["warning"],
+    "mirror_recovered": ["ok"],
     "scheduler_exit": ["stop_button"], "scheduler_died": ["skull", "rotating_light"], "cleared": ["ok"],
     # F6: Amendment 3.1 screens and work units.
     "screen_decision": ["microscope"], "screen_failed": ["warning", "rotating_light"],
@@ -112,8 +126,8 @@ def _hours(seconds):
 
 class CampaignEvents:
     def __init__(self, root, campaign_id: str, config: dict | None = None, *, notifier="auto",
-                 clock=None, heat_reader=None, disk_reader=None, eta_provider=None,
-                 expected_training_s=None, plan: dict | None = None):
+                 clock=None, heat_reader=None, disk_reader=None, measurement=None,
+                 expected_training_s=None, plan: dict | None = None, throughput: dict | None = None):
         self.root = str(root)
         self.campaign_id = campaign_id
         self.config = localcfg.normalize(config or {})  # idempotent on an already-normalized dict
@@ -121,18 +135,26 @@ class CampaignEvents:
         self.clock = clock or time.time
         self.heat_reader = heat_reader or machine.read_heat
         self.disk_reader = disk_reader or machine.disk_free_gb
-        self.eta_provider = eta_provider
         self.expected_training_s = expected_training_s
         self.plan = plan or {}
         try:
             self.zone = localcfg.zone(self.config)
         except localcfg.LocalConfigError:
             self.zone = dt.timezone.utc
+        # OPS: what the campaign directory says (real trainings, measured ETAs); a callable() for tests.
+        self._measure = measurement or (lambda: measure.campaign(self.root, self.clock(), zone=self.zone,
+                                                                  throughput=throughput))
+        self._measured = (None, None)  # (clock, measurement)
         self.target = localcfg.ntfy_target(self.config)
         if notifier == "auto":
-            notifier = (ntfy.AsyncNotifier(self._deliver, attempts=NOTIFY_ATTEMPTS, backoff_s=NOTIFY_BACKOFF_S,
-                                           on_result=self._delivery_result) if self.target else None)
+            # One attempt here: the courier makes its own three, and keeps what still failed.
+            notifier = (ntfy.AsyncNotifier(self._deliver, attempts=1, on_result=self._delivery_result)
+                        if self.target else None)
         self.notifier = notifier
+        self.courier = ntfy.Courier(lambda: self.target, self.root, source="scheduler", zone=self.zone,
+                                    clock=self.clock, attempts=NOTIFY_ATTEMPTS, backoff_s=NOTIFY_BACKOFF_S,
+                                    stop=getattr(notifier, "_stop", None))
+        self._deliveries = {}   # event id -> ntfy.Delivery, until its result is recorded
         self.heartbeat_publish = None  # F5 tests: callable like ntfy.publish for the exit heartbeat
         # F5: no identical notification twice within 30 min, across scheduler restarts too.
         self.dedup = ntfy.Deduper().seed(ntfy.tail_jsonl(os.path.join(self.root, EVENTS_FILE)))
@@ -162,8 +184,8 @@ class CampaignEvents:
         self._conditions = {}      # name -> {"since", "notified_at"}
         self._infra_times = deque()
         self._infra_suppressed = 0
-        self._progress_bucket = None
-        self._eta_baseline = None
+        self._progress_buckets = {}   # unit key -> the last 10% mark passed
+        self._eta_baseline = None     # (unit key, p50 epoch, when it was measured)
         self._eta = None
         self._last_progress = None
         self._next_progress_at = 0.0
@@ -229,16 +251,24 @@ class CampaignEvents:
         return record
 
     def _deliver(self, record):
-        url, token = self.target
-        ntfy.publish(url, title=record["title"], body=record["body"], priority=record["priority"],
-                     tags=record["tags"], token=token)
+        delivery = self.courier.send(record["title"], record["body"], record["priority"], record["tags"],
+                                     kind=record["kind"], message_id=record["id"])
+        self._deliveries[record["id"]] = delivery
+        if not delivery.ok:
+            raise ntfy.NtfyError(delivery.error or f"not sent ({delivery.cause})", http_status=delivery.http_status,
+                                 cause=delivery.cause)
 
     def _delivery_result(self, record, ok, error, attempts):
+        delivery = self._deliveries.pop(record.get("id"), None)
+        if delivery is None and not ok and record.get("title"):  # dropped before it was tried (queue full)
+            delivery = ntfy.Delivery(False, cause="dropped", queued=self.courier.enqueue(record))
         row = {"ts": self.clock(), "event_id": record.get("id"), "kind": record.get("kind"),
-               "delivery": "delivered" if ok else "failed", "attempts": attempts}
+               "delivery": "delivered" if ok else "failed", "attempts": delivery.attempts if delivery else attempts}
         if error:
             row["error"] = error
-        if not ok and record.get("title"):
+        if delivery is not None and not ok:
+            row.update(cause=delivery.cause, queued=delivery.queued, folded=delivery.folded)
+        if not ok and record.get("title") and not (delivery and delivery.handled):
             self.dedup.forget(record["title"], record.get("body"))  # a failed send does not block a later one
         try:
             self._append(EVENTS_FILE, row)
@@ -258,7 +288,7 @@ class CampaignEvents:
             lines.append(f"stop_dispatch_at {self.when(stop)} (p95 margin {_hours(stop - p95 if p95 else None)})")
         lines.append(f"time zone {self.config['timezone']}")
         if eta and mean:
-            self._eta_baseline, self._eta = mean, (mean, p95)
+            self._eta = (mean, p95)
         text, gap = "campaign start", None
         if resumed:
             text = "campaign resumed"
@@ -290,30 +320,72 @@ class CampaignEvents:
                 return self.emit("phase_start", f"phase {task} start", priority="low", details=details)
             text = f"block {key} start" + (f" (phase {task} starts)" if phase_starts else "")
             return self.emit("block_start", text, priority="low", details={**details, "task": task})
+        if kind == "screen":
+            return self.emit("screen_start", f"screen {key} start", [f"primary {task}"], priority="low", details=details)
         label = "re-evaluation" if kind == "reeval" else kind
         return self.emit("reeval_start", f"{label} {key} start", priority="low", details=details)
+
+    def measurement(self, max_age_s: float = MEASURE_MAX_AGE_S) -> dict | None:
+        """``measure.campaign`` of this campaign, at most ``max_age_s`` old; None when it cannot be read."""
+        stamp, data = self._measured
+        now = self.clock()
+        if stamp is None or not 0 <= now - stamp <= max_age_s:
+            try:
+                data = self._measure()
+            except Exception:  # noqa: BLE001 -- a figure in a message, never a reason to fail
+                LOG.exception("campaign measurement failed")
+                data = None
+            self._measured = (now, data)
+        return data
+
+    def unit_measurement(self, key=None, max_age_s: float = MEASURE_MAX_AGE_S) -> dict | None:
+        data = self.measurement(max_age_s)
+        key = key or self._unit_key or (data or {}).get("current")
+        return next((u for u in (data or {}).get("units", ()) if u["key"] == key), None)
+
+    def eta_line(self, unit) -> str:
+        """The unit's ETA in one line: measured, or labelled as a prior."""
+        if not unit or unit.get("eta_p50") is None:
+            return "ETA not measured yet"
+        margin = unit.get("margin_s")
+        return (f"ETA p50 {self.when(unit['eta_p50'])}, p95 {self.when(unit['eta_p95'])} ({unit['eta_source']})"
+                + (f"; margin to its cutoff {_hours(margin)}" if margin is not None else ""))
 
     @_guarded
     def unit_end(self, key, kind, task, *, phase_ends=False, duration_s=None):
         lines = [f"duration {_hours(duration_s)}"]
-        snapshot = self._progress_now()
-        if snapshot:
-            lines.append(f"overall {snapshot['progress_pct']:.1f}% of planned trainings")
+        data, unit = self.measurement(0), self.unit_measurement(key)
+        if unit:
+            lines.append(f"{unit['real_done']} trainings" +
+                         (f", {unit['invalid']} invalid slots" if unit.get("invalid") else "") +
+                         (f", {unit['cache_hits']} cache hits" if unit.get("cache_hits") else "") +
+                         (f", {unit['excluded']} excluded" if unit.get("excluded") else ""))
+        if data:
+            lines.append(f"overall {data['real_pct']:.1f}% of the expected trainings")
         if kind == "phase":
             if key == task:
                 return self.emit("phase_end", f"phase {task} end", lines, priority="low", details={"unit": key})
             text = f"block {key} end" + (f" (phase {task} ends)" if phase_ends else "")
             return self.emit("block_end", text, lines, priority="low", details={"unit": key, "task": task})
+        if kind == "screen":
+            return self.emit("screen_end", f"screen {key} end", lines, priority="low", details={"unit": key})
         label = "re-evaluation" if kind == "reeval" else kind
         return self.emit("reeval_end", f"{label} {key} end", lines, priority="low", details={"unit": key})
 
     @_guarded
     def run_complete(self, run_key, *, evaluations, budget, valid, duration_s, best_fitness=None):
         share = (valid / evaluations) if evaluations and valid is not None else None
-        lines = [f"evaluations {evaluations}/{budget}",
+        unit = self.unit_measurement(max_age_s=0)
+        place = None
+        if unit and unit.get("runs_total"):
+            place = f"unit {unit['key']}: run {unit['runs_done']}/{unit['runs_total']}"
+        elif self._unit_key:
+            place = f"unit {self._unit_key}"
+        lines = [place, self.eta_line(unit), f"evaluations {evaluations}/{budget}",
                  f"valid share {share:.1%}" if share is not None else "valid share n/a",
                  f"duration {_hours(duration_s)}"]
-        details = {"run_key": run_key, "evaluations": evaluations, "valid": valid, "duration_s": duration_s}
+        details = {"run_key": run_key, "evaluations": evaluations, "valid": valid, "duration_s": duration_s,
+                   "unit": self._unit_key}
         if self.config["summary_include_fitness"] and best_fitness is not None:
             lines.append(f"best fitness {best_fitness:.4f}")
             details["best_fitness"] = best_fitness
@@ -376,8 +448,9 @@ class CampaignEvents:
                   details={"unit": key, "stop_dispatch_at": stop_dispatch_at})
 
     @_guarded
-    def complete(self, *, wall_clock, evaluations, infra_failures, infra_failure_rate):
-        lines = [f"total wall clock {wall_clock}", f"evaluations {evaluations}",
+    def complete(self, *, wall_clock, evaluations, infra_failures, infra_failure_rate, trainings=None):
+        lines = [f"total wall clock {wall_clock}", f"trainings {trainings}" if trainings is not None else None,
+                 f"evaluations {evaluations}",
                  f"infra failures {infra_failures} ({infra_failure_rate:.2%})"]
         self.emit("complete", "campaign complete", lines, priority="default")
 
@@ -388,9 +461,22 @@ class CampaignEvents:
                   details={"unit": key, "missing": missing, "error": error})
 
     @_guarded
-    def mirror_failure(self, error=None):
-        self.emit("mirror_failure", "mirror sync failed", [f"error {error}" if error else None], priority="high",
-                  details={"error": error})
+    def mirror_result(self, ok, error=None):
+        """OPS: one mirror sync. HIGH at the second consecutive failure, then one "mirror recovered"."""
+        state = progress_mod.read_json(os.path.join(self.root, MIRROR_ALERT_FILE), {}) or {}
+        step = mirror.failure_step(state, bool(ok), self.clock())
+        if step == "alert":
+            self.emit("mirror_failure", f"mirror sync failed {state['failures']} times in a row",
+                      [f"error {error}" if error else None,
+                       "results have no verified second copy until a sync succeeds"], priority="high",
+                      details={"error": error, "failures": state["failures"]})
+        elif step == "recovered":
+            self.emit("mirror_recovered", "mirror recovered", ["the last sync was verified"], priority="default")
+        elif not ok:
+            self.emit("mirror_failure", "mirror sync failed (first failure)", [f"error {error}" if error else None],
+                      details={"error": error, "failures": state["failures"]}, notify=False)
+        if not ok or step:
+            self._write_json(MIRROR_ALERT_FILE, state)
 
     @_guarded
     def scheduler_exit(self, *, clean: bool, status=None, reason=None):
@@ -418,7 +504,7 @@ class CampaignEvents:
         try:
             payload = heartbeat_mod.build(self.root, self.config, now=self.clock(), scheduler_alive=False,
                                           source="scheduler", scheduler_heartbeat_ts=self.clock())
-            heartbeat_mod.post(self.config, payload, publish=publish)
+            heartbeat_mod.post(self.config, payload, publish=publish, directory=self.root, attempts=1)
         except Exception:  # noqa: BLE001 -- a heartbeat never takes down the exit path
             LOG.warning("exit heartbeat not sent", exc_info=True)
 
@@ -456,11 +542,15 @@ class CampaignEvents:
         return None
 
     def expected_s(self):
+        """(p95 training wall seconds, source) of the current unit: observed, recorded, or the estimate's prior."""
         with self._lock:
             samples = list(self._durations)
             key = self._unit_key
         if len(samples) >= MIN_DURATION_SAMPLES:
-            return statistics.median(samples), "observed median"
+            return measure.quantile(samples, 0.95), "observed p95"
+        unit = self.unit_measurement(key, PROGRESS_EVERY_S) if key else None
+        if unit and unit.get("wall_p95_s") and unit["real_done"] >= MIN_DURATION_SAMPLES:
+            return unit["wall_p95_s"], "recorded p95"
         if self.expected_training_s is not None:
             try:
                 value = self.expected_training_s(key)
@@ -478,14 +568,14 @@ class CampaignEvents:
             inflight = self._inflight
             reference = (self._last_finish_active if self._last_finish_active is not None
                          else self._unit_started_active)
-        if expected is None:
-            return
         idle = active_now - reference  # active time only: not frozen, not asleep (F3)
-        threshold = STALL_FACTOR * expected
+        threshold = max(STALL_FACTOR * expected, STALL_MIN_S) if expected is not None else STALL_UNKNOWN_S
+        rule = (f"max(3 x {_hours(expected)} p95 training time, {_hours(STALL_MIN_S)}); {source}"
+                if expected is not None else "no training measured yet")
         stalled = inflight > 0 and idle > threshold
         if stalled:
             self._condition("stall", True, f"no finished training for {_hours(idle)}",
-                            [f"threshold {_hours(threshold)} = 3 x expected training time ({source}); "
+                            [f"threshold {_hours(threshold)} = {rule}; "
                              "active time only (frozen and sleeping time excluded)",
                              f"trainings in flight {inflight}", f"unit {self._unit_key}"],
                             details={"idle_s": idle, "threshold_s": threshold, "inflight": inflight})
@@ -519,28 +609,33 @@ class CampaignEvents:
     @_guarded
     def check_progress(self):
         snapshot = self._progress_now()
-        if not snapshot or not snapshot["trainings_planned"]:
+        if not snapshot or not snapshot["units"]:
             return
         self._last_progress = snapshot
-        step = self.config["progress_every_pct"]
-        bucket = int(snapshot["progress_pct"] // step)
+        data = self.measurement()
+        if data:
+            self._eta = (data["eta"]["p50"], data["eta"]["p95"]) if data["eta"]["p50"] else self._eta
         self._write_progress(snapshot)
-        if self._progress_bucket is None:
-            self._progress_bucket = bucket  # a (re)start does not re-announce marks already passed
-            return
-        if bucket <= self._progress_bucket:
-            return
-        self._progress_bucket = bucket
-        mean, p95 = self._eta or (None, None)
-        stop = self.stop_dispatch_at()
-        lines = [f"trainings {snapshot['trainings_done']}/{snapshot['trainings_planned']}",
-                 f"evaluations {snapshot['evaluations_done']}/{snapshot['evaluations_total']}",
-                 f"runs complete {snapshot['runs_complete']}/{snapshot['runs_total']}",
-                 f"ETA mean {self.when(mean)}, p95 {self.when(p95)}"]
-        if stop and p95:
-            lines.append(f"margin to stop_dispatch_at {_hours(stop - p95)}")
-        self.emit("progress", f"progress {bucket * step:g}%", lines, priority="low",
-                  details={"progress_pct": snapshot["progress_pct"]})
+        step = self.config["progress_every_pct"]
+        for unit in (data or {}).get("units", ()):
+            if unit["status"] not in ("running", "complete") or not unit.get("real_expected"):
+                continue
+            pct = 100.0 * unit["real_done"] / unit["real_expected"]
+            bucket = int(pct // step)
+            last = self._progress_buckets.setdefault(unit["key"], bucket)
+            # A (re)start does not re-announce marks already passed; 100% is the unit's end notice.
+            if bucket <= last:
+                continue
+            self._progress_buckets[unit["key"]] = bucket
+            if unit["status"] == "complete" or bucket * step >= 100:
+                continue
+            lines = [f"trainings {unit['real_done']} of {unit['real_expected']} expected"]
+            if unit.get("evaluations_total"):
+                lines += [f"evaluations {unit['evaluations_done']}/{unit['evaluations_total']}",
+                          f"runs complete {unit['runs_done']}/{unit['runs_total']}"]
+            lines += [self.eta_line(unit), f"campaign: {data['real_pct']:.1f}% of the expected trainings"]
+            self.emit("progress", f"{unit['key']}: progress {bucket * step:g}%", lines, priority="low",
+                      details={"unit": unit["key"], "progress_pct": pct})
 
     def _write_progress(self, snapshot):
         mean, p95 = self._eta or (None, None)
@@ -556,27 +651,34 @@ class CampaignEvents:
 
     @_guarded
     def check_eta(self):
-        if self.eta_provider is None:
+        """Report a real ETA shift of the current unit (module docstring: OPS)."""
+        data = self.measurement()
+        if not data:
             return
-        eta = self.eta_provider()
-        if not eta or eta[0] is None:
+        if data["eta"]["p50"] is not None:
+            self._eta = (data["eta"]["p50"], data["eta"]["p95"])
+        unit = self.unit_measurement(data.get("current"))
+        if not unit or unit["kind"] == "screen" or unit.get("eta_p50") is None or unit.get("eta_source") != "measured":
             return
-        mean, p95 = float(eta[0]), (float(eta[1]) if eta[1] is not None else None)
-        self._eta = (mean, p95)
-        if self._eta_baseline is None:
-            self._eta_baseline = mean
+        now, p50 = self.clock(), float(unit["eta_p50"])
+        if self._eta_baseline is None or self._eta_baseline[0] != unit["key"]:
+            self._eta_baseline = (unit["key"], p50, now)
             return
-        shift = mean - self._eta_baseline
-        if abs(shift) <= self.config["eta_shift_alert_hours"] * 3600:
+        _key, was, since = self._eta_baseline
+        shift = p50 - was
+        if abs(shift) < self.config["eta_shift_alert_hours"] * 3600 or \
+                abs(shift) < ETA_SHIFT_MIN_SHARE * max(0.0, was - since):
             return
-        stop = self.stop_dispatch_at()
-        lines = [f"ETA mean was {self.when(self._eta_baseline)}, now {self.when(mean)} "
-                 f"({'+' if shift > 0 else ''}{shift / 3600:.1f} h)", f"ETA p95 {self.when(p95)}"]
-        if stop and p95:
-            lines.append(f"margin to stop_dispatch_at {_hours(stop - p95)}")
-        self._eta_baseline = mean
-        self.emit("eta_shift", f"ETA shift {shift / 3600:+.1f} h", lines, priority="default",
-                  details={"shift_h": shift / 3600, "mean_epoch": mean, "p95_epoch": p95})
+        last = max((row["ts"] for row in ntfy.tail_jsonl(os.path.join(self.root, EVENTS_FILE), 1024 * 1024)
+                    if row.get("kind") == "eta_shift" and row.get("title") and isinstance(row.get("ts"), (int, float))),
+                   default=None)
+        if last is not None and 0 <= now - last < ETA_SHIFT_EVERY_S:
+            return
+        lines = [f"unit {unit['key']}: measured p50 was {self.when(was)}, now {self.when(p50)} "
+                 f"({shift / 3600:+.1f} h)", self.eta_line(unit)]
+        self._eta_baseline = (unit["key"], p50, now)
+        self.emit("eta_shift", f"{unit['key']}: ETA shift {shift / 3600:+.1f} h", lines, priority="default",
+                  details={"unit": unit["key"], "shift_h": shift / 3600, "p50_epoch": p50, "p95_epoch": unit["eta_p95"]})
 
     def _heartbeat(self, state="running"):
         try:
@@ -639,6 +741,11 @@ class CampaignEvents:
         if self.notifier is not None:
             self.notifier.close(max(0.0, self._close_deadline - time.monotonic()))
 
+    def _spill(self):
+        """What did not go out in time goes to the outbox: the watchdog sends it later."""
+        for record in getattr(self.notifier, "take_unsent", list)():
+            self.courier.enqueue(record)
+
     @_guarded
     def control(self, kind, text, lines=(), *, notify=False, details=None, priority="default"):
         """F3 run-control notices from the scheduler (freeze applied, freeze ended...).
@@ -670,3 +777,5 @@ class CampaignEvents:
             self._event_worker.join(max(0.0, self._close_deadline - time.monotonic()))
         elif self.notifier is not None:
             self.notifier.close(timeout)
+        if self.notifier is not None:
+            self._spill()

@@ -126,6 +126,11 @@ def _fake_campaign(root, *, budget=10, done=(0, 0), status="running", amendment3
         with open(directory / "run_log.jsonl", "w") as handle:
             for index in range(count):
                 handle.write(json.dumps({"eval_index": index, "valid": index % 2 == 0, "fitness": 1.5 * index}) + "\n")
+    with open(root / "journal.jsonl", "w") as handle:  # every evaluation here trained
+        for arm, count in zip(("direct", "nca"), done):
+            for index in range(count):
+                handle.write(json.dumps({"run_key": f"{arm}/Walker-v0/seed_0", "eval_index": index, "ppo_k": 0,
+                                         "completed_at": 1_789_995_000.0, "result": {"completed": True}}) + "\n")
 
 
 def _events(tmp_path, clock, **kwargs):
@@ -171,9 +176,10 @@ def test_progress_every_ten_percent_and_not_on_restart(tmp_path):
     events.check_progress()  # 5%: remembered, nothing announced
     assert not [r for r in _sent(root) if r["kind"] == "progress"]
     _fake_campaign(root, budget=10, done=(3, 2))  # 25%
+    clock.now += 300
     events.check_progress()
     progress = [r for r in _sent(root) if r["kind"] == "progress"]
-    assert len(progress) == 1 and progress[0]["title"].endswith("progress 20%") and progress[0]["priority"] == "low"
+    assert len(progress) == 1 and progress[0]["title"].endswith("Walker-v0:s0: progress 20%") and progress[0]["priority"] == "low"
     events.check_progress()
     assert len([r for r in _sent(root) if r["kind"] == "progress"]) == 1
     assert json.loads((root / "progress.json").read_text())["progress"]["trainings_done"] == 5
@@ -182,14 +188,14 @@ def test_progress_every_ten_percent_and_not_on_restart(tmp_path):
     assert len([r for r in _sent(root) if r["kind"] == "progress"]) == 1
 
 
-def test_stall_alerts_once_then_every_6h_and_clears(tmp_path):
+def test_stall_is_max_of_three_p95_and_two_hours_once_then_every_6h_and_clears(tmp_path):
     clock = Clock()
     events = _events(tmp_path, clock, expected_training_s=lambda key: 1000.0)
     events.unit_start("Walker-v0:s0", "phase", "Walker-v0", phase_starts=True)
     events.set_inflight(2)
-    for _ in range(5):
-        events.training_finished(100.0)  # observed median 100 s replaces the 1000 s prior
-    clock.now += 299
+    for seconds in (100.0, 100.0, 100.0, 100.0, 3600.0):
+        events.training_finished(seconds)  # observed p95 2900 s: 3 x that is 8700 s, above the 2 h floor
+    clock.now += 8699
     events.check_stall()
     assert not [r for r in _sent(tmp_path / "camp") if r["kind"] == "stall"]
     clock.now += 2
@@ -197,7 +203,7 @@ def test_stall_alerts_once_then_every_6h_and_clears(tmp_path):
     clock.now += 600
     events.check_stall()
     stalls = [r for r in _sent(tmp_path / "camp") if r["kind"] == "stall"]
-    assert len(stalls) == 1 and stalls[0]["priority"] == "high" and "3 x expected" in stalls[0]["body"]
+    assert len(stalls) == 1 and stalls[0]["priority"] == "high" and "max(3 x 0.8 h p95" in stalls[0]["body"]
     clock.now += 6 * 3600
     events.check_stall()
     assert len([r for r in _sent(tmp_path / "camp") if r["kind"] == "stall"]) == 2
@@ -214,26 +220,47 @@ def test_disk_heat_and_eta_shift(tmp_path):
     clock = Clock()
     disk = [50.0]
     heat = [{"available": True, "hot": False, "temperature_c": 80.0, "source": "hwmon"}]
-    eta = [(clock.now + 100 * 3600, clock.now + 120 * 3600)]
+    unit = {"key": "Walker-v0:s0", "kind": "phase", "status": "running", "eta_p50": clock.now + 100 * 3600,
+            "eta_p95": clock.now + 120 * 3600, "eta_source": "measured", "margin_s": 9 * 3600.0}
+    data = {"units": [unit], "current": "Walker-v0:s0", "eta": {"p50": None, "p95": None}}
     events = _events(tmp_path, clock, disk_reader=lambda path: disk[0], heat_reader=lambda: heat[0],
-                     eta_provider=lambda: eta[0], plan={"amendment3": {"stop_dispatch_at": "2026-12-18T18:00:00+05:30"}})
+                     measurement=lambda: data)
+
+    def check_eta(shift_h=0.0):
+        unit["eta_p50"] += shift_h * 3600
+        clock.now += 120  # past the measurement's cache
+        events.check_eta()
+        return [r for r in _sent(tmp_path / "camp") if r["kind"] == "eta_shift"]
     events.check_disk()
     events.check_heat()
-    events.check_eta()
+    check_eta()
     assert _sent(tmp_path / "camp") == []
     disk[0] = 9.5
     heat[0] = {"available": True, "hot": True, "temperature_c": 96.0, "source": "hwmon"}
-    eta[0] = (eta[0][0] + 11 * 3600, eta[0][1])
     events.check_disk()
     events.check_heat()
-    events.check_eta()
-    kinds = [r["kind"] for r in _sent(tmp_path / "camp")]
-    assert kinds == ["disk_low", "heat"]  # an 11 h shift is under the 12 h threshold
-    eta[0] = (eta[0][0] + 2 * 3600, eta[0][1] + 13 * 3600)
-    events.check_eta()
-    shift = _sent(tmp_path / "camp")[-1]
-    assert shift["kind"] == "eta_shift" and shift["title"].endswith("ETA shift +13.0 h")
-    assert "margin to stop_dispatch_at" in shift["body"]
+    assert check_eta(11) == []  # under the 12 h threshold
+    assert [r["kind"] for r in _sent(tmp_path / "camp")] == ["disk_low", "heat"]
+    unit["kind"] = "screen"
+    assert check_eta(2) == []   # never during a screen
+    unit["kind"], unit["eta_source"] = "phase", "prior: bench x 1.45"
+    assert check_eta() == []    # measured ETAs only
+    unit["eta_source"] = "measured"
+    shifts = check_eta()
+    assert len(shifts) == 1 and shifts[0]["title"].endswith("Walker-v0:s0: ETA shift +13.0 h")
+    assert "margin to its cutoff 9.0 h" in shifts[0]["body"] and shifts[0]["priority"] == "default"
+    assert len(check_eta(40)) == 1   # at most once per 24 h
+    clock.now += 24 * 3600
+    assert len(check_eta()) == 2
+    clock.now += 25 * 3600
+    unit["eta_p50"] = clock.now + 400 * 3600
+    unit["key"] = data["current"] = "Walker-v0:s1"
+    check_eta()                      # a new unit has its own baseline
+    assert len(check_eta(13)) == 2   # 13 h is under 10% of the 400 h that were left
+
+
+def test_heat_without_a_sensor_is_quiet(tmp_path):
+    clock = Clock()
     wsl = _events(tmp_path / "w", clock, heat_reader=lambda: {"available": False, "hot": False, "reason": "not available (WSL)"})
     wsl.check_heat()
     assert _sent(tmp_path / "w" / "camp") == []

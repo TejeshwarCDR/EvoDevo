@@ -74,7 +74,7 @@ class ScreenEvents:
         self.fallbacks = dict(fallbacks or {})
         self.workers = workers
         self.out_dir = str(out_dir)
-        self.publish = publish or ntfy.publish
+        self.publish = publish
         self.clock = clock
         self.heat_reader = heat_reader or machine.read_heat
         self.every_s = float(heartbeat_every_s)
@@ -94,6 +94,9 @@ class ScreenEvents:
                 self.zone = dt.timezone.utc
         else:
             self.zone = dt.timezone.utc
+        # OPS: the shared delivery path; no watchdog runs beside a screen, so its heartbeat thread retries.
+        self.courier = ntfy.Courier(lambda: localcfg.ntfy_target(self.config) if self.config is not None else None,
+                                    self.out_dir, source="screen", zone=self.zone, publish=publish, clock=clock)
 
     @classmethod
     def from_path(cls, path, **kwargs) -> "ScreenEvents":
@@ -127,14 +130,14 @@ class ScreenEvents:
             target, row["notify"] = None, False
             row["suppressed"] = f"identical notification sent less than {ntfy.DEDUP_WINDOW_S // 60} min ago"
         if target is not None:
-            url, token = target
-            try:
-                self.publish(url, title=title, body=body, priority=priority, tags=list(tags), token=token)
-                row["delivery"] = "delivered"
-            except Exception as exc:  # noqa: BLE001 -- a notification never fails the screen
-                row["delivery"], row["error"] = "failed", f"{type(exc).__name__}: {exc}"
-                self.dedup.forget(title, body)
-                self.out(f"(screen notification NOT sent: {exc})")
+            delivery = self.courier.send(title, body, priority, list(tags), kind=kind, message_id=row["id"],
+                                         target=target)
+            row["delivery"] = "delivered" if delivery.ok else "failed"
+            if not delivery.ok:
+                row.update(error=delivery.error, cause=delivery.cause, queued=delivery.queued)
+                if not delivery.handled:
+                    self.dedup.forget(title, body)
+                self.out(f"(screen notification NOT sent: {delivery.error})")
         else:
             row["delivery"] = "journal_only"
         try:
@@ -218,15 +221,27 @@ class ScreenEvents:
     def beat(self) -> str:
         if self.config is None:
             return "not configured"
-        return heartbeat_mod.post_quietly(self.config, self.payload, publish=self.publish, out=self.out)
+        return heartbeat_mod.post_quietly(self.config, self.payload, publish=self.publish, out=self.out,
+                                          directory=self.out_dir)
+
+    def flush_outbox(self):
+        try:
+            self.courier.flush()
+        except Exception:  # noqa: BLE001 -- a notification never fails the screen
+            pass
 
     def _loop(self):
-        while not self._stop.wait(self.every_s):
-            self.beat()
+        next_beat = time.monotonic() + self.every_s
+        while not self._stop.wait(max(0.0, min(ntfy.OUTBOX_RETRY_S, next_beat - time.monotonic()))):
+            self.flush_outbox()
+            if time.monotonic() >= next_beat:
+                next_beat = time.monotonic() + self.every_s
+                self.beat()
 
     def __enter__(self) -> "ScreenEvents":
         self.started()
-        if self.config is not None and localcfg.heartbeat_target(self.config) is not None and self._thread is None:
+        if self.config is not None and self._thread is None and (
+                localcfg.heartbeat_target(self.config) is not None or localcfg.ntfy_target(self.config) is not None):
             self._thread = threading.Thread(target=self._loop, name="screen-heartbeat", daemon=True)
             self._thread.start()
         return self
@@ -238,5 +253,6 @@ class ScreenEvents:
                 self.failed(exc)
             except Exception:  # noqa: BLE001
                 pass
+        self.flush_outbox()
         self.beat()
         return False

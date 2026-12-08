@@ -52,6 +52,7 @@ DEFAULTS = {
 DEFAULT_NTFY_SERVER = "https://ntfy.sh"
 DEFAULT_CONFIG = "campaign.local.yaml"
 CONFIG_ENV = "EVODEVO_NOTIFY_CONFIG"
+TOKEN_ENV = "EVODEVO_NTFY_TOKEN"
 
 
 class LocalConfigError(ValueError):
@@ -422,11 +423,16 @@ def ntfy_target(config: dict):
     block = config.get("ntfy")
     if isinstance(block, dict) and block.get("topic"):
         server = str(block.get("server") or DEFAULT_NTFY_SERVER).rstrip("/")
-        return f"{server}/{str(block['topic']).strip('/')}", (block.get("token") or None)
+        return f"{server}/{str(block['topic']).strip('/')}", (block.get("token") or env_token())
     url = config.get("ntfy_topic_url")
     if url:
-        return str(url), None
+        return str(url), env_token()
     return None
+
+
+def env_token():
+    """OPS: the bearer token of ``EVODEVO_NTFY_TOKEN``; campaign.local.yaml's own token wins over it."""
+    return os.environ.get(TOKEN_ENV) or None
 
 
 def _url_topic(url):
@@ -457,10 +463,10 @@ def heartbeat_target(config: dict):
     block = config.get("ntfy") if isinstance(config.get("ntfy"), dict) else None
     if block:
         server = str(block.get("server") or DEFAULT_NTFY_SERVER).rstrip("/")
-        token = block.get("token") or None
+        token = block.get("token") or env_token()
     else:
         server = _url_server(config.get("ntfy_topic_url")) or DEFAULT_NTFY_SERVER
-        token = None
+        token = env_token()
     return f"{server}/{str(topic).strip('/')}", token
 
 

@@ -188,7 +188,7 @@ class CampaignScheduler:
             try:
                 self.events = campaign_events.CampaignEvents(
                     self.root, campaign_id, localcfg.normalize(local), plan={"amendment3": plan.amendment3},
-                    eta_provider=self._eta_epochs, expected_training_s=self._expected_training_s)
+                    throughput=self.throughput, expected_training_s=self._expected_training_s)
             except Exception:
                 campaign_events.LOG.exception("Campaign event initialization failed")
             local = {"shell_command": local["shell_command"]} if local.get("shell_command") else {}
@@ -820,12 +820,11 @@ class CampaignScheduler:
             return None
 
     def _eta_epochs(self):
-        """(mean, p95) campaign finish epochs from the dashboard's ETA, or None."""
-        _snapshot, status = self._notification_status()
-        _low, mean, high = status.eta_range
-        if mean is None:
+        """(p50, p95) campaign finish epochs as measured (``measure.campaign``), or None."""
+        data = self.events.measurement(0) if self.events is not None else None
+        if not data or data["eta"]["p50"] is None or data["eta"].get("partial"):
             return None
-        return mean.timestamp(), (high.timestamp() if high else None)
+        return data["eta"]["p50"], data["eta"]["p95"]
 
     def _expected_training_s(self, key):
         """Stall-check prior until enough trainings are observed: the estimate's p95 E-core training time."""
@@ -925,6 +924,9 @@ class CampaignScheduler:
                   f"Infrastructure failures: {failures} ({(failures / total if total else 0):.2%})\n"
                   f"Guard outcome: {self.plan.guard_outcome or 'none'}\n"
                   f"Milestone packages: {packages}\n")
+        measured = self.events.measurement(0) if self.events is not None else None
+        if measured:
+            marker += completion_lines(measured)
         details = {"total_wall_clock": str(status.elapsed), "phase_durations_s": phase_durations,
                    "total_evaluations": snapshot.get("completed_evaluations", 0),
                    "infra_failures": failures, "infra_failure_rate": failures / total if total else 0,
@@ -935,7 +937,8 @@ class CampaignScheduler:
             self.events.complete(wall_clock=str(status.elapsed),
                                  evaluations=snapshot.get("completed_evaluations", 0),
                                  infra_failures=failures,
-                                 infra_failure_rate=failures / total if total else 0.0)
+                                 infra_failure_rate=failures / total if total else 0.0,
+                                 trainings=measured["real_done"] if measured else None)
 
     def _execute_unit(self, unit, pool, phase_status, outputs) -> bool:
         """Run one phase or stage to completion; False when it was stopped."""
@@ -1049,12 +1052,18 @@ class CampaignScheduler:
             self._manifest(milestone_status={**self._read_manifest().get("milestone_status", {}),
                                              package: milestone})
         if self.mirror_dir:
-            result = sync(self.root, self.mirror_dir, alert_manager=downstream_alerts,
-                          location_policy={"allow_same_disk": self.allow_same_disk_mirror})
+            for attempt in range(2 if self.plan.amendment3 is not None else 1):
+                if attempt:
+                    # OPS: A3 copies only at a unit's end, so a first failure is tried again at once; two
+                    # consecutive failures alert (events.mirror_result), a passing glitch does not.
+                    time.sleep(MIRROR_RETRY_S)
+                result = sync(self.root, self.mirror_dir, alert_manager=downstream_alerts,
+                              location_policy={"allow_same_disk": self.allow_same_disk_mirror})
+                self._event("mirror_result", result["ok"], result.get("error") or result.get("warning"))
+                if result["ok"]:
+                    break
             if result["ok"]:
                 self._manifest(last_mirror_success=result["timestamp"])
-            else:
-                self._event("mirror_failure", result.get("error") or result.get("warning"))
         return True
 
     def _block_skip(self, unit, key, is_phase, phase_status):
@@ -1272,6 +1281,28 @@ class CampaignScheduler:
                                      "range": [calendar(walker_low), calendar(walker_high)]},
                 "campaign_end": {"mean": calendar(mean), "range": [calendar(low), calendar(high)]},
                 "first_daily_heartbeat_local": dt.datetime.fromtimestamp(first_heartbeat).astimezone().isoformat()}
+
+
+MIRROR_RETRY_S = 30.0
+
+
+def completion_lines(measured) -> str:
+    """OPS: what the campaign trained, per kind, for CAMPAIGN_COMPLETE.txt. A screen's trainings are not
+    evaluations, so a screen-only campaign has "Total evaluations: 0" although it trained for days."""
+    names = {"phase": "evolution", "reeval": "re-evaluation", "robustness": "robustness", "screen": "screen"}
+    by_kind = {}
+    for unit in measured["units"]:
+        by_kind[unit["kind"]] = by_kind.get(unit["kind"], 0) + unit["real_done"]
+    parts = ", ".join(f"{names.get(kind, kind)} {count}" for kind, count in by_kind.items() if count)
+    text = f"PPO trainings completed: {measured['real_done']}" + (f" ({parts})" if parts else "") + "\n"
+    if measured["real_done"] and not by_kind.get("phase"):
+        text += ("Note: no evolution unit ran in this campaign, so its evaluation count is 0; "
+                 f"its work is the {measured['real_done']} trainings above.\n")
+    if measured["excluded"]:
+        text += f"Slots excluded (champion without a valid body, nothing to train): {measured['excluded']}\n"
+    for unit in measured["units"]:
+        text += f"  {unit['key']} [{unit['status']}]: {unit['real_done']} trainings\n"
+    return text
 
 
 def resume_command(args, campaign_id):

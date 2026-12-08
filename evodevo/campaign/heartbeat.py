@@ -228,23 +228,29 @@ def message(payload: dict) -> tuple[str, str]:
     return title, json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
 
 
-def post(config: dict, payload: dict, *, publish=None) -> bool:
-    """Send one heartbeat; False when no ``heartbeat_topic`` is configured. Raises NtfyError on failure."""
+def post(config: dict, payload: dict, *, publish=None, directory=None, prefix="", attempts=None) -> bool:
+    """Send one heartbeat; False when no ``heartbeat_topic`` is configured. Raises NtfyError on failure.
+
+    OPS: it goes through ``ntfy.Courier`` like every other message (retries, a delivery record in
+    ``<directory>/alerts.jsonl``), but is never queued: the next heartbeat replaces it."""
     target = localcfg.heartbeat_target(config)
     if target is None:
         return False
-    url, token = target
     title, body = message(payload)
-    (publish or ntfy.publish)(url, title=title, body=body, priority="min", tags=["heartbeat"], token=token)
+    courier = ntfy.Courier(lambda: target, directory, source=payload.get("source") or "", publish=publish, prefix=prefix)
+    delivery = courier.send(title, body, "min", ["heartbeat"], kind="heartbeat", queue=False, attempts=attempts)
+    if not delivery.ok:
+        raise ntfy.NtfyError(delivery.error or f"not sent ({delivery.cause})", http_status=delivery.http_status,
+                             cause=delivery.cause)
     return True
 
 
-def post_quietly(config: dict, payload_fn, *, publish=None, out=None) -> str:
+def post_quietly(config: dict, payload_fn, *, publish=None, out=None, directory=None, attempts=None) -> str:
     """Build and post, never raising: -> "sent" | "not configured" | "failed: ..." (ctl, screens)."""
     try:
         if localcfg.heartbeat_target(config) is None:
             return "not configured"
-        post(config, payload_fn(), publish=publish)
+        post(config, payload_fn(), publish=publish, directory=directory, attempts=attempts)
         return "sent"
     except Exception as exc:  # noqa: BLE001 -- a heartbeat never fails the caller
         text = f"failed: {type(exc).__name__}: {exc}"

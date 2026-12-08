@@ -327,7 +327,8 @@ def collect(root: str, now: float | None = None, telemetry: dict | None = None) 
     hourly_rates = [sum(1 for r in work if now - (hour + 1) * 3600 <=
                          r.get("completed_at", r.get("timestamp", 0)) < now - hour * 3600)
                     for hour in range(min(24, max(1, math.ceil(elapsed / 3600))))]
-    alerts = _rows(os.path.join(root, "alerts.jsonl"))
+    # OPS: alerts.jsonl also holds delivery records (no ``condition``); those are not alerts.
+    alerts = [row for row in _rows(os.path.join(root, "alerts.jsonl")) if row.get("condition")]
     alert_states = {}
     for alert in alerts:
         if alert.get("condition"):
