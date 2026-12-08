@@ -87,13 +87,12 @@
 # rest_every_minutes: 0}`, or `enabled: false`. The dry run warns while the governor
 # allows fewer workers than the campaign has.
 #
-# lab2 (Ubuntu under WSL2, profile wsl): no temperature, so say so once and run on.
-# workers: 26                     # OPS, wsl only; default logical CPUs - 2
-# governor:
-#   heat_fallback: alert_only
-#   workers_day: 26               # the same number
-#   workers_night: 26
-#   rest_every_minutes: 0
+# lab2 (Ubuntu under WSL2, profile wsl) has no temperature: say so once and run on, e.g.
+# `governor: {heat_fallback: alert_only, workers_day: 26, workers_night: 26, rest_every_minutes: 0}`
+# with the worker count of the next line.
+
+# OPS, wsl profile only: the worker count (default logical CPUs - 2).
+# workers: 26
 
 # Throughput for Amendment 3.1 block projections, superseded after six completed
 # timings for the task and grid in the campaign journal. A bench cell counts x 1.45

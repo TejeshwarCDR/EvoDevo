@@ -316,7 +316,7 @@ def surrogate_world(tmp_path, monkeypatch):
     monkeypatch.setattr(events_mod, "NOTIFY_BACKOFF_S", 0.01)
     monkeypatch.setattr(events_mod, "FLUSH_TIMEOUT_S", 5.0)
     # not this host's sensor: under a full test run the lab's CPU is hot, and a "heat" event came first
-    monkeypatch.setattr(events_mod.machine, "read_heat", lambda *a: {"available": False, "hot": False, "reason": "test"})
+    monkeypatch.setattr(events_mod.machine, "read_heat", lambda *a, **k: {"available": False, "hot": False, "reason": "test"})
     return tmp_path, plan
 
 
