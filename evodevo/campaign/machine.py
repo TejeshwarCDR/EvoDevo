@@ -10,7 +10,8 @@ Heat, per platform (Amendment 3 I5 item 3):
   or AMD k10temp "Tctl"), falling back to ``sensors -j``.
 - macOS: ``pmset -g therm``; hot when it reports a ``CPU_Speed_Limit`` below 100.
   Apple silicon exposes no package temperature without root.
-- WSL: no sensors reach the guest; reported as "not available", never alerted.
+- WSL: no sensors reach the guest; reported as "not available", never alerted
+  (unless ``governor.sensors_file`` names the Windows bridge's file).
 - Windows (F4): the temperature bridge (``scripts/win/evodevo_sensors.ps1``, an
   elevated scheduled task running LibreHardwareMonitorLib on the PawnIO driver)
   writes ``%ProgramData%\\EvoDevo\\sensors.json`` every 5 s; :func:`read_sensors_file`
@@ -149,6 +150,8 @@ def read_heat(kind=None, *, runner=subprocess.run, hwmon_root="/sys/class/hwmon"
     kind = kind or platform_kind()
     try:
         if kind == "wsl":
+            if sensors_file:  # OPS: only a file the owner configured (a Windows-side bridge under /mnt/c)
+                return read_sensors_file(sensors_file)
             return {"available": False, "hot": False, "reason": "not available (WSL)"}
         if kind == "windows":
             return read_sensors_file(sensors_file)

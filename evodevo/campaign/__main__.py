@@ -38,7 +38,7 @@ import sys  # noqa: E402
 
 USAGE = """usage:
   python -m evodevo.campaign [scheduler options]        run / resume a campaign
-  python -m evodevo.campaign status --campaign ID [--output-root DIR]
+  python -m evodevo.campaign status --campaign ID [--output-root DIR] [--json]
   python -m evodevo.campaign replay --output-dir DIR   re-run recorded original evaluations bit-for-bit
 run `python -m evodevo.campaign --help` for scheduler options."""
 

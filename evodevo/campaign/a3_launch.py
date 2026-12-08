@@ -667,6 +667,16 @@ def control_lines(campaign_dir) -> list:
 
 def show_status(args, *, python=None, run=subprocess.run, out=print) -> int:
     files = platform_paths.CampaignFiles.at(args.output_root, args.campaign_id)
+    if getattr(args, "json", False):
+        # OPS: one JSON object for scripts and the phone, nothing around it.
+        if not files.manifest.is_file():
+            out(json.dumps({"format": "evodevo-status-v1", "campaign_id": args.campaign_id, "campaign_status": None}))
+            return 0
+        result = run([python or sys.executable, "-m", "evodevo.campaign", "status", "--json", "--campaign",
+                      args.campaign_id, "--output-root", str(args.output_root)], cwd=str(REPO_ROOT),
+                     capture_output=True, text=True, timeout=300)
+        out((result.stdout or "").rstrip() if result.returncode == 0 else (result.stderr or "").rstrip())
+        return result.returncode
     if not files.manifest.is_file():
         out(f"Campaign {args.campaign_id}: no manifest yet in {files.root} (scheduler starting?)")
         for line in status_lines(files.root, args.campaign_id)[1:]:
@@ -724,6 +734,7 @@ def main(argv=None):
     status = sub.add_parser("status", help="F2: one status view (dashboard, heartbeat, processes, last events)")
     status.add_argument("--campaign-id", required=True)
     status.add_argument("--output-root", default="results/campaign")
+    status.add_argument("--json", action="store_true", help="OPS: one JSON object (format evodevo-status-v1)")
     status.add_argument("--python", default=sys.executable)
     args = parser.parse_args(argv)
     if args.command == "defaults":

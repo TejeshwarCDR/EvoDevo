@@ -281,8 +281,25 @@ def _screen(unit, data) -> dict:
             "current_task": started[-1], "steps": None, "grid": 5}
 
 
+def _stage_seconds(left, workers, begins, now, wall) -> float:
+    """Seconds until ``left`` trainings of ``wall`` seconds are done on ``workers``, of which the first
+    ``len(begins)`` are running since ``begins`` (list scheduling, as the pool does)."""
+    running = [max(0.05 * wall, wall - (now - begin)) for begin in begins[:min(left, workers)]]
+    free = sorted(running + [0.0] * (workers - len(running)))
+    finish = max(running, default=0.0)
+    for _ in range(left - len(running)):
+        done = free.pop(0) + wall
+        finish = max(finish, done)
+        free.append(done)
+        free.sort()
+    return finish
+
+
 def _screen_eta(entry, rows_by_stage, workers, now, started_at):
-    """(p50, p95) seconds left in the current task's stages, or None before the first completed training."""
+    """(p50, p95) seconds left in the current task's stages, or None before the first completed training.
+
+    Curves, noise repeats and random bodies follow each other with a barrier in between. A stage without
+    its own walls yet borrows another stage's, scaled by the PPO steps."""
     stages = entry["stages"][entry["current_task"]]
     walls = {stage: [t["wall"] for t in rows_by_stage.get(stage, ()) if t["wall"]] for stage in SCREEN_STAGES}
     if not any(walls.values()) or workers <= 0:
@@ -292,25 +309,32 @@ def _screen_eta(entry, rows_by_stage, workers, now, started_at):
     budget = steps["noise"] or steps["random"] or BUDGET_CAP_STEPS
     steps["noise"], steps["random"] = steps["noise"] or budget, steps["random"] or budget
     p50 = p95 = 0.0
+    stage_began = started_at or now
     first = True
     for stage in SCREEN_STAGES:
+        ends = {}
+        for t in rows_by_stage.get(stage, ()):
+            if t["ended"]:
+                slot = t["slot"] if t["slot"] is not None else len(ends)
+                ends[slot] = max(ends.get(slot, 0.0), t["ended"])
         left = stages[stage]["total"] - stages[stage]["done"]
         if left <= 0:
+            stage_began = max([stage_began, *ends.values()])
             continue
-        known = walls[stage] or next(([w * steps[stage] / steps[other] for w in walls[other]]
-                                      for other in ("noise", "random", "curves") if walls[other]), None)
+        known = walls[stage] or next([w * steps[stage] / steps[other] for w in walls[other]]
+                                     for other in ("noise", "random", "curves") if walls[other])
         median, high = statistics.median(known), quantile(known, 0.95)
-        spread = 1.0 if len(known) >= 4 else 1.15  # few samples, or scaled from another stage
-        waves = math.ceil(left / workers)
-        elapsed = 0.0
-        if first:  # the wave running now started at the last finish (or with the unit)
-            ends = [t["ended"] for rows in rows_by_stage.values() for t in rows if t["ended"]]
-            begin = max(ends) if ends else started_at
-            elapsed = min(max(0.0, now - begin), 0.95 * median) if begin else 0.0
+        high = max(high, median * 1.05) * (1.0 if len(known) >= 4 and walls[stage] else 1.15)
+        begins = []
+        if first:
+            # Every worker went on at its last finish in this stage (or with the stage); once nothing is
+            # left to start, the ones that finished last are the idle ones.
+            begins = sorted((list(ends.values()) + [stage_began] * workers)[:max(workers, len(ends))])[:min(left, workers)]
+            begins = [begin for begin in begins if begin <= now]
             first = False
-        p50 += waves * median - elapsed
-        p95 += waves * max(high, median * 1.05) * spread - elapsed
-    return max(0.0, p50), max(0.0, p95)
+        p50 += _stage_seconds(left, workers, begins, now, median)
+        p95 += _stage_seconds(left, workers, begins, now, high)
+    return p50, p95
 
 
 def _band(left, mean, sd, n, workers, p95_wall):

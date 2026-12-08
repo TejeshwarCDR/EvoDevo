@@ -11,11 +11,11 @@
       watchdog.log. -DryRun prints the launch checklist, ending in
       "LAUNCH CHECKS: PASS" or "LAUNCH CHECKS: FAIL", and starts nothing.
 
-  scripts\win\evodevo.ps1 status -CampaignId ID [-OutputRoot DIR] [-Watch SEC]
+  scripts\win\evodevo.ps1 status -CampaignId ID [-OutputRoot DIR] [-Watch SEC] [-Json]
       A console view refreshed every SEC seconds (default 30; 0 = once):
       the campaign dashboard, heartbeat age, scheduler and watchdog processes,
       and the last five notifications. Ctrl+C leaves the view; the campaign
-      keeps running.
+      keeps running. -Json prints one JSON object and exits.
 
   scripts\win\evodevo.ps1 ctl <arguments>
       Passes the arguments unchanged to the control CLI
@@ -53,6 +53,7 @@ param(
     [switch]$Resume,
     [switch]$Rehearsal,
     [switch]$DryRun,
+    [switch]$Json,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 
@@ -168,6 +169,10 @@ switch ($Command.ToLowerInvariant()) {
         Set-RuntimeEnvironment
         $arguments = @("-m", "evodevo.campaign.a3_launch", "status", "--campaign-id", $CampaignId,
                        "--output-root", $OutputRoot, "--python", $script:Python)
+        if ($Json) {
+            $arguments += "--json"
+            $Watch = 0
+        }
         if ($Watch -eq 0) {
             Invoke-Python $arguments
             exit $script:PythonExit

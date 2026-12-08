@@ -5,18 +5,20 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: scripts/campaign/status_a3_campaign.sh --campaign-id ID [--output-root DIR] [--watch SEC]"
+  echo "Usage: scripts/campaign/status_a3_campaign.sh --campaign-id ID [--output-root DIR] [--watch SEC] [--json]"
 }
 
 CAMPAIGN_ID=""
 OUTPUT_ROOT="results/campaign"
 WATCH=0
+JSON=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) usage; exit 0 ;;
     --campaign-id|--campaign) CAMPAIGN_ID="${2:-}"; shift 2 ;;
     --output-root) OUTPUT_ROOT="${2:-}"; shift 2 ;;
     --watch) WATCH="${2:-}"; shift 2 ;;
+    --json) JSON=1; shift ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
@@ -27,6 +29,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 PY="${EVODEVO_CAMPAIGN_PYTHON:-.venv/bin/python}"
 RUN_DIR="$OUTPUT_ROOT/$CAMPAIGN_ID"
+
+if [[ "$JSON" -eq 1 ]]; then
+  exec "$PY" -m evodevo.campaign.a3_launch status --json --campaign-id "$CAMPAIGN_ID" --output-root "$OUTPUT_ROOT"
+fi
 
 show() {
   if [[ ! -f "$RUN_DIR/manifest.json" ]]; then
