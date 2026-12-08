@@ -486,9 +486,9 @@ class ScreenRunner:
                 key, _m, spec = pending.popleft()
                 task = preflight._ppo_task(key, spec["task"], spec["body"], spec["seed"], spec["timesteps"],
                                            spec["interval"])
-                s._dispatch_status(inflight, len(pending), self.screen.key)
                 self.pool.submit_ppo_task(task, timeout_s=ext_spec.CURVE_TIMEOUT_S)
                 inflight += 1
+                s._dispatch_status(inflight, len(pending), self.screen.key)  # OPS: counts the one just sent
             if inflight == 0:
                 if s.stop_requested or s._owner_halt() or s._cutoff_reached():
                     return None
@@ -509,7 +509,11 @@ class ScreenRunner:
                            "worker_slot": result.worker_slot, "worker_pid": result.worker_pid,
                            "cpu_ids": result.cpu_ids,
                            # F8b (S1): CPU seconds (A3 pools); the E3 timeout is derived from these.
-                           "cpu_s": getattr(result, "cpu_seconds", None)})
+                           "cpu_s": getattr(result, "cpu_seconds", None),
+                           # OPS: when it ran and its CPU-time limit (utilization, ETA, throughput).
+                           "started_at": result.started_at, "finished_at": result.finished_at,
+                           "cpu_limit_s": getattr(result, "cpu_limit_s", None) or ext_spec.CURVE_TIMEOUT_S})
+            s._dispatch_status(inflight, len(pending), self.screen.key)
             s._event("training_finished", result.wall_clock_s)
         return True
 

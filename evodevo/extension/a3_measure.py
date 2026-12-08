@@ -57,6 +57,9 @@ def run_items(pool, items, path):
                "worker_slot": result.worker_slot, "worker_pid": result.worker_pid, "cpu_ids": result.cpu_ids}
         if getattr(result, "cpu_seconds", None) is not None:  # F10: CPU-clocked (bench) pools only
             row["cpu_seconds"] = result.cpu_seconds
+        # OPS: when it ran and its limit, as the campaign's own screen rows.
+        row.update(started_at=result.started_at, finished_at=result.finished_at,
+                   cpu_limit_s=getattr(result, "cpu_limit_s", None) or spec.CURVE_TIMEOUT_S)
         preflight._append(path, row)
         print(f"{task.run_key}: {'complete' if _complete(row) else 'FAILED'}", flush=True)
     expected = {key for key, _, _ in items}
