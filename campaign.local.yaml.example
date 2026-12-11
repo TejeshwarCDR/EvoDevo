@@ -87,9 +87,11 @@
 # `governor: {workers_day: 18, workers_night: 18, rest_every_minutes: 0}`, or `enabled: false`.
 # The dry run warns while the governor allows fewer workers than the campaign has.
 #
-# lab2 (Ubuntu under WSL2, profile wsl) has no temperature: say so once and run on, e.g.
-# `governor: {heat_fallback: alert_only, workers_day: 26, workers_night: 26, rest_every_minutes: 0}`
-# with the worker count of the next line.
+# lab2 (3.2a: native Windows, profile windows, no administrator rights, so no temperature task) says so
+# once and runs on, with the worker count it launches with (-Workers N), e.g.
+# `governor: {heat_fallback: alert_only, workers_day: N, workers_night: N, rest_every_minutes: 0}`.
+# Its Windows dry run warns while rest breaks or duty cycling are on.
+# lab2 also watches its system drive besides the results drive: `disk_watch: ['C:\', 'D:\']`.
 
 # OPS, wsl profile only: the worker count (default logical CPUs - 2).
 # workers: 26

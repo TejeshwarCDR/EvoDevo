@@ -88,7 +88,7 @@ def check_git(repo=REPO_ROOT):
 
 
 def launch_profile(config_path) -> str | None:
-    """Amendment 3.2 (b): the launcher profile a derived plan names (lab: lab, lab2: wsl), or None."""
+    """Amendment 3.2 (b): the launcher profile a derived plan names (lab: lab, lab2: windows), or None."""
     from evodevo.experiments.benchmark import BenchmarkConfig
     try:
         design = (BenchmarkConfig.from_yaml(str(config_path)).amendment3 or {}).get("design") or {}
@@ -407,8 +407,22 @@ def check_throughput(args):
                     + f" (campaign.local.yaml: {(settings or {}).get('measured') or 'no source given'})")
 
 
-def check_governor(args):
-    """OPS, lab and wsl (desktops): what the heat/day/night governor, whose defaults are for laptops, allows."""
+def governor_check(args):
+    """The dry run's governor line: lab and wsl, and (3.2a) a plan that names the windows profile, which is
+    lab2 natively on Windows; None for the laptops, whose plans name no profile."""
+    if args.profile in ("lab", "wsl"):
+        return lambda: check_governor(args)
+    if args.profile == WINDOWS_PROFILE and launch_profile(args.config) == WINDOWS_PROFILE:
+        return lambda: check_governor(args, desktop=True)
+    return None
+
+
+def check_governor(args, *, desktop=False):
+    """OPS, lab and wsl (desktops): what the heat/day/night governor, whose defaults are for laptops, allows.
+
+    ``desktop`` (3.2a, a native-Windows desktop without administrator rights, so without the temperature task):
+    rest breaks and duty cycling are warned too; it wants workers by day = by night, rest_every_minutes 0 and
+    heat_fallback alert_only."""
     settings = localcfg.governor_settings(localcfg.read_raw(args.local_config))
     if not settings["enabled"]:
         return "INFO", "governor: off"
@@ -419,8 +433,16 @@ def check_governor(args):
             if settings["rest_every_minutes"] else "")
     text = (f"governor: {day} worker(s) {settings['day_start']}-{settings['day_end']} and {night} otherwise, of {workers}"
             f"{rest}; without a temperature: {settings['heat_fallback'].replace('_', ' ')}")
+    problems = []
     if min(day, night) < workers:
-        return "WARN", text + " (set workers_day and workers_night in the governor: block to use them all)"
+        problems.append("set workers_day and workers_night in the governor: block to use them all")
+    if desktop and settings["rest_every_minutes"]:
+        problems.append("rest breaks are on: set rest_every_minutes: 0")
+    if desktop and settings["heat_fallback"] != "alert_only":
+        problems.append("no temperature task without administrator rights, so the governor would duty-cycle: "
+                        "set heat_fallback: alert_only")
+    if problems:
+        return "WARN", text + " (" + "; ".join(problems) + ")"
     return "INFO", text
 
 
@@ -519,8 +541,9 @@ def run_checklist(args, *, python=None, checks=None, out=print) -> int:
             checks.insert(1, lambda: check_line_endings(args.config))
         # F10: the block-start rule needs measured throughput; CPU-time headroom is warned. OPS: the throughput
         # check on every profile (a lab campaign without it would stop as a laptop's does).
-        if args.profile in ("lab", "wsl"):
-            checks.append(lambda: check_governor(args))
+        governor = governor_check(args)
+        if governor is not None:
+            checks.append(governor)
         checks.append(lambda: check_throughput(args))
         if args.profile == WINDOWS_PROFILE:
             checks.append(lambda: check_cpu_headroom(args))
