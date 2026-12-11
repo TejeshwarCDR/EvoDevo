@@ -194,7 +194,13 @@ def check_disk(output_root, config):
     if free is None:
         return "FAIL", f"disk free: cannot read {output_root}"
     status = "PASS" if free >= limit else "FAIL"
-    return status, f"disk free: {free:.1f} GB at {os.path.abspath(output_root)} (alert threshold {limit:g} GB)"
+    text = f"disk free: {free:.1f} GB at {os.path.abspath(output_root)} (alert threshold {limit:g} GB)"
+    for path in config.get("disk_watch") or ():  # 3.2a: also watched while the campaign runs
+        extra = machine.disk_free_gb(path)
+        if extra is None or extra < limit:
+            status = "FAIL"
+        text += f"; {path}: " + ("cannot read" if extra is None else f"{extra:.1f} GB")
+    return status, text
 
 
 def other_evodevo_processes(ps_output=None, own=None):

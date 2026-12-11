@@ -519,8 +519,10 @@ class CampaignEvents:
         except ValueError:
             return None
 
-    def _condition(self, name, active, text, lines=(), *, details=None):
-        """Notify when a condition starts, every 6 h while it lasts, and once when it clears."""
+    def _condition(self, name, active, text, lines=(), *, details=None, kind=None):
+        """Notify when a condition starts, every 6 h while it lasts, and once when it clears.
+
+        ``kind`` (3.2a): the event kind when it differs from the condition's name (one disk_low per watched path)."""
         now = self.clock()
         with self._lock:
             state = self._conditions.get(name)
@@ -536,9 +538,9 @@ class CampaignEvents:
                 del self._conditions[name]
                 due = state["notified_at"] is not None
         if active and due:
-            return self.emit(name, text, lines, priority="high", details=details)
+            return self.emit(kind or name, text, lines, priority="high", details=details)
         if not active and due:
-            return self.emit("cleared", f"{name} cleared: {text}", lines, priority="default", details=details)
+            return self.emit("cleared", f"{kind or name} cleared: {text}", lines, priority="default", details=details)
         return None
 
     def expected_s(self):
@@ -584,12 +586,18 @@ class CampaignEvents:
 
     @_guarded
     def check_disk(self):
-        free = self.disk_reader(self.root)
         limit = self.config["disk_free_alert_gb"]
-        if free is None:
-            return
-        self._condition("disk_low", free < limit, f"disk free {free:.1f} GB (alert below {limit:g} GB)",
-                        [f"path {self.root}"], details={"free_gb": free, "limit_gb": limit})
+        free = self.disk_reader(self.root)
+        if free is not None:
+            self._condition("disk_low", free < limit, f"disk free {free:.1f} GB (alert below {limit:g} GB)",
+                            [f"path {self.root}"], details={"free_gb": free, "limit_gb": limit})
+        # 3.2a: campaign.local.yaml disk_watch (lab2: the system drive C: besides the results drive D:).
+        for path in self.config.get("disk_watch") or ():
+            free = self.disk_reader(path)
+            if free is not None:
+                self._condition(f"disk_low {path}", free < limit,
+                                f"disk free {free:.1f} GB on {path} (alert below {limit:g} GB)", [f"path {path}"],
+                                details={"free_gb": free, "limit_gb": limit, "path": path}, kind="disk_low")
 
     @_guarded
     def check_heat(self):

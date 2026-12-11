@@ -16,6 +16,8 @@ Keys (all optional; unknown keys are ignored, as before):
     eta_shift_alert_hours: 12
     heartbeat_stale_minutes: 45
     disk_free_alert_gb: 10
+    disk_watch: ['C:\\', 'D:\\']            (3.2a: more folders or drives whose free space is watched with
+                                             the same threshold, besides the campaign's own; default none)
     summary_include_fitness: false          (keeps outcome values out of routine messages)
     backup_dir: 'C:\\Users\\me\\OneDrive\\EvoDevo-backup'
                                             (F10, Windows laptops: where ``ctl backup`` copies the
@@ -397,6 +399,12 @@ def normalize(raw: dict | None) -> dict:
             raise LocalConfigError(f"backup_dir must be a folder path (in single quotes on Windows), "
                                    f"got {backup_dir!r}")
         backup_dir = backup_dir.strip() or None
+    disk_watch = raw.get("disk_watch")
+    if disk_watch is None:
+        disk_watch = []
+    if not isinstance(disk_watch, list) or not all(isinstance(p, str) and p.strip() for p in disk_watch):
+        raise LocalConfigError(f"disk_watch must be a list of folder paths (in single quotes on Windows), "
+                               f"got {disk_watch!r}")
     return {
         "machine_id": machine,
         "owner": owner,
@@ -412,6 +420,7 @@ def normalize(raw: dict | None) -> dict:
         "disk_free_alert_gb": _number(raw, "disk_free_alert_gb", float, 0),
         "summary_include_fitness": fitness,
         "backup_dir": backup_dir,
+        "disk_watch": [p.strip() for p in disk_watch],
     }
 
 
