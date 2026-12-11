@@ -66,8 +66,11 @@
   heat_fallback: alert_only), no power-plan cap and no UAC step. (This script
   changes no Defender setting in any mode.) It registers only the two tasks of
   the current user and stops if Windows refuses them.
-  lab2:
-      powershell -NoProfile -ExecutionPolicy Bypass -File scripts\win\install.ps1 -NoAdmin
+  -EnvScript FILE (3.2a: a machine whose PATH lives in a temporary profile): the
+  tasks and shortcuts run "powershell -NoProfile -ExecutionPolicy Bypass" and
+  dot-source FILE (absolute path) before Python, so they work with only the
+  machine PATH. lab2:
+      powershell -NoProfile -ExecutionPolicy Bypass -File scripts\win\install.ps1 -NoAdmin -EnvScript C:\evodevo\env.ps1
   -Simulate FILE is the test hook (pwsh on any OS): native commands, downloads,
   shortcuts and elevation are recorded instead of run, with answers from FILE.
 
@@ -79,6 +82,7 @@ param(
     [switch]$SkipBuild,
     [switch]$DryRun,
     [switch]$NoAdmin,
+    [string]$EnvScript = "",
     [string]$Simulate = "",
     # Internal: the one elevated step, started by this script through UAC.
     [switch]$ElevatedPart,
@@ -341,6 +345,22 @@ $MachineLogDir = Join-Path $RepoRoot "results\a3\logs\_machine"
 $PowerShellExe = "powershell.exe"
 if ($env:SystemRoot) { $PowerShellExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe" }
 
+# 3.2a: -EnvScript is dot-sourced inside a single-quoted PowerShell string, so no path in it may hold a quote.
+if ($EnvScript) {
+    if (-not [System.IO.Path]::IsPathRooted($EnvScript) -or $EnvScript.Contains("'") -or $RepoRoot.Contains("'")) {
+        Die "-EnvScript must be an absolute path, and it and the repository path must not contain ' (got $EnvScript)"
+    }
+    if (-not (Test-Path -LiteralPath $EnvScript -PathType Leaf)) { Die "-EnvScript $EnvScript does not exist" }
+}
+
+function Task-Exec([string]$Action, [string]$Log) {
+    # (command, arguments) of a user task. 3.2a, with -EnvScript: a hidden PowerShell dot-sources it and runs
+    # python.exe (a console program, so PowerShell and the task wait for it, as for pythonw.exe without it).
+    if (-not $EnvScript) { return @($VenvPythonw, ("`"$Actions`" $Action --log `"$Log`"")) }
+    $inner = ". '$EnvScript'; & '$VenvPython' '$Actions' $Action --log '$Log'; exit `$LASTEXITCODE"
+    return @($PowerShellExe, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"$inner`"")
+}
+
 function Get-Desktop {
     $value = Sim-Value "desktop" ""
     if ($value) { return $value }
@@ -387,8 +407,9 @@ function Task-Settings([string]$TimeLimit, [bool]$Restart) {
 }
 
 function Autoresume-TaskXml([string]$Sid) {
-    $command = Xml-Escape $VenvPythonw
-    $arguments = Xml-Escape ("`"$Actions`" autoresume --log `"" + (Join-Path $MachineLogDir "autoresume.log") + "`"")
+    $exec = Task-Exec "autoresume" (Join-Path $MachineLogDir "autoresume.log")
+    $command = Xml-Escape $exec[0]
+    $arguments = Xml-Escape $exec[1]
     $cwd = Xml-Escape $RepoRoot
     $settings = Task-Settings "PT30M" $false
     return @"
@@ -415,8 +436,9 @@ $settings
 
 function Backup-TaskXml([string]$Sid) {
     # F10: daily at $BackupAt local time; StartWhenAvailable runs a missed backup at the next start.
-    $command = Xml-Escape $VenvPythonw
-    $arguments = Xml-Escape ("`"$Actions`" backup --log `"" + (Join-Path $MachineLogDir "backup_task.log") + "`"")
+    $exec = Task-Exec "backup" (Join-Path $MachineLogDir "backup_task.log")
+    $command = Xml-Escape $exec[0]
+    $arguments = Xml-Escape $exec[1]
     $cwd = Xml-Escape $RepoRoot
     $settings = Task-Settings "PT4H" $false
     return @"
@@ -521,6 +543,9 @@ function Set-TaskSddl([string]$Name, [string]$Sddl) {
 function New-Shortcut([string]$Name, [string]$Action) {
     $path = Join-Path (Get-Desktop) "$Name.lnk"
     $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$Button`" -Action $Action"
+    if ($EnvScript) {  # 3.2a: the same, after dot-sourcing the environment file
+        $arguments = "-NoProfile -ExecutionPolicy Bypass -Command `". '$EnvScript'; & '$Button' -Action $Action`""
+    }
     if ($Recording) {
         Record "shortcut" "$path -> $PowerShellExe $arguments"
         if ($Sim) { Set-Content -LiteralPath $path -Value "$PowerShellExe $arguments" -Encoding ASCII }
