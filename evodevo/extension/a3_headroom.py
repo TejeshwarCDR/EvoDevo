@@ -142,7 +142,10 @@ def journal_cells(campaign_dir, task: str, stage: str, workers: int) -> dict:
             times = metrics.get(unit["key"]) or {}
             left = times.get("started_at") or min(t["began"] for t in timed)
             right = times.get("ended_at") or max(t["ended"] for t in timed)
-            if stage == "main":  # a re-evaluation is a few waves: its whole makespan is its rate
+            # LAB2-W2: a single wave (no training began after another had ended), such as a calibration, has no
+            # steady state; like a re-evaluation, its whole makespan is its rate. A multi-wave block never meets this.
+            single_wave = max(t["began"] for t in timed) < min(t["ended"] for t in timed)
+            if stage == "main" and not single_wave:  # a re-evaluation is a few waves: its whole makespan is its rate
                 window = times.get("steady_state_window") or {}
                 span = right - left
                 left, right = (window.get("start", left + STEADY_FROM * span),
