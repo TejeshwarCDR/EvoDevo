@@ -21,7 +21,7 @@ amendment3:
       step: 15
     format_version: 2
     grid_decisions: docs/campaign_prep/a3/A3_GRID_DECISIONS.json
-    launch_profile: wsl
+    launch_profile: windows
     lock_hash: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
     machine: lab2
     pending_phases:
