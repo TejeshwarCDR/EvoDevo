@@ -58,6 +58,16 @@
 
   -SkipBuild skips step 2 (re-create tasks, shortcuts and the power setting only).
   -DryRun prints every action and changes nothing (no UAC prompt).
+
+  -NoAdmin (3.2a, lab2: an account without administrator rights) never asks for
+  them: no Build Tools or CMake check, no EvoGym build (it installs the PyPI
+  evogym 2.0.0 cp310 win_amd64 wheel, sha256-pinned, whose non-compiled files are
+  those of f63c649c), no sensors task, LibreHardwareMonitor or PawnIO (set
+  heat_fallback: alert_only), no power-plan cap and no UAC step. (This script
+  changes no Defender setting in any mode.) It registers only the two tasks of
+  the current user and stops if Windows refuses them.
+  lab2:
+      powershell -NoProfile -ExecutionPolicy Bypass -File scripts\win\install.ps1 -NoAdmin
   -Simulate FILE is the test hook (pwsh on any OS): native commands, downloads,
   shortcuts and elevation are recorded instead of run, with answers from FILE.
 
@@ -68,6 +78,7 @@ param(
     [switch]$Uninstall,
     [switch]$SkipBuild,
     [switch]$DryRun,
+    [switch]$NoAdmin,
     [string]$Simulate = "",
     # Internal: the one elevated step, started by this script through UAC.
     [switch]$ElevatedPart,
@@ -87,6 +98,9 @@ $TorchPin = "torch==2.14.0+cpu"
 $TorchIndex = "https://download.pytorch.org/whl/cpu"
 $EvoGymUrl = "https://github.com/EvolutionGym/evogym.git"
 $EvoGymCommit = "f63c649c688adda1accad5f86731aad96606388a"
+# 3.2a (-NoAdmin): the PyPI wheel, checked by pip against this sha256 (LAB2-W1 compared its files with f63c649c).
+$EvoGymWheelPin = "evogym==2.0.0"
+$EvoGymWheelSha256 = "e2c27e78f2bf90c151b8a7737d2ddfda6fbded74ac799fa8e4c84f7d51764c63"
 $EvoGymSubmodules = @(
     @{ Path = "evogym/simulator/externals/pybind11"; Commit = "bcb6d63c" },
     @{ Path = "evogym/simulator/externals/glfw"; Commit = "df8d7bc8" },
@@ -843,7 +857,8 @@ if ($Uninstall) {
     Remove-Task $AutoresumeTask
     Step "Scheduled task '$BackupTask'"
     Remove-Task $BackupTask
-    [void](Invoke-Elevated $User.Sid $User.Name $false)
+    if ($NoAdmin) { Info "-NoAdmin: no elevated part to undo (nothing elevated was installed)" }
+    else { [void](Invoke-Elevated $User.Sid $User.Name $false) }
     Write-Host ""
     Write-Host "UNINSTALL DONE. The repository, .venv, results and the PawnIO driver are untouched." -ForegroundColor Green
     Write-Host "A running campaign was not stopped (use the Stop for OA shortcut before uninstalling, next time)."
@@ -875,6 +890,9 @@ if (Test-Tool "git") {
 $vswhere = ""
 if (${env:ProgramFiles(x86)}) { $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe" }
 $vsPath = ""
+if ($NoAdmin) {
+    Info "-NoAdmin: Visual Studio Build Tools and CMake are not needed (EvoGym comes from the pinned PyPI wheel)"
+} else {
 if ($Sim) {
     $vsPath = [string](Sim-Value "vs_path" "")
 } elseif ($vswhere -and (Test-Path -LiteralPath $vswhere)) {
@@ -883,6 +901,7 @@ if ($Sim) {
 }
 if ($vsPath) { Ok "Visual Studio 2022 C++ build tools: $vsPath" } else { Missing "Visual Studio 2022 Build Tools with C++ (MSVC v143)" $Winget["vs"] }
 if (Test-Tool "cmake") { Ok "cmake: $((Invoke-Native 'cmake' @('--version') -AllowFail).Out.Split("`n")[0])" } else { Missing "CMake" $Winget["cmake"] }
+}
 if (Test-Tool "uv") { Ok "uv: $((Invoke-Native 'uv' @('--version') -AllowFail).Out.Trim())" } else { Missing "uv" $Winget["uv"] }
 if ($script:Problems.Count -gt 0) {
     Write-Host ""
@@ -937,7 +956,14 @@ if ($SkipBuild) {
         [void](Invoke-Native $VenvPython @("-m", "pip", "install", "--disable-pip-version-check", "--no-deps",
             "-r", $Manifest) -Changes)
         $evoVersion = (Invoke-Native $VenvPython @("-c", "import importlib.metadata as m; print(m.version('evogym'))") -AllowFail)
-        if ($evoVersion.Code -ne 0 -or $evoVersion.Out.Trim() -ne "2.0.0") {
+        if (($evoVersion.Code -ne 0 -or $evoVersion.Out.Trim() -ne "2.0.0") -and $NoAdmin) {
+            Step "2d. EvoGym 2.0.0 from the pinned PyPI wheel (-NoAdmin: nothing is built)"
+            $pinFile = Join-Path ([System.IO.Path]::GetTempPath()) "evodevo_evogym_wheel.txt"
+            Write-File $pinFile "$EvoGymWheelPin --hash=sha256:$EvoGymWheelSha256`n"
+            [void](Invoke-Native $VenvPython @("-m", "pip", "install", "--disable-pip-version-check", "--no-deps",
+                "--only-binary=:all:", "--require-hashes", "-r", $pinFile) -Changes)
+            Ok "evogym 2.0.0 installed from the PyPI wheel (sha256 $EvoGymWheelSha256)"
+        } elseif ($evoVersion.Code -ne 0 -or $evoVersion.Out.Trim() -ne "2.0.0") {
             Step "2d. Build EvoGym 2.0.0 (several minutes)"
             $devShell = $vsPath.TrimEnd("\") + "\Common7\Tools\Launch-VsDevShell.ps1"
             $wheels = "C:\evodevo\wheels"
@@ -977,12 +1003,13 @@ exit `$LASTEXITCODE
 # 3. the user task and shortcuts ------------------------------------------------------------------------
 Step "3. Scheduled task '$AutoresumeTask' (you, at logon and every 30 minutes)"
 Ensure-Dir $MachineLogDir
-$needElevatedUserTask = Test-Elevated
+$needElevatedUserTask = (Test-Elevated) -and -not $NoAdmin
 if ($needElevatedUserTask) {
     Info "this window is elevated; task XML will be written to the protected folder"
 } else {
     $reg = Register-Task $AutoresumeTask (Autoresume-TaskXml $User.Sid)
-    if ($reg.Code -eq 0) { Ok "registered: pythonw.exe evodevo_actions.py autoresume (log results\a3\logs\_machine\autoresume.log)" }
+    if ($reg.Code -eq 0) { Ok "registered: evodevo_actions.py autoresume (log results\a3\logs\_machine\autoresume.log)" }
+    elseif ($NoAdmin) { Die "Windows refused '$AutoresumeTask' without administrator rights ($($reg.Out.Trim())); -NoAdmin has no elevated step" }
     else {
         Warn "registering it without administrator rights failed ($($reg.Out.Trim())); the elevated step registers it"
         $needElevatedUserTask = $true
@@ -993,7 +1020,8 @@ if ($needElevatedUserTask) {
     Info "registered by the elevated step, with '$AutoresumeTask'"
 } else {
     $reg = Register-Task $BackupTask (Backup-TaskXml $User.Sid)
-    if ($reg.Code -eq 0) { Ok "registered: pythonw.exe evodevo_actions.py backup (log results\a3\logs\backup.log)" }
+    if ($reg.Code -eq 0) { Ok "registered: evodevo_actions.py backup (log results\a3\logs\backup.log)" }
+    elseif ($NoAdmin) { Die "Windows refused '$BackupTask' without administrator rights ($($reg.Out.Trim())); -NoAdmin has no elevated step" }
     else {
         Warn "registering it without administrator rights failed ($($reg.Out.Trim())); the elevated step registers it"
         $needElevatedUserTask = $true
@@ -1004,8 +1032,14 @@ Step "4. Desktop shortcuts"
 foreach ($name in $Shortcuts.Keys) { New-Shortcut $name $Shortcuts[$name] }
 Ok ("on " + (Get-Desktop) + ": " + (($Shortcuts.Keys | ForEach-Object { $_ }) -join ", "))
 
-Step "5. Administrator part (one UAC prompt)"
-[void](Invoke-Elevated $User.Sid $User.Name $needElevatedUserTask)
+if ($NoAdmin) {
+    Step "5. Administrator part: skipped (-NoAdmin)"
+    Info "not installed: the '$SensorsTask' task, LibreHardwareMonitor and PawnIO (no CPU temperature), the power-plan cap"
+    Info "set heat_fallback: alert_only, rest_every_minutes: 0 and workers_day = workers_night in campaign.local.yaml"
+} else {
+    Step "5. Administrator part (one UAC prompt)"
+    [void](Invoke-Elevated $User.Sid $User.Name $needElevatedUserTask)
+}
 
 Write-Host ""
 Write-Host "SETUP DONE." -ForegroundColor Green
