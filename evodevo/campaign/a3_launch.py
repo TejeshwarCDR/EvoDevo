@@ -522,6 +522,23 @@ def check_schedule(config_path, zone, now=None, rehearsal=False):
     return "INFO", "; ".join(parts)
 
 
+def check_power_throttling():
+    """3.2a (LAB2-W2): Windows 11 power throttling (EcoQoS) held hidden BELOW_NORMAL workers to ~0.4 core each.
+    The launcher (scheduler, watchdog) and the pool (workers) opt every low-priority process out; warn when
+    this machine refuses the opt-out."""
+    result = platform_process.power_throttling_off()
+    if result != "off":
+        return "WARN", f"power throttling: cannot be turned off ({result}); workers may run at about 0.4 core each"
+    from evodevo.platform import winapi
+    try:
+        control, state = winapi.power_throttling_state()
+    except (OSError, platform_base.PlatformError) as exc:
+        return "WARN", f"power throttling: state unreadable ({exc})"
+    if not control & winapi.PROCESS_POWER_THROTTLING_EXECUTION_SPEED or state & winapi.PROCESS_POWER_THROTTLING_EXECUTION_SPEED:
+        return "WARN", f"power throttling: still active (control {control}, state {state}); workers may run slowly"
+    return "PASS", "power throttling (EcoQoS): off for the scheduler, workers and watchdog (opt-out verified here)"
+
+
 def run_checklist(args, *, python=None, checks=None, out=print) -> int:
     python = python or sys.executable
     try:
@@ -547,6 +564,7 @@ def run_checklist(args, *, python=None, checks=None, out=print) -> int:
         ]
         if args.profile == WINDOWS_PROFILE:
             checks.insert(1, lambda: check_line_endings(args.config))
+            checks.append(check_power_throttling)  # 3.2a (LAB2-W2)
         # F10: the block-start rule needs measured throughput; CPU-time headroom is warned. OPS: the throughput
         # check on every profile (a lab campaign without it would stop as a laptop's does).
         governor = governor_check(args)

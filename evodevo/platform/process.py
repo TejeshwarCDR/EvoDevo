@@ -270,6 +270,19 @@ def process_state(pid, *, runner=subprocess.run) -> str | None:
 
 # --- priority and CPU time ----------------------------------------------------------------------
 
+def power_throttling_off(pid=None) -> str:
+    """Windows (3.2a, LAB2-W2): opt a process (default: this one) out of power throttling (EcoQoS).
+
+    Never raises: "off", "failed: ..." or "n/a" (not Windows). Timing only, never what a process computes."""
+    if not base.is_windows():
+        return "n/a"
+    try:
+        winapi.disable_power_throttling(pid)
+        return "off"
+    except Exception as exc:  # noqa: BLE001 -- best effort; never stops a worker or a launch
+        return f"failed: {exc}"
+
+
 def apply_priority(level: str) -> dict:
     """Lower this process's priority. "low": BELOW_NORMAL on Windows, nice 10 on POSIX.
 
@@ -282,6 +295,7 @@ def apply_priority(level: str) -> dict:
     try:
         if base.is_windows():
             winapi.set_current_priority_below_normal()
+            power_throttling_off()  # 3.2a (LAB2-W2): else Windows 11 throttles a low-priority worker to ~0.4 core
             return {"level": "low", "applied": True, "windows_priority_class": "BELOW_NORMAL"}
         current = os.getpriority(os.PRIO_PROCESS, 0)
         if current < POSIX_LOW_NICE:
@@ -382,6 +396,8 @@ def start_detached(argv, *, cwd, env=None, log_path, priority: str = "normal", p
                 # The caller's job forbids breakaway; the child then stays in that job.
                 process = popen(list(argv), creationflags=windows_creation_flags(priority, breakaway=False),
                                 **kwargs)
+            if priority == "low" and popen is subprocess.Popen:  # 3.2a (LAB2-W2): scheduler, watchdog (a real start)
+                power_throttling_off(process.pid)
         else:
             process = popen(list(argv), start_new_session=True, **kwargs)
     return process.pid

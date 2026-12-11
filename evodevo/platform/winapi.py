@@ -33,6 +33,10 @@ CREATE_NO_WINDOW = 0x08000000
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
 RELATION_PROCESSOR_CORE = 0
+PROCESS_SET_INFORMATION = 0x0200
+PROCESS_POWER_THROTTLING = 4               # PROCESS_INFORMATION_CLASS ProcessPowerThrottling
+PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1
+PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1
 
 
 class _BasicLimit(ctypes.Structure):
@@ -61,6 +65,10 @@ class _MemoryStatusEx(ctypes.Structure):
                 ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
                 ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
                 ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+
+class _PowerThrottling(ctypes.Structure):
+    _fields_ = [("Version", ctypes.c_uint32), ("ControlMask", ctypes.c_uint32), ("StateMask", ctypes.c_uint32)]
 
 
 class _PowerStatus(ctypes.Structure):
@@ -94,6 +102,8 @@ def _kernel32():
         "SetThreadExecutionState": (DWORD, [DWORD]),
         "GetTickCount64": (ctypes.c_ulonglong, []),
         "GlobalMemoryStatusEx": (BOOL, [ctypes.POINTER(_MemoryStatusEx)]),
+        "SetProcessInformation": (BOOL, [HANDLE, ctypes.c_int, ctypes.c_void_p, DWORD]),
+        "GetProcessInformation": (BOOL, [HANDLE, ctypes.c_int, ctypes.c_void_p, DWORD]),
     }
     for name, (restype, argtypes) in signatures.items():
         function = getattr(k, name)
@@ -187,6 +197,46 @@ def set_current_priority_below_normal() -> None:
     k = _kernel32()
     if not k.SetPriorityClass(k.GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS):
         raise _error("SetPriorityClass")
+
+
+def _throttling_handle(k, pid, access):
+    if pid is None:
+        return k.GetCurrentProcess(), False
+    handle = k.OpenProcess(access, False, int(pid))
+    if not handle:
+        raise _error("OpenProcess")
+    return handle, True
+
+
+def disable_power_throttling(pid=None) -> None:
+    """3.2a (LAB2-W2): opt a process (default: this one) out of Windows power throttling (EcoQoS).
+
+    Windows 11 throttles hidden BELOW_NORMAL processes by its own heuristic: on lab2, 22 such workers got
+    about 0.4 core each. Explicitly turning execution-speed throttling off gives each a full core. It
+    changes only how fast a process runs, never what it computes."""
+    k = _kernel32()
+    handle, close = _throttling_handle(k, pid, PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION)
+    try:
+        state = _PowerThrottling(PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, 0)
+        if not k.SetProcessInformation(handle, PROCESS_POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state)):
+            raise _error("SetProcessInformation")
+    finally:
+        if close:
+            k.CloseHandle(handle)
+
+
+def power_throttling_state(pid=None) -> tuple:
+    """(ControlMask, StateMask) of a process's power throttling; (1, 0) = explicitly off."""
+    k = _kernel32()
+    handle, close = _throttling_handle(k, pid, PROCESS_QUERY_LIMITED_INFORMATION)
+    try:
+        state = _PowerThrottling(PROCESS_POWER_THROTTLING_CURRENT_VERSION, 0, 0)
+        if not k.GetProcessInformation(handle, PROCESS_POWER_THROTTLING, ctypes.byref(state), ctypes.sizeof(state)):
+            raise _error("GetProcessInformation")
+        return int(state.ControlMask), int(state.StateMask)
+    finally:
+        if close:
+            k.CloseHandle(handle)
 
 
 def process_cpu_seconds(pid: int) -> float:
