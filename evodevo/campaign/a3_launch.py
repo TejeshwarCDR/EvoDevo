@@ -158,7 +158,9 @@ def production_environment(design, notifier):
         compatible = system == "Darwin" and arch in {"arm64", "aarch64"}
     else:
         windows_laptop = design.get("format_version") == 2 and machine_id in {"acer", "msi", "lenovo"}
-        compatible = arch in {"x86_64", "amd64"} and system == ("Windows" if windows_laptop else "Linux")
+        # 3.2a: a plan derived with launch profile windows (lab2: no admin, WSL impossible) runs natively on Windows.
+        windows_plan = windows_laptop or design.get("launch_profile") == WINDOWS_PROFILE
+        compatible = arch in {"x86_64", "amd64"} and system == ("Windows" if windows_plan else "Linux")
     if not compatible:
         problems.append(f"A3 machine {machine_id!r} cannot run on {system} {arch}")
     if notifier.get("machine_id") != machine_id:
