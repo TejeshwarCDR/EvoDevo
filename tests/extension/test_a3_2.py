@@ -148,7 +148,7 @@ def test_committed_plans_pass_check(machine):
     assert plan.config_hash == record["plan_hash"] and record["label"] == "PRODUCTION"
     design = plan.amendment3["design"]
     assert plan.amendment3["stop_dispatch_at"] == STOP and set(design["unit_cutoffs"].values()) == {STOP}
-    assert design["launch_profile"] == {"lab": "lab", "lab2": "wsl"}[machine]
+    assert design["launch_profile"] == {"lab": "lab", "lab2": "windows"}[machine]  # 3.2a: lab2 native Windows
 
 
 def test_the_lab_plan_runs_e2_in_priority_order_with_its_stages():
@@ -437,7 +437,7 @@ def test_the_launcher_refuses_another_profile(tmp_path):
     from types import SimpleNamespace
     config = str(a3_alloc.paths("lab2")[0])
     status, text = a3_launch.check_config(SimpleNamespace(config=config, profile="linux"), "python")
-    assert status == "FAIL" and "wsl profile" in text
+    assert status == "FAIL" and "windows profile" in text
     assert a3_launch.launch_profile(tmp_path / "none.yaml") is None
 
 

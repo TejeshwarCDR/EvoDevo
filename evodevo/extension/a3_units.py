@@ -36,7 +36,8 @@ MACHINES = {
     "msi": {"architecture": "x86_64", "os": "Windows", "executor": True},
     "acer": {"architecture": "x86_64", "os": "Windows", "executor": True},
     "lenovo": {"architecture": "x86_64", "os": "Windows", "executor": True},
-    # Amendment 3.2 b: a Windows host whose experiments run in WSL2 Ubuntu.
+    # Amendment 3.2 b: a Windows host whose experiments run in WSL2 Ubuntu. 3.2a (logistics): lab2 runs native
+    # Windows instead (no admin, WSL impossible); this registered entry (in A3_UNITS.json) is left as it was.
     "lab2": {"architecture": "x86_64", "os": "Linux", "executor": True},
     "mac": {"architecture": "arm64", "os": "macOS", "executor": False},
 }
@@ -45,7 +46,8 @@ SLOT_LABELS = {"carrying": "Carrier", "pushing": "Pusher"}
 # Units that train a finished run's champion again; each belongs to the run in its ``requires``.
 CHAMPION_KINDS = ("reevaluation", "robustness")
 FROM_CAPACITY = "from capacity"
-LAUNCH_PROFILES = {"lab": "lab", "lab2": "wsl"}  # Amendment 3.2 (b)
+# Amendment 3.2 (b); 3.2a (logistics): lab2 runs native Windows: no admin, WSL impossible.
+LAUNCH_PROFILES = {"lab": "lab", "lab2": "windows"}
 # D6 cap (rules.BUDGET_CAP) and D16's largest K: the bounds of a "from screen" unit.
 SCREEN_BUDGET_CAP = 1_500_000
 SCREEN_K_MAX = 2
