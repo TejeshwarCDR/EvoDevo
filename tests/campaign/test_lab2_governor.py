@@ -25,13 +25,14 @@ def test_a_windows_desktop_without_a_sensor_wants_alert_only_and_no_rest_breaks(
     local = tmp_path / "local.yaml"
     args = SimpleNamespace(local_config=str(local), workers=22, profile="windows",
                            config=str(a3_alloc.paths("lab2")[0]))
-    local.write_text("machine_id: lab2\n")  # the laptop defaults
+    # enabled: true as the real default (tests/conftest.py turns the governor off for the suite)
+    local.write_text("machine_id: lab2\ngovernor: {enabled: true}\n")  # otherwise the laptop defaults
     status, text = a3_launch.governor_check(args)()
     assert status == "WARN" and "2 worker(s) 09:00-23:00" in text
     assert "workers_day and workers_night" in text and "rest_every_minutes: 0" in text
     assert "heat_fallback: alert_only" in text
-    local.write_text("machine_id: lab2\ngovernor: {workers_day: 22, workers_night: 22, rest_every_minutes: 0, "
-                     "heat_fallback: alert_only}\n")
+    local.write_text("machine_id: lab2\ngovernor: {enabled: true, workers_day: 22, workers_night: 22, "
+                     "rest_every_minutes: 0, heat_fallback: alert_only}\n")
     status, text = a3_launch.governor_check(args)()
     assert status == "INFO" and "22 worker(s) 09:00-23:00 and 22 otherwise, of 22" in text
     assert text.endswith("without a temperature: alert only")
