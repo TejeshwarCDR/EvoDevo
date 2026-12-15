@@ -211,6 +211,11 @@ def projection(plan, rate, start: float, evaluations=None) -> list:
             p = pendings[unit.key]
             key, task, grid, steps = unit.key, p["primary"], p["grid"], p["ppo_timesteps"]
             count = evaluations * len(p["arms"]) * len(p["seeds"]) * p["ppo_seeds"]
+        elif any("source_campaign" in s for s in unit.sources):
+            # Amendment 3.3 (b): a post-run stage over another campaign's runs (every champion counted).
+            key, task, steps = unit.stage_id, unit.task, unit.budget
+            grid = unit.sources[0].get("grid") or 5
+            count = unit.n * sum(len(s["arms"]) * len(s["seeds"]) for s in unit.sources)
         else:
             source = [phases[s["phase"]] for s in unit.sources]
             key, task, steps = unit.stage_id, unit.task, unit.budget

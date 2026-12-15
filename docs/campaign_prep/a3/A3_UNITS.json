@@ -42,7 +42,7 @@
   "note": "GENERATED; do not edit by hand.",
   "registration": {
     "path": "docs/campaign_prep/a3/a3_registration.json",
-    "sha256": "ec0c9273de529466b7a157f5be38d0c8e25c4e7e3fe44e5a4758f23f1a41f317"
+    "sha256": "abaac8062bf8d37e0d2ccefce53f3188388b6eecbd105859dc5db356b302ad5e"
   },
   "units": [
     {
@@ -3650,6 +3650,2066 @@
       "start_if_p95_finish_by": "2026-12-25T18:00:00+05:30",
       "task": "Walker-v0",
       "tier": "core"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "evaluations x K (every evaluation a distinct valid training)",
+        "ppo_steps_upper_bound": 200000000,
+        "trainings_upper_bound": 200
+      },
+      "evaluation_budget": 200,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "U-Walker-direct_v-s5",
+      "kind": "run",
+      "pool": "E2|Walker-v0|g5",
+      "ppo": {
+        "K": 1,
+        "aggregation": "max",
+        "timesteps": 1000000
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [],
+      "seed": 5,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "evaluations x K (every evaluation a distinct valid training)",
+        "ppo_steps_upper_bound": 200000000,
+        "trainings_upper_bound": 200
+      },
+      "evaluation_budget": 200,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "U-Walker-direct_v-s6",
+      "kind": "run",
+      "pool": "E2|Walker-v0|g5",
+      "ppo": {
+        "K": 1,
+        "aggregation": "max",
+        "timesteps": 1000000
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [],
+      "seed": 6,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "evaluations x K (every evaluation a distinct valid training)",
+        "ppo_steps_upper_bound": 200000000,
+        "trainings_upper_bound": 200
+      },
+      "evaluation_budget": 200,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "U-Walker-direct_v-s7",
+      "kind": "run",
+      "pool": "E2|Walker-v0|g5",
+      "ppo": {
+        "K": 1,
+        "aggregation": "max",
+        "timesteps": 1000000
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [],
+      "seed": 7,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "evaluations x K (every evaluation a distinct valid training)",
+        "ppo_steps_upper_bound": 200000000,
+        "trainings_upper_bound": 200
+      },
+      "evaluation_budget": 200,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "U-Walker-direct_v-s8",
+      "kind": "run",
+      "pool": "E2|Walker-v0|g5",
+      "ppo": {
+        "K": 1,
+        "aggregation": "max",
+        "timesteps": 1000000
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [],
+      "seed": 8,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "evaluations x K (every evaluation a distinct valid training)",
+        "ppo_steps_upper_bound": 200000000,
+        "trainings_upper_bound": 200
+      },
+      "evaluation_budget": 200,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "U-Walker-direct_v-s9",
+      "kind": "run",
+      "pool": "E2|Walker-v0|g5",
+      "ppo": {
+        "K": 1,
+        "aggregation": "max",
+        "timesteps": 1000000
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [],
+      "seed": 9,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 10000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "R-Walker-direct_v-s5",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1000000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s5"
+      ],
+      "seed": 5,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 10000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "R-Walker-direct_v-s6",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1000000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s6"
+      ],
+      "seed": 6,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 10000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "R-Walker-direct_v-s7",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1000000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s7"
+      ],
+      "seed": 7,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 10000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "R-Walker-direct_v-s8",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1000000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s8"
+      ],
+      "seed": 8,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 10000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "R-Walker-direct_v-s9",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1000000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s9"
+      ],
+      "seed": 9,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6000000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "B-Walker-direct_v-s5",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2000000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s5"
+      ],
+      "seed": 5,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6000000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "B-Walker-direct_v-s6",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2000000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s6"
+      ],
+      "seed": 6,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6000000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "B-Walker-direct_v-s7",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2000000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s7"
+      ],
+      "seed": 7,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6000000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "B-Walker-direct_v-s8",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2000000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s8"
+      ],
+      "seed": 8,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6000000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E2",
+      "grid": 5,
+      "id": "B-Walker-direct_v-s9",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E2|Walker-v0|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2000000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E2 Walker-v0 s5-9",
+        "rank": 5
+      },
+      "requires": [
+        "U-Walker-direct_v-s9"
+      ],
+      "seed": 9,
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Walker-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-nca-s0",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s0"
+      ],
+      "seed": 0,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-rule_based-s0",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s0"
+      ],
+      "seed": 0,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct-s0",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s0"
+      ],
+      "seed": 0,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct_v-s0",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s0"
+      ],
+      "seed": 0,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-nca-s1",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s1"
+      ],
+      "seed": 1,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-rule_based-s1",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s1"
+      ],
+      "seed": 1,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct-s1",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s1"
+      ],
+      "seed": 1,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct_v-s1",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s1"
+      ],
+      "seed": 1,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-nca-s2",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s2"
+      ],
+      "seed": 2,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-rule_based-s2",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s2"
+      ],
+      "seed": 2,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct-s2",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s2"
+      ],
+      "seed": 2,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct_v-s2",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s2"
+      ],
+      "seed": 2,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-nca-s3",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s3"
+      ],
+      "seed": 3,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-rule_based-s3",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s3"
+      ],
+      "seed": 3,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct-s3",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s3"
+      ],
+      "seed": 3,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct_v-s3",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s3"
+      ],
+      "seed": 3,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-nca-s4",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s4"
+      ],
+      "seed": 4,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-rule_based-s4",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s4"
+      ],
+      "seed": 4,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct-s4",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s4"
+      ],
+      "seed": 4,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 11000000,
+        "trainings_upper_bound": 10
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "R-Pusher-direct_v-s4",
+      "kind": "reevaluation",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|reevaluation",
+      "ppo": {
+        "seed_base": 20261101,
+        "timesteps": 1100000,
+        "trainings": 10
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s4"
+      ],
+      "seed": 4,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-nca-s0",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s0"
+      ],
+      "seed": 0,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-rule_based-s0",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s0"
+      ],
+      "seed": 0,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct-s0",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s0"
+      ],
+      "seed": 0,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct_v-s0",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s0"
+      ],
+      "seed": 0,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-nca-s1",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s1"
+      ],
+      "seed": 1,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-rule_based-s1",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s1"
+      ],
+      "seed": 1,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct-s1",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s1"
+      ],
+      "seed": 1,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct_v-s1",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s1"
+      ],
+      "seed": 1,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-nca-s2",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s2"
+      ],
+      "seed": 2,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-rule_based-s2",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s2"
+      ],
+      "seed": 2,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct-s2",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s2"
+      ],
+      "seed": 2,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct_v-s2",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s2"
+      ],
+      "seed": 2,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-nca-s3",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s3"
+      ],
+      "seed": 3,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-rule_based-s3",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s3"
+      ],
+      "seed": 3,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct-s3",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s3"
+      ],
+      "seed": 3,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct_v-s3",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s3"
+      ],
+      "seed": 3,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "nca",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-nca-s4",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-nca-s4"
+      ],
+      "seed": 4,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "rule_based",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-rule_based-s4",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-rule_based-s4"
+      ],
+      "seed": 4,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct-s4",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct-s4"
+      ],
+      "seed": 4,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
+    },
+    {
+      "allowed_architectures": {
+        "arm64": "whole_task_only",
+        "x86_64": "pooled"
+      },
+      "arm": "direct_v",
+      "block": null,
+      "cutoff": "2026-12-29T18:00:00+05:30",
+      "estimated_cost": {
+        "basis": "trainings per champion",
+        "ppo_steps_upper_bound": 6600000,
+        "trainings_upper_bound": 3
+      },
+      "evaluation_budget": null,
+      "experiment": "E3",
+      "grid": 5,
+      "id": "B-Pusher-direct_v-s4",
+      "kind": "robustness",
+      "label": "EXPLORATORY",
+      "pool": "E3|Pusher|g5|robustness",
+      "ppo": {
+        "seed_base": 20261201,
+        "timesteps": 2200000,
+        "trainings": 3
+      },
+      "priority": {
+        "label": "E3 Pusher post-run",
+        "rank": 6
+      },
+      "requires": [
+        "U-Pusher-direct_v-s4"
+      ],
+      "seed": 4,
+      "slot": "pushing",
+      "start_if_p95_finish_by": "2026-12-29T18:00:00+05:30",
+      "task": "Pusher-v0",
+      "tier": "3.3"
     }
   ]
 }

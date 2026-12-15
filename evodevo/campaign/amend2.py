@@ -173,6 +173,10 @@ def champions_for_stage(stage: dict, plan: dict, root, repo_root: Path | None = 
                     out.append(_champion_from_run(run_dir, phase["task"], arm, seed, budgets[(arm, seed)],
                                                   campaign_id, own_commit, "campaign", source["phase"], grid,
                                                   valid_first=bool(plan.get("amendment3"))))
+        elif "source_campaign" in source:
+            # Amendment 3.3 (b): a stand-alone post-run campaign; champions of another campaign, as locked.
+            from . import post_run
+            out.extend(post_run.stage_champions(stage, source, plan, root))
         else:
             original = spec["original_campaign"]
             base = resolve_repo_path(original["path"]) if repo_root is None else repo_root / original["path"]

@@ -34,18 +34,33 @@ A2_ROW_KEYS = set("""arm body_hash budget campaign_id champion_eval_index champi
     wall_time_s""".split())
 
 
+def ledger_at_revision_6():
+    """The committed ledger as Amendment 3.2 left it (revision 6): Amendment 3.3's revision 7 and its units removed
+    (tests/extension/test_a3_3.py covers them)."""
+    value = json.loads(a3_ledger.LEDGER_PATH.read_text(encoding="utf-8"))
+    units = {}
+    for unit_id, entry in value["units"].items():
+        history = [h for h in entry["history"] if h["rev"] <= 6]
+        if history:
+            units[unit_id] = {**entry, "history": history, "state": history[-1]["state"],
+                              "order": history[-1].get("order")}
+    return {**value, "units": units}
+
+
 @pytest.fixture
-def world(tmp_path):
-    ledger_path = tmp_path / "A3_LEDGER.json"
-    ledger_path.write_bytes(a3_ledger.LEDGER_PATH.read_bytes())
+def world(tmp_path, registration_3_2):
+    units_path, ledger_path = tmp_path / "A3_UNITS.json", tmp_path / "A3_LEDGER.json"
+    a3_units.write(units_path)
+    a3_ledger.save(ledger_at_revision_6(), ledger_path)
     local = tmp_path / "campaign.local.yaml"
     local.write_text(LOCAL.format(machine="lab2", pusher=1))
-    return {"tmp": tmp_path, "ledger_path": ledger_path, "units": a3_units.load(), "out": tmp_path / "generated",
-            "local": local}
+    return {"tmp": tmp_path, "ledger_path": ledger_path, "units_path": units_path, "units": a3_units.load(units_path),
+            "out": tmp_path / "generated", "local": local}
 
 
 def kwargs(world, **extra):
-    return {"ledger_path": world["ledger_path"], "output_root": world["out"], "commit": "test-commit", **extra}
+    return {"units_path": world["units_path"], "ledger_path": world["ledger_path"], "output_root": world["out"],
+            "commit": "test-commit", **extra}
 
 
 def ledger(world):
@@ -58,10 +73,16 @@ def epoch(text):
 
 # --- units and ledger -----------------------------------------------------------------------------
 
-def test_the_committed_units_match_the_registration_and_carry_tiers():
+def test_the_committed_units_match_the_registration_and_carry_tiers(tmp_path):
     assert a3_units.check() == []
-    units = a3_units.by_id(a3_units.load())
+    # The 3.2 units, as generated from the registration without its "3.3" section (3.3: test_a3_3.py).
+    registration = json.loads(a3_units.REGISTRATION.read_text(encoding="utf-8"))
+    registration.pop("3.3")
+    path = tmp_path / "a3_registration.json"
+    path.write_text(json.dumps(registration), encoding="utf-8")
+    units = a3_units.by_id(a3_units.generate(path))
     assert len(units) == 99
+    assert {u["id"]: u for u in a3_units.load()["units"] if u["id"] in units} == units
     for k in range(10):
         tier, by = ("core", CORE) if k < 5 else ("extension", STOP)
         for letter in "URB":
@@ -88,13 +109,16 @@ def test_the_committed_ledger_is_revision_6_with_a_reason_for_every_change():
     value = a3_ledger.load(units=units)
     assert a3_ledger.revision(value) >= 6
     assert value["units_sha256"] == a3_transfer._sha(a3_units.UNITS_PATH.read_bytes())
-    state = {u: a3_ledger.state_at(value, u, 6)[0] for u in value["units"]}
+    state = {u: a3_ledger.state_at(value, u, 6)[0] for u, e in value["units"].items()
+             if e["history"][0]["rev"] <= 6}  # units added by Amendment 3.3 enter at revision 7
     assert state["S-Pusher"] == "done:msi" and state["S-Carrier"] == "done:acer"
     assert {s for u, s in state.items() if u.startswith("U-Carrier-")} == {"not_run"}
     assert {s for u, s in state.items() if u.startswith("U-Walker7x7-")} == {"withdrawn"}
     assert {s for u, s in state.items() if u.startswith("U-Pusher-")} == {"assigned:lab2"}
     assert {s for u, s in state.items() if "-UpStepper-" in u or u[1:].startswith("-Walker-")} == {"assigned:lab"}
     for unit_id, entry in value["units"].items():
+        if entry["history"][0]["rev"] > 6:
+            continue  # added by Amendment 3.3 (revision 7)
         change = [h for h in entry["history"] if h["rev"] == 6]
         assert len(change) == 1 and change[0]["reason"].endswith(NOTE), unit_id
     msi = [h for u in ("U-UpStepper-direct_v-s9", "R-UpStepper-direct_v-s9", "U-Walker-direct_v-s0")
@@ -334,7 +358,7 @@ def test_e3_does_not_start_without_its_capacity_lock(world, locking):
         scheduler(world, plan, "a3-lab2")
 
 
-def test_check_only_names_the_capacity_command(world, monkeypatch, capsys):
+def test_check_only_names_the_capacity_command(tmp_path, monkeypatch, capsys):
     from evodevo.campaign import launch_checks
     from evodevo.preflight import dirty_check
     monkeypatch.setattr(a3_launch, "production_environment", lambda *a: ([], {}))
@@ -343,7 +367,7 @@ def test_check_only_names_the_capacity_command(world, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         scheduler_module.cli_main(["--config", str(a3_alloc.paths("lab2")[0]), "--no-mirror", "--cpu-profile",
                                    "unpinned", "--check-only", "--campaign-id", "a3-lab2",
-                                   "--output-root", str(world["tmp"] / "campaigns")])
+                                   "--output-root", str(tmp_path / "campaigns")])
     assert "amend3 capacity --machine lab2" in capsys.readouterr().err
 
 

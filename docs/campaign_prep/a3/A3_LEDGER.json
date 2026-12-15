@@ -2,6 +2,286 @@
   "format": "evodevo-a3-ledger-v1",
   "note": "Changed only by amend3 assign/reassign/release/ledger on the Mac.",
   "units": {
+    "B-Pusher-direct-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 42,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 42,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 46,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 46,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 50,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 50,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 54,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 54,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 58,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 58,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 43,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 43,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 47,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 47,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 51,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 51,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 55,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 55,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 59,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 59,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-nca-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 40,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 40,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-nca-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 44,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 44,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-nca-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 48,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 48,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-nca-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 52,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 52,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-nca-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 56,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 56,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-rule_based-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 41,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 41,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-rule_based-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 45,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 45,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-rule_based-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 49,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 49,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-rule_based-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 53,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 53,
+      "state": "assigned:lab2"
+    },
+    "B-Pusher-rule_based-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 57,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 57,
+      "state": "assigned:lab2"
+    },
     "B-UpStepper-direct_v-s0": {
       "history": [
         {
@@ -211,6 +491,356 @@
       ],
       "order": 29,
       "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s5": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 55,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 55,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s6": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 56,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 56,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s7": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 57,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 57,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s8": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 58,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 58,
+      "state": "assigned:lab"
+    },
+    "B-Walker-direct_v-s9": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 59,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 59,
+      "state": "assigned:lab"
+    },
+    "R-Pusher-direct-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 22,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 22,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 26,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 26,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 30,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 30,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 34,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 34,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 38,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 38,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct_v-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 23,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 23,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct_v-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 27,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 27,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct_v-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 31,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 31,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct_v-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 35,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 35,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-direct_v-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 39,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 39,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-nca-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 20,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 20,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-nca-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 24,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 24,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-nca-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 28,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 28,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-nca-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 32,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 32,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-nca-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 36,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 36,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-rule_based-s0": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 21,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 21,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-rule_based-s1": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 25,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 25,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-rule_based-s2": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 29,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 29,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-rule_based-s3": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 33,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 33,
+      "state": "assigned:lab2"
+    },
+    "R-Pusher-rule_based-s4": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 37,
+          "reason": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of its runs, after a3-lab2 (AMENDMENT_3_3 b); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab2"
+        }
+      ],
+      "order": 37,
+      "state": "assigned:lab2"
     },
     "R-UpStepper-direct_v-s0": {
       "history": [
@@ -620,6 +1250,76 @@
         }
       ],
       "order": 24,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s5": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 50,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 50,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s6": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 51,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 51,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s7": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 52,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 52,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s8": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 53,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 53,
+      "state": "assigned:lab"
+    },
+    "R-Walker-direct_v-s9": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 54,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 54,
       "state": "assigned:lab"
     },
     "S-Carrier": {
@@ -2548,6 +3248,76 @@
       "order": 19,
       "state": "assigned:lab"
     },
+    "U-Walker-direct_v-s5": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 45,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 45,
+      "state": "assigned:lab"
+    },
+    "U-Walker-direct_v-s6": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 46,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 46,
+      "state": "assigned:lab"
+    },
+    "U-Walker-direct_v-s7": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 47,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 47,
+      "state": "assigned:lab"
+    },
+    "U-Walker-direct_v-s8": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 48,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 48,
+      "state": "assigned:lab"
+    },
+    "U-Walker-direct_v-s9": {
+      "history": [
+        {
+          "command": "amend3 ledger apply-3.3",
+          "date": "2026-12-15T15:39:00+05:30",
+          "order": 49,
+          "reason": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the E2 extension (AMENDMENT_3_3 a); edited on lab-1 (Mac unavailable)",
+          "rev": 7,
+          "state": "assigned:lab"
+        }
+      ],
+      "order": 49,
+      "state": "assigned:lab"
+    },
     "U-Walker7x7-direct-s0": {
       "history": [
         {
@@ -2910,5 +3680,5 @@
     }
   },
   "units_file": "docs/campaign_prep/a3/A3_UNITS.json",
-  "units_sha256": "65b46fd5c44d5c69424df4c440d45826d8f890403baf2d44c0c8db69d426f812"
+  "units_sha256": "0f336f2df0bdfd6594ea2fa183a4d63e62393ec1ddad05a6fc1280c8bb59f06e"
 }

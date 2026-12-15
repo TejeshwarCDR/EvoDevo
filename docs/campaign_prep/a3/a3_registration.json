@@ -988,5 +988,198 @@
       "ranking and cache rules",
       "statistics and verdict rules"
     ]
+  },
+  "3.3": {
+    "amendment": "Amendment 3.3",
+    "kind": "pre-registration update to Amendment 3",
+    "text": "docs/campaign_prep/a3/AMENDMENT_3_3.md",
+    "date": "2026-12-15",
+    "time_ist": "15:39",
+    "status": "ACCEPTED",
+    "builds_on": [
+      "3.0",
+      "3.1",
+      "3.2",
+      "3.2a"
+    ],
+    "relation_to_earlier": "The top-level keys (3.0), the \"3.1\" and the \"3.2\" sections are unchanged. 3.3 adds only the units and rules listed in 'changes'; nothing registered earlier changes.",
+    "committed_before": [
+      "any Walker-v0 direct_v seed 5-9 training",
+      "any E3 Pusher-v0 champion re-training",
+      "E3 (a3-lab2) finished"
+    ],
+    "disclosure": {
+      "walker_core": "committed after the E2 Walker-v0 core run phase ended at 2026-12-15 15:33 IST and before any of its results were viewed; its re-evaluation stage was running (started 2026-12-15 15:33 IST) and its robustness stage had not started; a3-lab2 had not finished (a3-lab manifest phase status, read at 2026-12-15 15:39 IST; no fitness read)",
+      "e3": "a3-lab2 (E3 Pusher-v0 on lab2) had not finished",
+      "statement": "No Walker-v0 direct_v or E3 Pusher-v0 result had been viewed when this amendment was committed (Tejeshwar)."
+    },
+    "priority_after_3_2": [
+      "E2 Walker-v0 s5-9",
+      "E3 Pusher post-run"
+    ],
+    "changes": [
+      {
+        "id": "a",
+        "kind": "SCIENTIFIC",
+        "title": "E2 Walker-v0 direct_v seeds 5-9",
+        "supersedes": [
+          "3.1 change 1 seeds (Walker-v0 direct_v seeds 0-4 only), for seeds 5-9 only"
+        ],
+        "task": "Walker-v0",
+        "arm": "direct_v",
+        "seeds": [
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "same_as_seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "settings": {
+          "evaluations": 200,
+          "ppo_timesteps": 1000000,
+          "K": 1,
+          "aggregation": "max",
+          "seeding": "the scheme of seeds 0-4 (each run seeded by its own seed)",
+          "cache_rule": "unchanged (enabled iff I2 equivalence passed, as for seeds 0-4)",
+          "ranking_rule": "unchanged (3.0 section 4: invalid below valid, ties to the lowest evaluation index)"
+        },
+        "post_run_stages": "those of seeds 0-4 under 3.2 f: re-evaluation (10 trainings at 1,000,000 steps, seed base 20261101) and 2x robustness (3 trainings at 2,000,000 steps, seed base 20261201), both EXPLORATORY",
+        "units": [
+          "U-Walker-direct_v-s5...s9",
+          "R-Walker-direct_v-s5...s9",
+          "B-Walker-direct_v-s5...s9"
+        ],
+        "machine": "lab",
+        "launch_after": "the E2 extension (E2 UpStepper-v0 direct_v seeds 5-9 with its post-run stages) has completed in a3-lab",
+        "after_campaign": {
+          "campaign_id": "a3-lab",
+          "campaign_root": "results/campaign",
+          "rule": "the launch is refused until this campaign's manifest status is complete"
+        },
+        "start_if_p95_finish_before": "2026-12-29T18:00:00+05:30",
+        "hard_stop_new_trainings": "2026-12-29T18:00:00+05:30",
+        "complete_runs_only": true,
+        "analysis": {
+          "primary": "unchanged: direct_v seeds 0-4 against E1 seeds 0-9 (3.1 change 1)",
+          "secondary": {
+            "pre_specified": true,
+            "comparison": "direct_v seeds 0-9 against E1 seeds 0-9",
+            "tests": "the primary's: exact Mann-Whitney U (unequal n allowed), A12 with bootstrap CIs, the same endpoints and wording rules",
+            "family": "the primary's Holm family (nca, rule_based and direct each against direct_v), corrected on its own",
+            "reported": "beside the primary"
+          },
+          "if_they_disagree": "the primary governs",
+          "if_seeds_5_9_do_not_all_complete": "the secondary is reported as not run"
+        },
+        "config": {
+          "machine": "lab",
+          "revision": 2,
+          "name": "wx",
+          "campaign_id": "a3-lab-wx",
+          "file": "evodevo/experiments/configs/campaign_a3_lab_wx.yaml"
+        }
+      },
+      {
+        "id": "b",
+        "kind": "SCIENTIFIC",
+        "label": "EXPLORATORY",
+        "title": "E3 Pusher-v0 champion re-evaluation and 2x robustness",
+        "task": "Pusher-v0",
+        "slot": "pushing",
+        "screen": "S-Pusher",
+        "arms": [
+          "nca",
+          "rule_based",
+          "direct",
+          "direct_v"
+        ],
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "rules_source": "a2-production's manifest (config hash ff8d339e...c814), read-only, as 3.2 f did: trainings per champion, seed base, budget multiple, CPU-time multiple and the exclusion of invalid champions",
+        "stages": [
+          {
+            "stage": "reevaluation",
+            "trainings": 10,
+            "seed_base": 20261101,
+            "budget_multiple": 1,
+            "cpu_time_limit_multiple": 1
+          },
+          {
+            "stage": "robustness",
+            "trainings": 3,
+            "seed_base": 20261201,
+            "budget_multiple": 2,
+            "cpu_time_limit_multiple": 2
+          }
+        ],
+        "task_budget": "1,100,000 PPO steps (S-Pusher, 3.2 a), so 1,100,000 and 2,200,000",
+        "champion": "the milestone definition under the 3.0 section 4 ranking rule: the evaluation with the highest fitness, invalid below valid, ties to the lowest evaluation index",
+        "invalid_champion": "recorded with training_attempted false and not trained, as in a2-production",
+        "cpu_time_limits": "the a3-lab2 run phase's CPU-time limit (locked by amend3 capacity) times the stage's CPU-time multiple, read from the a3-lab2 manifest at launch",
+        "units": [
+          "R-Pusher-<arm>-s0...s4",
+          "B-Pusher-<arm>-s0...s4"
+        ],
+        "machine": "lab2",
+        "launch_only_if": [
+          "a3-lab2 has completed with 0 failures (every run complete, 0 infra failures)",
+          "its p95 finish, from measured throughput, is before 2026-12-29 18:00 IST"
+        ],
+        "start_if_p95_finish_before": "2026-12-29T18:00:00+05:30",
+        "hard_stop_new_trainings": "2026-12-29T18:00:00+05:30",
+        "families": "none: not part of any confirmatory family",
+        "source": {
+          "campaign_id": "a3-lab2",
+          "campaign_root": "results/campaign"
+        },
+        "champions_lock": "champions.lock.json: written once at launch, with the source records' sha256 and each champion's genome and body hashes, never a fitness",
+        "config": {
+          "machine": "lab2",
+          "revision": 2,
+          "name": "post",
+          "campaign_id": "a3-lab2-post",
+          "file": "evodevo/experiments/configs/campaign_a3_lab2_post.yaml"
+        }
+      },
+      {
+        "id": "c",
+        "kind": "logistics",
+        "title": "Unchanged logistics, restated",
+        "E4": "stays withdrawn (3.2 e)",
+        "laptops": "run nothing (3.2 b)",
+        "E5": "follow-ups are analysis only; no training"
+      },
+      {
+        "id": "d",
+        "kind": "disclosure",
+        "title": "When this amendment was committed",
+        "walker_core": "committed after the E2 Walker-v0 core run phase ended at 2026-12-15 15:33 IST and before any of its results were viewed; its re-evaluation stage was running (started 2026-12-15 15:33 IST) and its robustness stage had not started; a3-lab2 had not finished (a3-lab manifest phase status, read at 2026-12-15 15:39 IST; no fitness read)",
+        "e3": "before a3-lab2 finished",
+        "statement": "No Walker-v0 direct_v or E3 Pusher-v0 result had been viewed when this amendment was committed (Tejeshwar)."
+      }
+    ],
+    "unchanged": [
+      "everything in E1 (a2-production)",
+      "H1, P1-P4, P3', P6",
+      "the direct_v arm",
+      "E2 UpStepper-v0 and Walker-v0 seeds 0-4: units, settings, stages and tiers",
+      "the primary analysis of E2 Walker-v0",
+      "E3 runs: arms, seeds, capacity rule, families and tests",
+      "ranking and cache rules",
+      "statistics and verdict rules",
+      "the hard stop (2026-12-29 18:00 IST) and the results freeze (2026-12-30)"
+    ]
   }
 }

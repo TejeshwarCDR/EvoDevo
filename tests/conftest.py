@@ -37,6 +37,20 @@ def registration_3_1(tmp_path_factory, monkeypatch):
     from evodevo.extension import a3_units
     value = json.loads(a3_units.REGISTRATION.read_text(encoding="utf-8"))
     value.pop("3.2", None)
+    value.pop("3.3", None)
+    path = tmp_path_factory.mktemp("registration") / "a3_registration.json"
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    monkeypatch.setattr(a3_units, "REGISTRATION", path)
+    return path
+
+
+@pytest.fixture
+def registration_3_2(tmp_path_factory, monkeypatch):
+    """The registration as it was before Amendment 3.3, for tests of the 3.2 rules against a 3.2 ledger."""
+    import json
+    from evodevo.extension import a3_units
+    value = json.loads(a3_units.REGISTRATION.read_text(encoding="utf-8"))
+    value.pop("3.3", None)
     path = tmp_path_factory.mktemp("registration") / "a3_registration.json"
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
     monkeypatch.setattr(a3_units, "REGISTRATION", path)

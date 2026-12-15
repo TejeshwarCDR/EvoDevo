@@ -82,6 +82,39 @@ def change_3_2(section: dict, letter: str) -> dict:
     return next(c for c in section["changes"] if c["id"] == letter)
 
 
+def amendment_3_3(registration_path=None) -> dict | None:
+    """The registration's "3.3" section, or None for a registration without one (or without 3.2, which it builds on)."""
+    registration = _registration(registration_path)
+    return registration.get("3.3") if "3.2" in registration else None
+
+
+def config_name(machine: str, revision: int, registration_path=None) -> str | None:
+    """Amendment 3.3: the registered name of a machine config revision (``wx`` -> ``campaign_a3_lab_wx.yaml``,
+    campaign ``a3-lab-wx``), or None for a numbered one (``_r2``, ``a3-lab-r2``)."""
+    return (_config_change_3_3(machine, revision, registration_path).get("config") or {}).get("name")
+
+
+def _config_change_3_3(machine: str, revision: int, registration_path=None) -> dict:
+    section = amendment_3_3(registration_path)
+    for change in (section or {}).get("changes", ()):
+        config = change.get("config") or {}
+        if config.get("machine") == machine and config.get("revision") == revision:
+            return change
+    return {}
+
+
+def post_run_source_3_3(machine: str, revision: int, registration_path=None) -> dict | None:
+    """Amendment 3.3 (b): the registered source campaign of a stand-alone post-run config, or None."""
+    source = _config_change_3_3(machine, revision, registration_path).get("source")
+    return dict(source) if source else None
+
+
+def after_campaign_3_3(machine: str, revision: int, registration_path=None) -> dict | None:
+    """Amendment 3.3 (a): the campaign that must be complete before this config launches, or None."""
+    after = _config_change_3_3(machine, revision, registration_path).get("after_campaign")
+    return {"campaign_id": after["campaign_id"], "campaign_root": after["campaign_root"]} if after else None
+
+
 def recorded_screen(screen_id: str, registration_path=None) -> dict | None:
     """Amendment 3.2 (a): a screen's outcome as recorded from its report, or None."""
     return ((amendment_3_2(registration_path) or {}).get("recorded_screens") or {}).get(screen_id)
@@ -140,6 +173,52 @@ def _apply_3_2(units: list, section: dict, arch: dict) -> list:
                 existing["label"] = stage["label"]
                 continue
             units.append(e2(unit))
+    return units
+
+
+def _apply_3_3(units: list, section: dict, section_3_2: dict) -> list:
+    """Amendment 3.3: E2 Walker-v0 direct_v seeds 5-9 with the post-run stages of seeds 0-4 (a), and E3
+    Pusher-v0's champion re-evaluation and 2x robustness (b). Units already in the list are not changed."""
+    changes = {c["id"]: c for c in section["changes"]}
+    walker, pusher = changes["a"], changes["b"]
+    first_rank = len(change_3_2(section_3_2, "i")["priority_highest_first"]) + 1
+    priorities = section["priority_after_3_2"]
+    catalog = {u["id"]: u for u in units}
+
+    def placed(unit, change, label):
+        unit.update(priority={"rank": first_rank + priorities.index(label), "label": label}, tier="3.3",
+                    start_if_p95_finish_by=change["start_if_p95_finish_before"],
+                    cutoff=change["hard_stop_new_trainings"])
+        return unit
+
+    # (a) the same unit as seed 0 in every setting but the seed: evaluations, PPO, K, stages, pool.
+    for letter in "URB":
+        template = catalog[f"{letter}-{short_task(walker['task'])}-{walker['arm']}-s{walker['same_as_seeds'][0]}"]
+        for seed in walker["seeds"]:
+            unit = json.loads(json.dumps(template))
+            unit.update(id=f"{letter}-{short_task(walker['task'])}-{walker['arm']}-s{seed}", seed=seed)
+            if letter != "U":
+                unit["requires"] = [f"U-{short_task(walker['task'])}-{walker['arm']}-s{seed}"]
+            units.append(placed(unit, walker, "E2 Walker-v0 s5-9"))
+    # (b) every run of E3 Pusher-v0, at the task budget the screen fixed (3.2 a) and at its multiple.
+    decision = section_3_2["recorded_screens"][pusher["screen"]]["tasks"][pusher["task"]]
+    label = SLOT_LABELS[pusher["slot"]]
+    for stage in pusher["stages"]:
+        letter = {"reevaluation": "R", "robustness": "B"}[stage["stage"]]
+        steps = int(stage["budget_multiple"]) * int(decision["ppo_timesteps"])
+        for seed in pusher["seeds"]:
+            for arm in pusher["arms"]:
+                run_id = f"U-{label}-{arm}-s{seed}"
+                if run_id not in catalog:
+                    raise UnitsError(f"{letter}{run_id[1:]}: no run unit {run_id}")
+                units.append(placed({
+                    "id": f"{letter}{run_id[1:]}", "kind": stage["stage"], "experiment": "E3", "slot": pusher["slot"],
+                    "task": pusher["task"], "grid": 5, "arm": arm, "seed": seed, "evaluation_budget": None,
+                    "label": pusher["label"],
+                    "ppo": {"timesteps": steps, "trainings": stage["trainings"], "seed_base": stage["seed_base"]},
+                    "block": None, "estimated_cost": _cost(stage["trainings"], steps, "trainings per champion"),
+                    "allowed_architectures": catalog[run_id]["allowed_architectures"],
+                    "pool": f"E3|{label}|g5|{stage['stage']}", "requires": [run_id]}, pusher, "E3 Pusher post-run"))
     return units
 
 
@@ -240,6 +319,8 @@ def generate(registration_path=None) -> dict:
         units = _apply_3_2(units, reg["3.2"], arch)
         production = change_3_2(reg["3.2"], "b")["executors"]
         machines = {name: {**value, "production": name in production} for name, value in MACHINES.items()}
+        if "3.3" in reg:
+            units = _apply_3_3(units, reg["3.3"], reg["3.2"])
     ids = [u["id"] for u in units]
     if len(set(ids)) != len(ids):
         raise UnitsError("duplicate unit IDs")

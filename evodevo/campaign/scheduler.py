@@ -720,6 +720,9 @@ class CampaignScheduler:
             for phase in plan["phases"]:
                 phase["runs"] = [r for r in phase["runs"] if RunPlanKey(r) not in released
                                  and (r["arm"], r["seed"], stage.stage_id) not in champions]
+            for source in stage_dict["sources"]:
+                if "source_campaign" in source:  # Amendment 3.3 (b): champions of another campaign
+                    source["exclude"] = sorted([arm, seed] for arm, seed, key in champions if key == stage.stage_id)
 
         def progress(running, queued):
             self._event("training_finished")  # amend2.run_stage reports after each settled re-training
@@ -1592,11 +1595,24 @@ def cli_main(argv=None, prog="python -m evodevo.campaign"):
             a3_units.restore(plan, os.path.join(args.output_root, campaign_id))
         except a3_units.ScreenLockError as exc:
             refusals.append(str(exc))
+    post_run_plan = bool((a3_design or {}).get("post_run_source") or (a3_design or {}).get("after_campaign"))
+    if post_run_plan:
+        # Amendment 3.3: a post-run campaign needs its finished source (and its start gate); a3-lab-wx needs a3-lab.
+        from . import post_run
+        more, record = post_run.launch_problems(args, plan, campaign_id)
+        refusals += more
+        launch_record["amendment3_3"] = record
     if refusals:
         parser.error("refusing to start:\n  - " + "\n  - ".join(refusals))
     if args.check_only:
         print(f"launch checks passed for {campaign_id}: {json.dumps(launch_record, sort_keys=True)}")
         return 0
+    if (a3_design or {}).get("post_run_source"):
+        # Amendment 3.3 (b): the champions are locked once, before anything is dispatched.
+        try:
+            post_run.ensure_lock(plan, os.path.join(args.output_root, campaign_id), campaign_id)
+        except a3_units.ScreenLockError as exc:
+            parser.error(f"refusing to start: {exc}")
     if platform_base.is_windows() and plan.amendment3 is not None:
         try:
             single = platform_process.winapi.claim_singleton(r"Global\EvoDevo-A3-Scheduler")

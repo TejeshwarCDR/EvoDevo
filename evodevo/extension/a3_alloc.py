@@ -32,6 +32,12 @@ and K from the registration's recorded screens, and its evaluations and CPU-time
 capacity": the phases stay pending until ``amend3 capacity`` locks both (:func:`resolve_capacity`).
 A superseded campaign's config is refused.
 
+Amendment 3.3. A revision the registration names gets that name (lab r2: ``campaign_a3_lab_wx.yaml``, campaign
+``a3-lab-wx``; lab2 r2: ``campaign_a3_lab2_post.yaml``, ``a3-lab2-post``). A post-run config re-trains the champions
+of an earlier revision's campaign (its registered source): its stages name that campaign, arms and seeds, and
+``design.post_run_source`` makes the scheduler check the source, lock the champions and set the CPU-time limits at
+launch (``evodevo.campaign.post_run``). ``design.after_campaign`` makes a config wait for another campaign to finish.
+
 Rehearsals (F7). ``amend3 derive --machine M --rehearsal SPEC --out DIR`` with
 an ``evodevo-a3-rehearsal-v2`` spec writes a REHEARSAL plan of the same shape
 (same units, queue, phases, screens and blocks) under ``results/``, with tiny
@@ -138,12 +144,16 @@ def paths(machine, revision=1, output_root=ROOT, rehearsal=False):
     if rehearsal:
         return (root / f"campaign_a3_{machine}{suffix}_{REHEARSAL}.yaml",
                 root / f"A3_{machine.upper()}{suffix.upper()}_{REHEARSAL}_DECISIONS.json")
+    if name := a3_units.config_name(machine, revision):
+        suffix = f"_{name}"  # Amendment 3.3: a registered name (campaign_a3_lab_wx.yaml) instead of _r<N>
     return (root / f"evodevo/experiments/configs/campaign_a3_{machine}{suffix}.yaml",
             root / f"docs/campaign_prep/a3/A3_{machine.upper()}{suffix.upper()}_DECISIONS.json")
 
 
 def campaign_id(machine, revision, rehearsal=False):
     base = f"rehearsal-a3-{machine}" if rehearsal else f"a3-{machine}"
+    if not rehearsal and (name := a3_units.config_name(machine, revision)):
+        return f"{base}-{name}"  # Amendment 3.3 (a3-lab-wx, a3-lab2-post)
     return base if revision == 1 else f"{base}-r{revision}"
 
 
@@ -327,6 +337,48 @@ def _covered_units(ledger, records, through_revision):
     return covered
 
 
+def _post_run_stage(machine, key, unit, group, missing, source, records, catalog):
+    """Amendment 3.3 (b): a stage whose champions come from the runs of an earlier revision's campaign (the
+    registered source). Its sources name that campaign, its arms and seeds; its CPU-time limit is read from
+    that campaign's manifest at launch (``timeout_s`` None here)."""
+    owners = [r for r in records.values() if r["campaign_id"] == source["campaign_id"]]
+    if len(owners) != 1:
+        raise AllocError(f"{machine}: post-run source {source['campaign_id']} is not one earlier revision of "
+                         f"{machine}")
+    runs = {u for u in owners[0]["units"] if catalog[u]["kind"] == "run" and catalog[u]["task"] == unit["task"]}
+    if set(missing) - runs:
+        raise AllocError(f"{machine}: {sorted(set(missing) - runs)} are not runs of {source['campaign_id']}")
+    wanted = {(u["arm"], u["seed"]) for u in group}
+    if wanted != {(catalog[u]["arm"], catalog[u]["seed"]) for u in runs}:
+        raise AllocError(f"{machine}: post-run units {sorted(wanted)} must cover exactly the {unit['task']} runs of "
+                         f"{source['campaign_id']}")
+    arms = list(dict.fromkeys(catalog[u]["arm"] for u in owners[0]["units"] if u in runs))
+    seeds = sorted({seed for _arm, seed in wanted})
+    grids = {catalog[u]["grid"] for u in runs}
+    if len(grids) != 1:
+        raise AllocError(f"{machine}: the runs of {source['campaign_id']} have more than one grid")
+    # Separate lists, so that the rendered YAML has no anchors.
+    source = {"campaign_id": source["campaign_id"], "campaign_root": source["campaign_root"], "task": unit["task"],
+              "arms": list(arms), "seeds": list(seeds)}
+    stage = {"id": key, "task": unit["task"], "n": unit["ppo"]["trainings"], "seed_base": unit["ppo"]["seed_base"],
+             "budget": unit["ppo"]["timesteps"],
+             "sources": [{"source_campaign": source["campaign_id"], "arms": list(arms), "seeds": list(seeds),
+                          "grid": grids.pop()}], "timeout_s": None}
+    if unit["kind"] != "reevaluation":
+        stage["kind"] = STAGE_PREFIX[unit["kind"]]
+    return stage, source
+
+
+def resolve_post_run(spec: dict, timeouts: dict) -> dict:
+    """``spec`` with the CPU-time limit of each post-run stage set ({stage id: seconds}, from the source campaign's
+    manifest at launch: Amendment 3.3 b)."""
+    design = json.loads(json.dumps(spec["design"]))
+    for stage in design["stages"]:
+        if any("source_campaign" in s for s in stage["sources"]):
+            stage["timeout_s"] = float(timeouts[stage["id"]])
+    return {**spec, "design": design}
+
+
 def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNITS_PATH,
            ledger_path=a3_ledger.LEDGER_PATH, grid=DEFAULT_GRID, lab_estimate=DEFAULT_LAB, bench=None,
            output_root=ROOT, imported_root=IMPORTED, commit=None, allow_test=False, rehearsal=None):
@@ -352,13 +404,16 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     if not 0 < ledger_revision <= current:
         raise AllocError(f"ledger revision {ledger_revision} does not exist (latest {current})")
     queue = a3_ledger.machine_queue(ledger, machine, ledger_revision)
-    earlier = set()
+    earlier, records = set(), {}
     if revision > 1:
         records = existing_revisions(machine, output_root, rspec is not None)
         for r in range(1, revision):
             if r not in records:
                 raise AllocError(f"{machine} revision {revision} needs revision {r} first")
         earlier = _covered_units(ledger, (records[r] for r in range(1, revision)), ledger_revision)
+    # Amendment 3.3 (b): a stand-alone post-run config re-trains the champions of an earlier revision's campaign.
+    post_source = None if rspec is not None else a3_units.post_run_source_3_3(machine, revision)
+    after = None if rspec is not None else a3_units.after_campaign_3_3(machine, revision)
     queue = [(u, s) for u, s in queue if u not in earlier]
     if not queue:
         raise AllocError(f"no units for {machine} at ledger revision {ledger_revision}"
@@ -369,7 +424,8 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     cache = i2_text.startswith("STATUS: PASS") and "Cache equivalence" in i2_text
     sources = [units_path, a3_units.REGISTRATION, grid_path, estimate_path, I2,
                a3_units.DOCS / "AMENDMENT_3.md", a3_units.DOCS / "AMENDMENT_3_1.md",
-               *([a3_units.DOCS / "AMENDMENT_3_2.md"] if section else [])]
+               *([a3_units.DOCS / "AMENDMENT_3_2.md"] if section else []),
+               *([a3_units.DOCS / "AMENDMENT_3_3.md"] if a3_units.amendment_3_3() else [])]
     applied = ["Units and order from A3_LEDGER.json at the recorded ledger revision (AMENDMENT_3_1 change 7)",
                "Cache enabled iff I2 equivalence passed", "Invalid below valid; incomplete runs excluded",
                "Population/offspring 15; max over K",
@@ -386,7 +442,7 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
     unit_map, cutoffs, imported, dependencies = {}, {}, {}, {}
     start_by, tiers, recorded = {}, {}, {}
     screens_here = {u for u, _ in queue if catalog[u]["kind"] == "screen"}
-    phase_of_run = {}
+    phase_of_run, design_post_run = {}, {}
     b18_record = None
     rehearsal_block = None if rspec is None else {
         k: rspec[k] for k in (*REHEARSAL_COUNTS, "screen_outcomes")}
@@ -429,6 +485,17 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
         arms = list(dict.fromkeys(u["arm"] for u in group))
         if unit["kind"] in a3_units.CHAMPION_KINDS:
             missing = [u["requires"][0] for u in group if u["requires"][0] not in phase_of_run]
+            if missing and post_source is not None:
+                key = unique(f"{STAGE_PREFIX[unit['kind']]}:{unit['task']}:g{unit['grid']}:{seeds_text(seeds)}")
+                stage, source = _post_run_stage(machine, key, unit, group, missing, post_source, records, catalog)
+                if design_post_run.setdefault("source", source) != source:
+                    raise AllocError(f"{machine}: post-run stages of one config must share one source campaign")
+                stages.append(stage)
+                sequence.append(key)
+                deadlines(key, unit)
+                for u in group:
+                    unit_map[u["id"]] = {"key": key, "kind": u["kind"], "arm": u["arm"], "seed": u["seed"]}
+                continue
             if missing:
                 raise AllocError(f"{machine}: re-evaluation needs its run units in the same config: {missing}")
             key = unique(f"{STAGE_PREFIX[unit['kind']]}:{unit['task']}:g{unit['grid']}:{seeds_text(seeds)}")
@@ -577,6 +644,18 @@ def derive(machine, *, revision=1, ledger_revision=None, units_path=a3_units.UNI
                        "locked in the run state before launch")
     if rehearsal_block is not None:
         design["rehearsal"] = rehearsal_block
+    if design_post_run:
+        source = design_post_run["source"]
+        design["post_run_source"] = source
+        applied.append(f"Post-run campaign (AMENDMENT_3_3 b, EXPLORATORY): the champions of {source['campaign_id']}'s "
+                       f"{source['task']} runs ({', '.join(source['arms'])}; seeds {seeds_text(source['seeds'])}), "
+                       "re-trained with a2-production's stage rules; launch refused unless that campaign is complete "
+                       "with 0 infra failures and the p95 finish (measured throughput) is in time; champions locked "
+                       "once in champions.lock.json (hashes, never fitness); CPU-time limits = the source run "
+                       "phase's limit x the budget multiple, read at launch")
+    if after is not None:
+        design["after_campaign"] = after
+        applied.append(f"Launch only after campaign {after['campaign_id']} is complete (AMENDMENT_3_3 a)")
     spec = {"cache_enabled": cache, "stop_dispatch_at": stop, "block_start_rule": "p95_finish_before_stop",
             "design": design}
     sources += [ROOT / p for p in ("evodevo/experiments/benchmark.py", "evodevo/experiments/grid_settings.py",
@@ -648,8 +727,17 @@ def render_yaml(record, record_path):
     tasks = list(dict.fromkeys([p["task"] for p in design["phases"]] + [s["primary"] for s in design["screens"]] +
                                [p["primary"] for p in design["pending_phases"]] + [s["task"] for s in design["stages"]]))
     seeds = sorted({s for p in design["phases"] + design["pending_phases"] for s in p["seeds"]})
+    post_run = design.get("post_run_source")
     if design["phases"]:
         kwargs = design["phases"][0]["runs"][0]["config"]["campaign_encoder_kwargs"]
+    elif post_run:
+        # Amendment 3.3 (b): no phase of its own; the header's arms, seeds and encoder factors are the source runs'.
+        arms, seeds = list(post_run["arms"]), list(post_run["seeds"])
+        grid = next(src["grid"] for s in design["stages"] for src in s["sources"])
+        template = {"task": post_run["task"], "arms": arms, "seeds": [seeds[0]], "grid": grid, "ppo_timesteps": 1_000_000,
+                    "ppo_seeds": 1, "eval_budget": a3_units.change_3_2(a3_units.amendment_3_2(), "d")["maximum"]}
+        kwargs = _run_configs(template, resolve_path(design["grid_decisions"]),
+                              record["campaign_spec"]["cache_enabled"])[0]["config"]["campaign_encoder_kwargs"]
     else:
         first = design["pending_phases"][0] if design["pending_phases"] else _screen_slot_template(record)
         template = dict(first, task=first["primary"], ppo_timesteps=1_000_000, ppo_seeds=1, seeds=[first["seeds"][0]])

@@ -167,6 +167,16 @@ def _run(args, parser) -> int:
             _save(ledger, args, "Amendment 3.2")
             print("\n".join(a3_ledger.summary(ledger)))
             return 0
+        if args.action == "apply-3.3":
+            a3_ledger.require_mac(args.force_local)
+            if not args.reason:
+                parser.error("ledger apply-3.3 needs --reason")
+            # Not checked against A3_UNITS.json yet: this command adds the units that 3.3 added there.
+            ledger = a3_ledger.apply_3_3(units, a3_ledger.load(_ledger_path(args)), args.reason,
+                                         units_sha256=a3_transfer._sha(a3_units.UNITS_PATH.read_bytes()))
+            _save(ledger, args, "Amendment 3.3")
+            print("\n".join(a3_ledger.summary(ledger)))
+            return 0
         ledger = a3_ledger.load(_ledger_path(args), units=units)
         if args.action == "show":
             print("\n".join(a3_ledger.summary(ledger)))

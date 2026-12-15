@@ -433,6 +433,59 @@ def apply_3_2(units: dict, ledger: dict, note: str, *, units_sha256=None, now=No
     return out
 
 
+def allocation_3_3() -> dict:
+    """{machine: [unit id, ...]} of the units Amendment 3.3 adds, in queue order: Walker-v0 seeds 5-9 on lab (runs,
+    then re-evaluations, then robustness, as each block of 3.2), and every Pusher-v0 re-evaluation, then every
+    robustness, on lab2 (b), seed by seed with all four arms."""
+    changes = {c["id"]: c for c in a3_units.amendment_3_3()["changes"]}
+    walker, pusher = changes["a"], changes["b"]
+    task = a3_units.short_task(walker["task"])
+    return {walker["config"]["machine"]: [f"{letter}-{task}-{walker['arm']}-s{s}" for letter in "URB"
+                                         for s in walker["seeds"]],
+            pusher["config"]["machine"]: [f"{letter}-{a3_units.SLOT_LABELS[pusher['slot']]}-{arm}-s{s}"
+                                          for letter in "RB" for s in pusher["seeds"] for arm in pusher["arms"]]}
+
+
+def apply_3_3(units: dict, ledger: dict, note: str, *, units_sha256=None, now=None) -> dict:
+    """Amendment 3.3 in one ledger revision: its new units assigned, each after its machine's queue. No earlier
+    unit changes, so every config derived at an earlier revision stays as it was."""
+    if not note or not note.strip():
+        raise LedgerError("every ledger change needs a reason")
+    catalog = a3_units.by_id(units)
+    if set(ledger["units"]) - set(catalog):
+        raise LedgerError("the ledger has units that A3_UNITS.json does not")
+    if any(h["command"].startswith("amend3 ledger apply-3.3") for e in ledger["units"].values() for h in e["history"]):
+        raise LedgerError("Amendment 3.3 is already in this ledger")
+    if a3_units.amendment_3_3() is None:
+        raise LedgerError("the registration has no Amendment 3.3 section")
+    reasons = {"lab": "E2 Walker-v0 direct_v seeds 5-9, settings and post-run stages of seeds 0-4, on lab after the "
+                      "E2 extension (AMENDMENT_3_3 a)",
+               "lab2": "E3 Pusher-v0 champion re-evaluation and 2x robustness, EXPLORATORY, on lab2, the machine of "
+                       "its runs, after a3-lab2 (AMENDMENT_3_3 b)"}
+    changes = {}
+    for machine, queue in allocation_3_3().items():
+        start = 1 + max((e["order"] for e in ledger["units"].values()
+                         if parse_state(e["state"])[1] == machine and e.get("order") is not None), default=-1)
+        for offset, unit_id in enumerate(queue):
+            if unit_id not in catalog:
+                raise LedgerError(f"{unit_id}: not in A3_UNITS.json (regenerate it with amend3 units)")
+            if unit_id in ledger["units"]:
+                raise LedgerError(f"{unit_id}: already in the ledger")
+            changes[unit_id] = (f"assigned:{machine}", start + offset, reasons[machine])
+    if missing := [u for u in catalog if u not in ledger["units"] and u not in changes]:
+        raise LedgerError(f"Amendment 3.3 does not place {missing}")
+    rev, now = revision(ledger) + 1, now or now_ist()
+    out = copy.deepcopy(ledger)
+    if units_sha256 is not None:
+        out["units_sha256"] = units_sha256
+    for unit_id, (state, order, reason) in changes.items():
+        out["units"][unit_id] = {"state": state, "order": order, "history": [
+            {"rev": rev, "date": now, "state": state, "order": order, "command": "amend3 ledger apply-3.3",
+             "reason": f"{reason}; {note.strip()}"}]}
+    validate(out, units)
+    return out
+
+
 def save(ledger, path=LEDGER_PATH) -> None:
     validate(ledger)
     write_json(path, ledger)

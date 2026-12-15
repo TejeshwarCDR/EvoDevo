@@ -139,6 +139,9 @@ def restore(plan, root):
     """The plan with its locked capacity and every locked screen applied; ``plan`` itself when it has neither."""
     if is_v2(plan) and design_of(plan).get("capacity"):
         return _restore_capacity(plan, root)
+    if is_v2(plan) and design_of(plan).get("post_run_source"):
+        from . import post_run  # Amendment 3.3 (b): CPU-time limits from champions.lock.json
+        return post_run.restore(plan, root)
     if not is_v2(plan) or not design_of(plan).get("screens"):
         return plan
     records = locked_records(root)
@@ -301,6 +304,7 @@ def projection_skip(scheduler, unit, key, now):
     cutoff = amend3.parse_instant(cutoff_text).timestamp()
     throughput = scheduler.throughput or {}
     released = released_run_keys(scheduler.plan, scheduler.root)
+    measured = None
     if isinstance(unit, PhasePlan):
         runs = [r for r in unit.runs if r.run_key not in released]
         if not runs:
@@ -308,6 +312,19 @@ def projection_skip(scheduler, unit, key, now):
         grid = runs[0].config.get("grid_size") or 5
         count = sum(int(r.config["eval_budget"]) for r in runs) * int(unit.ppo_seeds)
         budget, task = int(unit.ppo_timesteps), unit.task
+    elif any("source_campaign" in s for s in unit.sources):
+        # Amendment 3.3 (b): champions of another campaign, as locked; measured on that campaign's journal.
+        from . import post_run
+        skipped = released_champions(scheduler.plan, scheduler.root)
+        locked = post_run.locked_champions(scheduler.root)
+        champions = [(arm, int(seed)) for s in unit.sources for arm in s["arms"] for seed in s["seeds"]
+                     if (arm, int(seed), key) not in skipped and (locked.get((arm, int(seed))) or {}).get("trained", True)]
+        if not champions:
+            return None, None
+        grid = unit.sources[0].get("grid") or 5
+        count = int(unit.n) * len(champions)
+        budget, task = int(unit.budget), unit.task
+        measured = post_run.source_throughput(post_run.source_of(scheduler.plan))
     else:
         phases = {p.key: p for p in scheduler.plan.phases}
         skipped = released_champions(scheduler.plan, scheduler.root)
@@ -319,7 +336,7 @@ def projection_skip(scheduler, unit, key, now):
         count = int(unit.n) * len(champions)
         budget, task = int(unit.budget), unit.task
     bench = throughput.get("seconds_per_million_steps", {}).get(f"{task}|{grid}")
-    measured = _journal_throughput(scheduler, task, grid)
+    measured = measured or _journal_throughput(scheduler, task, grid)
     cell, source = start_gate_cell(measured, throughput, task, grid)
     if cell is None:
         return "missing", {"block": key, "rule": "p95_finish_before_cutoff", "task": task, "grid": grid,
