@@ -1,0 +1,3 @@
+task,body_hash,n_runs,runs,same_arm
+Walker-v0,9f25ecefdcb5df337b4b05e3f64aebbc6da33dd61682310cbec2751f792625f1,2,rule_based/s2; rule_based_monotone/s2,False
+UpStepper-v0,00b634879dac03e8b406bb0fc1d822906d7279ec37fc7273a2f057e7b6f451b8,2,rule_based_monotone/s0; rule_based_monotone/s4,True

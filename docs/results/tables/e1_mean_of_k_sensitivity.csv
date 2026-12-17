@@ -1,0 +1,4 @@
+task,K,arm_a,arm_b,u,p_raw,p_holm,a12,a12_ci_low,a12_ci_high,id
+UpStepper-v0,2,direct,nca,20.0,0.02334220201289084,0.04669323415990149,0.2,0.009750000000000085,0.45,E1/UpStepper-v0/meanofK/direct-vs-nca
+UpStepper-v0,2,direct,rule_based,41.0,0.4962917022310929,0.4962917022310929,0.41,0.16,0.67,E1/UpStepper-v0/meanofK/direct-vs-rule_based
+UpStepper-v0,2,nca,rule_based,82.0,0.01556441138663383,0.04669323415990149,0.82,0.5997500000000001,1.0,E1/UpStepper-v0/meanofK/nca-vs-rule_based

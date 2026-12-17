@@ -1,0 +1,4 @@
+task,arm,median_final_best,q75_generation0_valid,n_generation0_valid,above_q75,task_floor_limited
+ObstacleTraverser-v1,direct,1.51488129479457,1.1569896568956324,177,True,False
+ObstacleTraverser-v1,nca,3.7573915274516096,1.1569896568956324,177,True,False
+ObstacleTraverser-v1,rule_based,2.5931502306742527,1.1569896568956324,177,True,False

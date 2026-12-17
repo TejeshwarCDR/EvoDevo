@@ -1,0 +1,6 @@
+task,arm,seed,state,phase,eval_budget,grid
+Walker-v0,direct_v,5,PENDING,Walker-v0:g5:s5-9,200,5
+Walker-v0,direct_v,6,PENDING,Walker-v0:g5:s5-9,200,5
+Walker-v0,direct_v,7,PENDING,Walker-v0:g5:s5-9,200,5
+Walker-v0,direct_v,8,PENDING,Walker-v0:g5:s5-9,200,5
+Walker-v0,direct_v,9,PENDING,Walker-v0:g5:s5-9,200,5

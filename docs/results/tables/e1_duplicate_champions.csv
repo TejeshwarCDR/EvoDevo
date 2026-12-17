@@ -1,0 +1,2 @@
+task,body_hash,n_runs,runs,same_arm
+ObstacleTraverser-v1,5b8fc0dfe2d445ccf78d6974ae3e2110b970f565a8c3caf136b5d26c9210afd9,2,rule_based/s1; rule_based/s4,True

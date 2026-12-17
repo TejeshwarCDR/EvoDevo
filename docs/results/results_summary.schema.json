@@ -1,0 +1,120 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "properties": {
+  "experiments": {
+   "additionalProperties": {
+    "properties": {
+     "label": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "tasks": {
+      "additionalProperties": {
+       "additionalProperties": {
+        "additionalProperties": {
+         "properties": {
+          "metrics": {
+           "type": [
+            "object",
+            "null"
+           ]
+          },
+          "provenance_ids": {
+           "type": [
+            "object",
+            "null"
+           ]
+          },
+          "source": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "status": {
+           "enum": [
+            "COMPLETE",
+            "PENDING",
+            "PRESENT_INCOMPLETE",
+            "INCOMPLETE",
+            "MISSING",
+            "RUNNING_OR_STOPPED",
+            "WITHDRAWN",
+            "NOT RUN",
+            "EXCLUDED"
+           ]
+          }
+         },
+         "required": [
+          "status"
+         ],
+         "type": "object"
+        },
+        "type": "object"
+       },
+       "type": "object"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "type": "object"
+  },
+  "format": {
+   "const": "evodevo-results-summary-v1"
+  },
+  "mutation_step": {
+   "required": [
+    "status"
+   ],
+   "type": "object"
+  },
+  "slots": {
+   "additionalProperties": {
+    "properties": {
+     "campaigns": {
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "registered_rule": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "PENDING",
+       "COMPLETE"
+      ]
+     }
+    },
+    "required": [
+     "status",
+     "campaigns",
+     "registered_rule"
+    ],
+    "type": "object"
+   },
+   "type": "object"
+  },
+  "stamp": {
+   "type": [
+    "string",
+    "null"
+   ]
+  }
+ },
+ "required": [
+  "format",
+  "experiments",
+  "slots",
+  "mutation_step"
+ ],
+ "title": "EvoDevo results summary",
+ "type": "object"
+}

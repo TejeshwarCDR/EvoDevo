@@ -1,0 +1,35 @@
+experiment,task,arm,seeds,expected,complete,status,source
+E1,Walker-v0,direct,0-9,10,10,COMPLETE,orig s0-4 + a2 s5-9
+E1,Walker-v0,nca,0-9,10,10,COMPLETE,orig s0-4 + a2 s5-9
+E1,Walker-v0,rule_based,0-9,10,10,COMPLETE,orig s0-4 + a2 s5-9
+E1,UpStepper-v0,direct,0-9,10,10,COMPLETE,orig s0-4 + a2 s5-9
+E1,UpStepper-v0,nca,0-9,10,10,COMPLETE,orig s0-4 + a2 s5-9
+E1,UpStepper-v0,rule_based,0-9,10,10,COMPLETE,orig s0-4 + a2 s5-9
+E1,ObstacleTraverser-v1,direct,0-9,10,10,COMPLETE,a2 s0-9
+E1,ObstacleTraverser-v1,nca,0-9,10,10,COMPLETE,a2 s0-9
+E1,ObstacleTraverser-v1,rule_based,0-9,10,10,COMPLETE,a2 s0-9
+E1 monotone,Walker-v0,rule_based_monotone,0-4,5,5,COMPLETE,original campaign
+E1 monotone,UpStepper-v0,rule_based_monotone,0-4,5,5,COMPLETE,original campaign
+E2,UpStepper-v0,direct_v,0-9,10,0,PENDING,a3-lab
+E2,Walker-v0,direct_v,0-4,5,0,PENDING,a3-lab
+E2 post-run,UpStepper-v0,all in stage,reeval:UpStepper-v0:g5:s0-4,50,0,PENDING,a3-lab
+E2 post-run,UpStepper-v0,all in stage,robustness:UpStepper-v0:g5:s0-4,15,0,PENDING (EXPLORATORY),a3-lab
+E2 post-run,Walker-v0,all in stage,reeval:Walker-v0:g5:s0-4,50,0,PENDING (EXPLORATORY),a3-lab
+E2 post-run,Walker-v0,all in stage,robustness:Walker-v0:g5:s0-4,15,0,PENDING (EXPLORATORY),a3-lab
+E2 post-run,UpStepper-v0,all in stage,reeval:UpStepper-v0:g5:s5-9,50,0,PENDING,a3-lab
+E2 post-run,UpStepper-v0,all in stage,robustness:UpStepper-v0:g5:s5-9,15,0,PENDING (EXPLORATORY),a3-lab
+E2,Walker-v0,direct_v,5-9,5,0,PENDING,a3-lab-wx
+E2 post-run,Walker-v0,all in stage,reeval:Walker-v0:g5:s5-9,50,0,PENDING (EXPLORATORY),a3-lab-wx
+E2 post-run,Walker-v0,all in stage,robustness:Walker-v0:g5:s5-9,15,0,PENDING (EXPLORATORY),a3-lab-wx
+E3,Pusher-v0,direct,0-4,5,0,PENDING,a3-lab2
+E3,Pusher-v0,direct_v,0-4,5,0,PENDING,a3-lab2
+E3,Pusher-v0,nca,0-4,5,0,PENDING,a3-lab2
+E3,Pusher-v0,rule_based,0-4,5,0,PENDING,a3-lab2
+E3 post-run,Pusher-v0,all in stage,reeval:Pusher-v0:g5:s0-4,200,0,PENDING (EXPLORATORY),a3-lab2-post
+E3 post-run,Pusher-v0,all in stage,robustness:Pusher-v0:g5:s0-4,60,0,PENDING (EXPLORATORY),a3-lab2-post
+E3,Carrier-v0 / BeamToppler-v0,all,-,0,0,"NOT RUN (both failed the CEILING gate, Amendment 3.2 a)",-
+E4,Walker-v0 7x7,all,-,0,0,WITHDRAWN (Amendment 3.2 e),-
+E5,grid 5x5,"direct, direct_v, nca, rule_based",seed 0,4,4,COMPLETE (calibration PASS),results/a3/grid_study
+E5,grid 7x7,"direct, direct_v, nca, rule_based",seed 0,4,4,COMPLETE (calibration PASS),results/a3/grid_study
+E5,grid 9x9,"direct, direct_v, nca, rule_based",seed 0,4,4,COMPLETE (calibration CALIBRATION_FAILED),results/a3/grid_study
+E5,grid 11x11,"direct, direct_v, nca, rule_based",seed 0,4,4,COMPLETE (calibration CALIBRATION_FAILED),results/a3/grid_study

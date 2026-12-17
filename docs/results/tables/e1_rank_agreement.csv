@@ -1,0 +1,4 @@
+task,search_mean_order,search_median_order,reeval_order,x2_order,tau_search_vs_reeval,tau_reeval_vs_2x,tau_search_vs_2x
+Walker-v0,rule_based > nca > direct,nca > rule_based > direct,nca > rule_based > direct,nca > rule_based > direct,0.3425287356321839,0.36091954022988504,0.503448275862069
+UpStepper-v0,nca > rule_based > direct,nca > rule_based > direct,nca > rule_based > direct,nca > rule_based > direct,0.4574712643678161,0.6367816091954023,0.5908045977011495
+ObstacleTraverser-v1,nca > rule_based > direct,nca > rule_based > direct,rule_based > nca > direct,rule_based > nca > direct,0.2761796995473753,0.6405529953917051,0.3590336094115879

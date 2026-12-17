@@ -1,0 +1,537 @@
+{
+ "campaigns_found": {
+  "20260930T044002Z": [
+   "repo:results/campaign/20260930T044002Z"
+  ],
+  "a2-production": [
+   "repo:results/campaign/a2-production"
+  ]
+ },
+ "format": "evodevo-analysis-data-sources-v1",
+ "grid_study": "repo:results/a3/grid_study",
+ "inputs": {
+  "repo:docs/campaign_prep/a3/A3_GRID_DECISIONS.json": {
+   "sha256": "2e4779b872a0c769d4406c23f185ce56f5b2cb9ff5a0777ec1174914038c84dd",
+   "size": 8460
+  },
+  "repo:docs/campaign_prep/a3/A3_LAB2_DECISIONS.json": {
+   "sha256": "ae13ea3c4aa308dfffebe0b0225e138863f453f4e78e960dc4d3c49213d27089",
+   "size": 36779
+  },
+  "repo:docs/campaign_prep/a3/A3_LAB2_POST_DECISIONS.json": {
+   "sha256": "6c6e61f10f887497c96aafdf114e611f05e28beb39a335d435cddb8c48d4ce57",
+   "size": 40739
+  },
+  "repo:docs/campaign_prep/a3/A3_LAB_DECISIONS.json": {
+   "sha256": "ee6909bd122c7bd09f21fbdd0d12bced8b6d294ef8cc337f7cdd11fab397dd9f",
+   "size": 65469
+  },
+  "repo:docs/campaign_prep/a3/A3_LAB_WX_DECISIONS.json": {
+   "sha256": "8811fa15032e6700ea308e21d2988b847a77f25d8f34e5a68cef7fb54fbc2e71",
+   "size": 40274
+  },
+  "repo:docs/campaign_prep/a3/AMENDMENT_3.md": {
+   "sha256": "e16e7f6dd4a299437689b28e2e812791879032ce84401efeaa98cc27960b1757",
+   "size": 16726
+  },
+  "repo:docs/campaign_prep/a3/AMENDMENT_3_1.md": {
+   "sha256": "c1cfbef23a1f70d7b1d0550694b51766f12544b685f08b264b17bd617451cc49",
+   "size": 13470
+  },
+  "repo:docs/campaign_prep/a3/AMENDMENT_3_2.md": {
+   "sha256": "668f174c7a34abfa788f9ad5f7e68d25f837d2393383c54cbc404a6ab32ff93d",
+   "size": 11628
+  },
+  "repo:docs/campaign_prep/a3/a3_registration.json": {
+   "sha256": "abaac8062bf8d37e0d2ccefce53f3188388b6eecbd105859dc5db356b302ad5e",
+   "size": 47228
+  },
+  "repo:docs/campaign_prep/ext/A2_DECISIONS.json": {
+   "sha256": "95b7c9731e82c626059c0d82131940fd328613d4d990eacbdcb2f52a84d38837",
+   "size": 9161
+  },
+  "repo:docs/decisions.md": {
+   "sha256": "05cb27e62d81a15c8cd92d0371f31ff8487836387aa5b8291bb4f481f659e430",
+   "size": 228192
+  },
+  "repo:docs/final_decisions.md": {
+   "sha256": "38a0685736100438261857678c546714830051dd2b433f9eec98ae37f0e3b031",
+   "size": 28044
+  },
+  "repo:evodevo/analysis/mutation_calibration.py": {
+   "sha256": "0da58239c5810910b43c8d71b7521ff6b88b2467fb9a2415df13aad700e5f26e",
+   "size": 31285
+  },
+  "repo:evodevo/campaign/milestone.py": {
+   "sha256": "c2f1489e345c838b76747aabfa8d161c31e56cae6e55eabc11d965cb916268c7",
+   "size": 36955
+  },
+  "repo:evodevo/encoders/nca/resolved_config.py": {
+   "sha256": "215ce05f5ff5a8c952f76782c4a14b6e27f0aa43ae00c23c860dc5ba806f14f6",
+   "size": 3797
+  },
+  "repo:evodevo/experiments/configs/benchmark.yaml": {
+   "sha256": "a11838b790859d7307008bbb3853161cea2f61faab3237e0949c06453dd42730",
+   "size": 5249
+  },
+  "repo:evodevo/extension/grid_study.py": {
+   "sha256": "89279d596c54ce40f683f8461d95a05b846bd3227e0f84bd599fdd7122116bb5",
+   "size": 32972
+  },
+  "repo:results/a3/grid_study/grid_11.json": {
+   "sha256": "b4bca80b88b48dc2906e7bd50393ab18604289a30cb93597cd1c54142073618f",
+   "size": 569498529
+  },
+  "repo:results/a3/grid_study/grid_5.json": {
+   "sha256": "dc5f39ca5fff7965e766e0d437dfe40c9e51dba6933d8b9fc3a38e0b30827540",
+   "size": 289887276
+  },
+  "repo:results/a3/grid_study/grid_7.json": {
+   "sha256": "d272bcf30b04f49c819a14e52bf7b8d3fa4235325572ae76af516e6e5f51ec57",
+   "size": 491148589
+  },
+  "repo:results/a3/grid_study/grid_9.json": {
+   "sha256": "797c306e68554e4cba76bd397fc06554026015ca10fcf757c502f2c19397947a",
+   "size": 552603010
+  },
+  "repo:results/campaign/20260930T044002Z/journal.jsonl": {
+   "sha256": "1f3aeac885c0bd31e18a3a346216cf80d2cfaab8db80b30494b0df154bede487",
+   "size": 13999761
+  },
+  "repo:results/campaign/20260930T044002Z/manifest.json": {
+   "sha256": "2f6695e8b59d919155779fc6c3ad57acb49b9c310dab01188370ce12f765dc06",
+   "size": 59047
+  },
+  "repo:results/campaign/20260930T044002Z/mirror_checksums.json": {
+   "sha256": "7f790977034476e12f3c10a0430b85c4d6413899295ed21aeecbcc130f101f0a",
+   "size": 3922589
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/UpStepper-v0/seed_0/run_log.jsonl": {
+   "sha256": "b1a415a234c6b48524cfc3ac59dc892e04084817711d09964ff095b449dff459",
+   "size": 367674
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/UpStepper-v0/seed_1/run_log.jsonl": {
+   "sha256": "96b426fb85dc6d796b70c2675dba057a9a75db05ba89c35dc04c8b78cb473662",
+   "size": 370518
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/UpStepper-v0/seed_2/run_log.jsonl": {
+   "sha256": "b0565217eae0dad41aee02e80ceb2b16b7b064452d49943ca9dba69a4751e03d",
+   "size": 371610
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/UpStepper-v0/seed_3/run_log.jsonl": {
+   "sha256": "f3b689370ec437332eb4a1db8682a35b5cffb5dfb3e524c8521bcd39245329e0",
+   "size": 350194
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/UpStepper-v0/seed_4/run_log.jsonl": {
+   "sha256": "9fa3c57fa5b66bda14355a8f246ba1e913ef0b022cada99969647ab63d3e15ee",
+   "size": 366044
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/Walker-v0/seed_0/run_log.jsonl": {
+   "sha256": "e4b62366c81cb1ac31a7dcc8c59f11fbaeb4dd0e1aed7a839f1f5a5a789a3a43",
+   "size": 347801
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/Walker-v0/seed_1/run_log.jsonl": {
+   "sha256": "e90c4f97131d135f5b8e29a3d5e7206a4481808a2bb4caa612cb46e5c1479719",
+   "size": 351251
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/Walker-v0/seed_2/run_log.jsonl": {
+   "sha256": "7debc65ad381127af32ec2838407817e064db327349845b549af12a162e8df83",
+   "size": 347364
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/Walker-v0/seed_3/run_log.jsonl": {
+   "sha256": "18884ade30466eac028bcc5c4a3c62325229f62af2b4daaf6151725328676a27",
+   "size": 340212
+  },
+  "repo:results/campaign/20260930T044002Z/runs/direct/Walker-v0/seed_4/run_log.jsonl": {
+   "sha256": "b99efbdafc2304e469608a1bac17b7e61392397f95072b23f13d364e2b9c3db4",
+   "size": 346369
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/UpStepper-v0/seed_0/run_log.jsonl": {
+   "sha256": "9a4eab1611e896e5f62571a3c32d68f2e78a0c3fe95456175da5813dfec43247",
+   "size": 3519466
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/UpStepper-v0/seed_1/run_log.jsonl": {
+   "sha256": "2a0f0bd31c243adde58b9c555aeefeceed8646a079f3bcbdadc4023c94d872da",
+   "size": 3507688
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/UpStepper-v0/seed_2/run_log.jsonl": {
+   "sha256": "203809bed8ddb726ad35b3f4945f7fc9c2b06bc945766729da799cd504d69afa",
+   "size": 3508107
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/UpStepper-v0/seed_3/run_log.jsonl": {
+   "sha256": "2d1152d99ec398c25f7e5678ce01d5faa99248157b940fea97d0c4901ccc9309",
+   "size": 3502679
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/UpStepper-v0/seed_4/run_log.jsonl": {
+   "sha256": "f6dfbfa7a72104f1a913f1fdec9ccd829a3f4f348f5d2f8813acd818ae9225a4",
+   "size": 3515382
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/Walker-v0/seed_0/run_log.jsonl": {
+   "sha256": "29ea9c3a39477151abae7f4be32a63a6a99f3ca33baec2f9d374bcbbe540fa84",
+   "size": 3449510
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/Walker-v0/seed_1/run_log.jsonl": {
+   "sha256": "ffdaf3194573f0b2fbf16fda75c85ab0affad77cf1b95774b73d8ec373ad953e",
+   "size": 3451852
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/Walker-v0/seed_2/run_log.jsonl": {
+   "sha256": "98226c0f8878f9efe295aac9b210129422054ee35c583df0bfdbd689bf61c210",
+   "size": 3454017
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/Walker-v0/seed_3/run_log.jsonl": {
+   "sha256": "2a7555d458eadc0323299a17f9b49469d89c4401f1fd4f623445b1d9e8467f69",
+   "size": 3446308
+  },
+  "repo:results/campaign/20260930T044002Z/runs/nca/Walker-v0/seed_4/run_log.jsonl": {
+   "sha256": "f52f9029d1ed3b1fab2836eb633b9891341ce51039cfff45c4cf705240006092",
+   "size": 3458498
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/UpStepper-v0/seed_0/run_log.jsonl": {
+   "sha256": "a04ae01563f8d70714a946746d32aaeb2a2bb7c231735221e25957543a7f7ab6",
+   "size": 680713
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/UpStepper-v0/seed_1/run_log.jsonl": {
+   "sha256": "979f994c54ac9d2550cf3f86d33cd755e1107aaa7605d496dd086c2e79c89bf5",
+   "size": 587361
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/UpStepper-v0/seed_2/run_log.jsonl": {
+   "sha256": "ac425d8268b05df91b3f1ffc482431c7a40fdbb6cb888fbc1073c743e72364cb",
+   "size": 625293
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/UpStepper-v0/seed_3/run_log.jsonl": {
+   "sha256": "abc62650c671713005c3ae9a1e63fbc75b87def4b2f3e1398f3bd366da2cf8c1",
+   "size": 614374
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/UpStepper-v0/seed_4/run_log.jsonl": {
+   "sha256": "b8f5d4e2d4f0c2865ff738af3b551789b5aba40ef29a2c43677c6098e068bf00",
+   "size": 622160
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/Walker-v0/seed_0/run_log.jsonl": {
+   "sha256": "7acfd799a9ae7c796072457f344c48c8323a337aae6e9b310a994f1573d54f47",
+   "size": 559974
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/Walker-v0/seed_1/run_log.jsonl": {
+   "sha256": "6d534ff217af4948620ac9821b010bbf9bd9460f766ce318dea6ecd253c1913d",
+   "size": 632323
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/Walker-v0/seed_2/run_log.jsonl": {
+   "sha256": "296d6ade682605f1cf641bb327ef9529f524fc0e13ae600f52e578e479447f34",
+   "size": 529407
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/Walker-v0/seed_3/run_log.jsonl": {
+   "sha256": "20e91185b110d713a1a9fc4ab12f6905423bfe19eb124d555474e118b8f70a96",
+   "size": 536143
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based/Walker-v0/seed_4/run_log.jsonl": {
+   "sha256": "d701bf6936b8462334f2b88bbada09abd6ba8cf3d23208100d88f5554b8a53a7",
+   "size": 610022
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/UpStepper-v0/seed_0/run_log.jsonl": {
+   "sha256": "b3a643c74936ee755d0a23b61945f67448fa7115ccad67edc2b56d133dd806b3",
+   "size": 669734
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/UpStepper-v0/seed_1/run_log.jsonl": {
+   "sha256": "8c989dc6dec5f998fc886111244cc2c79a542a8d535f4f285a19b021ddf746d6",
+   "size": 615696
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/UpStepper-v0/seed_2/run_log.jsonl": {
+   "sha256": "fd6c7951ad880286c4430ffaba5a0a4c112fde838d3dace7ddd90c644340f60d",
+   "size": 675425
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/UpStepper-v0/seed_3/run_log.jsonl": {
+   "sha256": "1b40b04d57ac2d7b64a678bac014a5f9933d6cba9caa990f5b7a7e4619224bce",
+   "size": 725582
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/UpStepper-v0/seed_4/run_log.jsonl": {
+   "sha256": "e785d176b61375dde9afed21db6da5eeecf795f5e6a07590c67802085f01ff1f",
+   "size": 644925
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/Walker-v0/seed_0/run_log.jsonl": {
+   "sha256": "ce72a7b9ffde909b96eb830c5d7eac1bae98a999e909f93fb5ec676c91c3036f",
+   "size": 565120
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/Walker-v0/seed_1/run_log.jsonl": {
+   "sha256": "f3c8a18a5e3646590031a019d64c4d58fa792a5a9a6e90527f0d91ef98d1afa8",
+   "size": 629574
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/Walker-v0/seed_2/run_log.jsonl": {
+   "sha256": "ea87ef677c45c2c5465a3bb0766a5897d0e0eaa4cda737a2e04015a77169be01",
+   "size": 547535
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/Walker-v0/seed_3/run_log.jsonl": {
+   "sha256": "22e8ca2a5c6ba7e1f92c47f2c12d320822a748fa16597d6fa48181cc98d13436",
+   "size": 538335
+  },
+  "repo:results/campaign/20260930T044002Z/runs/rule_based_monotone/Walker-v0/seed_4/run_log.jsonl": {
+   "sha256": "21f15aa8d4909e6b948a7a3254904c87db94324e45839f89e9b648e9f2bb581e",
+   "size": 569743
+  },
+  "repo:results/campaign/a2-production/journal.jsonl": {
+   "sha256": "74fb6feb7982ed6c23152460dadffd43a6ca69c45b3782f17daeb8d9c79e538e",
+   "size": 15621278
+  },
+  "repo:results/campaign/a2-production/manifest.json": {
+   "sha256": "4d3becf73baa071d8f581242f35e4aca3da5c2b6d0f644cccacec0c4857f1b14",
+   "size": 96575
+  },
+  "repo:results/campaign/a2-production/mirror_checksums.json": {
+   "sha256": "a0b0f58b6f2f72436d7b0044c73448665a5d7df7a4e7af1539ae0cc3641a388d",
+   "size": 4573408
+  },
+  "repo:results/campaign/a2-production/reeval.jsonl": {
+   "sha256": "05c2e8159d67380d06658718b6087de41834e30f63479bf00144ac34ba97d7a1",
+   "size": 1016684
+  },
+  "repo:results/campaign/a2-production/robustness.jsonl": {
+   "sha256": "62912dc3cf7263d31e7e07c7c50f4a8e38605427fb56b9d64d78325154872712",
+   "size": 304444
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_0/run_log.jsonl": {
+   "sha256": "09780184f7fd56ac7fd257a611f04a8e0ffd69fc41c8ec6b3568ca6570ecfa66",
+   "size": 349384
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_1/run_log.jsonl": {
+   "sha256": "b129d258fd69cadba00ac2eba12f4a6298455807cd43e2714497d27dd5e0750e",
+   "size": 353197
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_2/run_log.jsonl": {
+   "sha256": "b2684be4861c6d28b84b6ba1140810caaeaf2d64b70f3a1048ffcd8a32d18795",
+   "size": 350557
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_3/run_log.jsonl": {
+   "sha256": "c2935075e6be1bac1e863f220df5d1044000c1a592cd1ecc64bdb7ded06edb9e",
+   "size": 339697
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_4/run_log.jsonl": {
+   "sha256": "e3f89db4be6bd57878d2a50475602d5da8666929651a7035bbf4db37dc9e2021",
+   "size": 348484
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_5/run_log.jsonl": {
+   "sha256": "8a5b70fe6df4b5b82cc855b7b20627a600f2911daa3d7a7718821659deb97768",
+   "size": 345102
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_6/run_log.jsonl": {
+   "sha256": "4185fd37c21f09b5b8367aa17ab74ca397b1e7475feacd3a608af5bb12de053b",
+   "size": 328446
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_7/run_log.jsonl": {
+   "sha256": "fef58e4e80da70d4011d6da84e9fdb1f3a9bfa6aff7e2e29acd614a970524f65",
+   "size": 347809
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_8/run_log.jsonl": {
+   "sha256": "ac4c9ba701d37c8aa86951c6496a86a70becd9465f022b8e2cc8db265ab5af3c",
+   "size": 331607
+  },
+  "repo:results/campaign/a2-production/runs/direct/ObstacleTraverser-v1/seed_9/run_log.jsonl": {
+   "sha256": "ff4374d375e22b86fc5b51b8fc5e3a79b50ebee4dd538e2285d78fac79c904aa",
+   "size": 332954
+  },
+  "repo:results/campaign/a2-production/runs/direct/UpStepper-v0/seed_5/run_log.jsonl": {
+   "sha256": "e535fdab480defa54a27309af1096cb4875327cb08f22f079c39b69adcfbd5f6",
+   "size": 359985
+  },
+  "repo:results/campaign/a2-production/runs/direct/UpStepper-v0/seed_6/run_log.jsonl": {
+   "sha256": "4185fd37c21f09b5b8367aa17ab74ca397b1e7475feacd3a608af5bb12de053b",
+   "size": 328446
+  },
+  "repo:results/campaign/a2-production/runs/direct/UpStepper-v0/seed_7/run_log.jsonl": {
+   "sha256": "ded28e90bad746ea8bdbd95b6fa50d5425360dd2c55d47974d5c8fa3d44be605",
+   "size": 360138
+  },
+  "repo:results/campaign/a2-production/runs/direct/UpStepper-v0/seed_8/run_log.jsonl": {
+   "sha256": "e30cf2dbda06864f3382d1486ead0962429338862e78678c7f8dcbd1a94cd472",
+   "size": 331362
+  },
+  "repo:results/campaign/a2-production/runs/direct/UpStepper-v0/seed_9/run_log.jsonl": {
+   "sha256": "a89f836ceb7f935b9a881eeac781eb67d7ba9b31ac610067242d0a1b2af0aa0f",
+   "size": 336257
+  },
+  "repo:results/campaign/a2-production/runs/direct/Walker-v0/seed_5/run_log.jsonl": {
+   "sha256": "794f8d2c2296d8f83b18e355b691ab051367f19a8a6b26b13b1c5e922b5a21ad",
+   "size": 342096
+  },
+  "repo:results/campaign/a2-production/runs/direct/Walker-v0/seed_6/run_log.jsonl": {
+   "sha256": "4185fd37c21f09b5b8367aa17ab74ca397b1e7475feacd3a608af5bb12de053b",
+   "size": 328446
+  },
+  "repo:results/campaign/a2-production/runs/direct/Walker-v0/seed_7/run_log.jsonl": {
+   "sha256": "8611a2466b6477064c3d0f8ea1009d53455eccadb8c356c375d2d0abcd4d91c1",
+   "size": 344529
+  },
+  "repo:results/campaign/a2-production/runs/direct/Walker-v0/seed_8/run_log.jsonl": {
+   "sha256": "9ba4993bb733c5c1405cc91784e41b355ff6b8619ff4645a4615cc9a6610aa20",
+   "size": 330290
+  },
+  "repo:results/campaign/a2-production/runs/direct/Walker-v0/seed_9/run_log.jsonl": {
+   "sha256": "69ba2eeab00a083954d6b94060ca9f8b2aacb576f0091434b18a45480c461819",
+   "size": 332657
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_0/run_log.jsonl": {
+   "sha256": "5b39480b3238af37d4e2fe95013324e0bcbcab9d7c92022aa9161f5b44c9ede0",
+   "size": 3454454
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_1/run_log.jsonl": {
+   "sha256": "f24cae9b49a7ad94bca1e5215dd527c1270d3999fbca1ef6e9e4b52c16445472",
+   "size": 3457205
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_2/run_log.jsonl": {
+   "sha256": "1c1206cb7aed36698e00c299575d7a76297722027d2d1a8aa02c088321cc7566",
+   "size": 3465986
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_3/run_log.jsonl": {
+   "sha256": "f7dad96cdb64fbb12c99b8805ba9176e1eb7e3a14fd8e2a6796f603de288edab",
+   "size": 3453252
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_4/run_log.jsonl": {
+   "sha256": "7d96a537ddb686391a2e10c7641e31bad0d87a68293b037593cc3a8c93def2a3",
+   "size": 3463152
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_5/run_log.jsonl": {
+   "sha256": "26ee099032107b27ec620a3a8cef972420de8f7e7556109458ff3cc36799ec9d",
+   "size": 3453373
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_6/run_log.jsonl": {
+   "sha256": "5f50f6ec0169eaa64916adf1bc60f67aa76c39f32d3ae1960324a0d0a6bd0b2a",
+   "size": 3460698
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_7/run_log.jsonl": {
+   "sha256": "53c84a4514889bc7a9b3048ade693586e165817fc8a3590b48e97ecf5116ecfe",
+   "size": 3466458
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_8/run_log.jsonl": {
+   "sha256": "d47ec9b8c8eef0578f93f53a52eb80037f13cf90c5661c311bf6cdbb18342530",
+   "size": 3465012
+  },
+  "repo:results/campaign/a2-production/runs/nca/ObstacleTraverser-v1/seed_9/run_log.jsonl": {
+   "sha256": "4cf4de09dff2844d55bee54a1e83c4d844dd03ec03c2d0679ce96a84f542a785",
+   "size": 3457234
+  },
+  "repo:results/campaign/a2-production/runs/nca/UpStepper-v0/seed_5/run_log.jsonl": {
+   "sha256": "5baa92befad3adf8d76003a7b961ae3cb9d44c0571921a998369467dce02d247",
+   "size": 3502892
+  },
+  "repo:results/campaign/a2-production/runs/nca/UpStepper-v0/seed_6/run_log.jsonl": {
+   "sha256": "035b1980071b9544b807b99a7a757c1905b9846d4b75bebf6c54ced36e625956",
+   "size": 3513525
+  },
+  "repo:results/campaign/a2-production/runs/nca/UpStepper-v0/seed_7/run_log.jsonl": {
+   "sha256": "1748d153a20ef2f2219bc23a5f5331a1b8ac1adba02c291aa9b8f6fd695c41e5",
+   "size": 3511443
+  },
+  "repo:results/campaign/a2-production/runs/nca/UpStepper-v0/seed_8/run_log.jsonl": {
+   "sha256": "f401ededc7568900df8238f9aa0a05e0595b32a20b077584c3f35879743d21dd",
+   "size": 3512420
+  },
+  "repo:results/campaign/a2-production/runs/nca/UpStepper-v0/seed_9/run_log.jsonl": {
+   "sha256": "821cf15b099c1387a40a650ab23de807f7d338258dbebe1f30ccc1df6d6893e3",
+   "size": 3499745
+  },
+  "repo:results/campaign/a2-production/runs/nca/Walker-v0/seed_5/run_log.jsonl": {
+   "sha256": "eb077a59aff4fe5470e75425d7a31ea9e966c99aed85902f3e6c996a7e1e15b4",
+   "size": 3454055
+  },
+  "repo:results/campaign/a2-production/runs/nca/Walker-v0/seed_6/run_log.jsonl": {
+   "sha256": "2b75b41218cdb6bf68cc7f66b9360119f2479b506373a661f7cfa841c2efc6ef",
+   "size": 3454369
+  },
+  "repo:results/campaign/a2-production/runs/nca/Walker-v0/seed_7/run_log.jsonl": {
+   "sha256": "7bbc23dba8c35e78da7158b7a946a5c4880f288b69bdab2f7a660a70f5f00aea",
+   "size": 3455845
+  },
+  "repo:results/campaign/a2-production/runs/nca/Walker-v0/seed_8/run_log.jsonl": {
+   "sha256": "4d3014b33224d2e344f7fadbe8344c843e7b14265063e51908be798479b1ae66",
+   "size": 3452753
+  },
+  "repo:results/campaign/a2-production/runs/nca/Walker-v0/seed_9/run_log.jsonl": {
+   "sha256": "9112a73100af6127390dda4e127e69c32e9fb424617c6ed8f427c7ef8f6a46f4",
+   "size": 3446766
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_0/run_log.jsonl": {
+   "sha256": "321ed1e4b12300ce55ad78239a32dbe09a9173cdb60045059f3b549f6726be8b",
+   "size": 557816
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_1/run_log.jsonl": {
+   "sha256": "86df65f4cc3b8191eb4289a0f7e3a6d12afec0d8d14779ee401ee71ba8d69ab3",
+   "size": 599856
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_2/run_log.jsonl": {
+   "sha256": "8e26bc495bd9ab5243a7f9827858c15fbd9e47d52d35b93a6a699df0cf11e234",
+   "size": 596345
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_3/run_log.jsonl": {
+   "sha256": "3bb8b16cc63134c9af653031108f4e935d03e24d7e1026c31b97d56ab5c29921",
+   "size": 628626
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_4/run_log.jsonl": {
+   "sha256": "f94dafaace50307823b44bf55f6576081b00a0d77215b8b26f67181ab8b899c9",
+   "size": 609386
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_5/run_log.jsonl": {
+   "sha256": "539ab8cb664bd662eee6576f89f5b4fa9df56b915333eb4ec633008caa32d663",
+   "size": 709964
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_6/run_log.jsonl": {
+   "sha256": "776f5863307cd09bcab561a53fb90bc17e4717b6bbb70dac3b5c0d3bddc99b22",
+   "size": 533523
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_7/run_log.jsonl": {
+   "sha256": "942bf431aa41271b2c918a1b74ce246a69b914d6fe7c3d246133fc884783f133",
+   "size": 541603
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_8/run_log.jsonl": {
+   "sha256": "28ed8a374d4a355f8d3fa2c4bcf94e730e29b8024505b4db25d7b10fc54fd1c8",
+   "size": 590013
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/ObstacleTraverser-v1/seed_9/run_log.jsonl": {
+   "sha256": "19f1e65fcec4d3cabbaeec894f7e674b780f6c5acdf43739cedb4cf18f98b67a",
+   "size": 588382
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/UpStepper-v0/seed_5/run_log.jsonl": {
+   "sha256": "0d49b641eece64feb42ff9877dfa56b8cd8d423cbf1f19c073b936441c313732",
+   "size": 706065
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/UpStepper-v0/seed_6/run_log.jsonl": {
+   "sha256": "b2ebd44235e2ce9dd6eeb2b207542dbc2f530aada3ce150b20ed0d351bd165ac",
+   "size": 747338
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/UpStepper-v0/seed_7/run_log.jsonl": {
+   "sha256": "081edc81c436f987630162ba29d5f255d349348a5745711742d085ac213daab3",
+   "size": 650362
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/UpStepper-v0/seed_8/run_log.jsonl": {
+   "sha256": "d292c94f483919e3a785d823158d643205fa7ad6bf5ba5205f4e5f71c4bb51b5",
+   "size": 638830
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/UpStepper-v0/seed_9/run_log.jsonl": {
+   "sha256": "67f4b1e8f4edeac9d0c9146a09888c2f58f6167f92e10ad8d63507d12b17c937",
+   "size": 721842
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/Walker-v0/seed_5/run_log.jsonl": {
+   "sha256": "5530885f534d26b89d21826c45cc72cfdd96303965acfbbfff44363574168e30",
+   "size": 726090
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/Walker-v0/seed_6/run_log.jsonl": {
+   "sha256": "9e1407e8f712ce4039aa760985383d441dd3447f8cd36d1b2fec8ba14b0fcb3b",
+   "size": 593072
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/Walker-v0/seed_7/run_log.jsonl": {
+   "sha256": "c04c98f329ebe3a604c4d338cd846c1ea586921064df5af3f281d76907dcc697",
+   "size": 678149
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/Walker-v0/seed_8/run_log.jsonl": {
+   "sha256": "058803dbc1e955b1b1bddf679d0edaebd8020eda37bdc698306b8c39b59a2635",
+   "size": 536007
+  },
+  "repo:results/campaign/a2-production/runs/rule_based/Walker-v0/seed_9/run_log.jsonl": {
+   "sha256": "c4d2fd3f8172e73aab8929dead3a23c85cffa1d4981cf11fbe1ab3c5d4023b2e",
+   "size": 588981
+  },
+  "repo:results/mutation/mutation_calibration_raw.json": {
+   "sha256": "21979f58f988e0340196915f3a95c715812ecea5242e390dbae42494d61124cc",
+   "size": 10775
+  }
+ },
+ "roots": {
+  "repo": "repository checkout"
+ }
+}

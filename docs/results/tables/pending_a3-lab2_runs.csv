@@ -1,0 +1,21 @@
+task,arm,seed,state,phase,eval_budget,grid,fallback
+Pusher-v0,direct,0,PENDING,Pusher:g5:s0,from capacity,5,Pusher-v1
+Pusher-v0,direct,1,PENDING,Pusher:g5:s1,from capacity,5,Pusher-v1
+Pusher-v0,direct,2,PENDING,Pusher:g5:s2,from capacity,5,Pusher-v1
+Pusher-v0,direct,3,PENDING,Pusher:g5:s3,from capacity,5,Pusher-v1
+Pusher-v0,direct,4,PENDING,Pusher:g5:s4,from capacity,5,Pusher-v1
+Pusher-v0,direct_v,0,PENDING,Pusher:g5:s0,from capacity,5,Pusher-v1
+Pusher-v0,direct_v,1,PENDING,Pusher:g5:s1,from capacity,5,Pusher-v1
+Pusher-v0,direct_v,2,PENDING,Pusher:g5:s2,from capacity,5,Pusher-v1
+Pusher-v0,direct_v,3,PENDING,Pusher:g5:s3,from capacity,5,Pusher-v1
+Pusher-v0,direct_v,4,PENDING,Pusher:g5:s4,from capacity,5,Pusher-v1
+Pusher-v0,nca,0,PENDING,Pusher:g5:s0,from capacity,5,Pusher-v1
+Pusher-v0,nca,1,PENDING,Pusher:g5:s1,from capacity,5,Pusher-v1
+Pusher-v0,nca,2,PENDING,Pusher:g5:s2,from capacity,5,Pusher-v1
+Pusher-v0,nca,3,PENDING,Pusher:g5:s3,from capacity,5,Pusher-v1
+Pusher-v0,nca,4,PENDING,Pusher:g5:s4,from capacity,5,Pusher-v1
+Pusher-v0,rule_based,0,PENDING,Pusher:g5:s0,from capacity,5,Pusher-v1
+Pusher-v0,rule_based,1,PENDING,Pusher:g5:s1,from capacity,5,Pusher-v1
+Pusher-v0,rule_based,2,PENDING,Pusher:g5:s2,from capacity,5,Pusher-v1
+Pusher-v0,rule_based,3,PENDING,Pusher:g5:s3,from capacity,5,Pusher-v1
+Pusher-v0,rule_based,4,PENDING,Pusher:g5:s4,from capacity,5,Pusher-v1

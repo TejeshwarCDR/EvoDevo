@@ -1,0 +1,23 @@
+task,pair,p_method,p_raw,holm_task_m3,holm_alltasks_m9,holm_protocol_m11,id
+Walker-v0,direct vs nca,registered,0.11241058465536365,0.2248211693107273,0.4496423386214546,0.6744635079321819,E1/Walker-v0/pair/direct-vs-nca
+Walker-v0,direct vs rule_based,registered,0.04936619475193274,0.14809858425579822,0.2468309737596637,0.3455633632635292,E1/Walker-v0/pair/direct-vs-rule_based
+Walker-v0,nca vs rule_based,registered,0.5967012167293564,0.5967012167293564,0.5967012167293564,1.0,E1/Walker-v0/pair/nca-vs-rule_based
+UpStepper-v0,direct vs nca,registered,0.006501702373081831,0.013003404746163662,0.04551191661157282,0.058515321357736474,E1/UpStepper-v0/pair/direct-vs-nca
+UpStepper-v0,direct vs rule_based,registered,0.19876460637323512,0.19876460637323512,0.4496423386214546,0.7950584254929405,E1/UpStepper-v0/pair/direct-vs-rule_based
+UpStepper-v0,nca vs rule_based,registered,0.0024969089151415484,0.007490726745424645,0.019975271321132387,0.024969089151415484,E1/UpStepper-v0/pair/nca-vs-rule_based
+ObstacleTraverser-v1,direct vs nca,registered,0.0011520450981421845,0.0034561352944265534,0.01036840588327966,0.012672496079564029,E1/ObstacleTraverser-v1/pair/direct-vs-nca
+ObstacleTraverser-v1,direct vs rule_based,registered,0.019109922206844456,0.03821984441368891,0.11465953324106673,0.15287937765475565,E1/ObstacleTraverser-v1/pair/direct-vs-rule_based
+ObstacleTraverser-v1,nca vs rule_based,registered,0.11241058465536365,0.11241058465536365,0.4496423386214546,0.6744635079321819,E1/ObstacleTraverser-v1/pair/nca-vs-rule_based
+UpStepper-v0,rule_based vs rule_based_monotone (s0-4),registered,1.0,,,1.0,E1m/UpStepper-v0/rule_based-vs-rule_based_monotone
+Walker-v0,rule_based vs rule_based_monotone (s0-4),registered,0.8888888888888888,,,1.0,E1m/Walker-v0/rule_based-vs-rule_based_monotone
+Walker-v0,direct vs nca,exact,0.12300547749464158,0.24601095498928316,0.4920219099785663,0.7380328649678495,E1/Walker-v0/pair/direct-vs-nca
+Walker-v0,direct vs rule_based,exact,0.05242590227110351,0.15727770681331055,0.26212951135551754,0.3669813158977246,E1/Walker-v0/pair/direct-vs-rule_based
+Walker-v0,nca vs rule_based,exact,0.6305289138106476,0.6305289138106476,0.6305289138106476,1.0,E1/Walker-v0/pair/nca-vs-rule_based
+UpStepper-v0,direct vs nca,exact,0.0051960423477451344,0.010392084695490269,0.03637229643421594,0.04676438112970621,E1/UpStepper-v0/pair/direct-vs-nca
+UpStepper-v0,direct vs rule_based,exact,0.21756262313537855,0.21756262313537855,0.4920219099785663,0.8702504925415142,E1/UpStepper-v0/pair/direct-vs-rule_based
+UpStepper-v0,nca vs rule_based,exact,0.001504687263201195,0.004514061789603585,0.01203749810560956,0.015046872632011949,E1/UpStepper-v0/pair/nca-vs-rule_based
+ObstacleTraverser-v1,direct vs nca,exact,0.0004871289701011063,0.001461386910303319,0.0043841607309099565,0.0053584186711121695,E1/ObstacleTraverser-v1/pair/direct-vs-nca
+ObstacleTraverser-v1,direct vs rule_based,exact,0.01854337612851545,0.0370867522570309,0.11126025677109269,0.1483470090281236,E1/ObstacleTraverser-v1/pair/direct-vs-rule_based
+ObstacleTraverser-v1,nca vs rule_based,exact,0.12300547749464158,0.12300547749464158,0.4920219099785663,0.7380328649678495,E1/ObstacleTraverser-v1/pair/nca-vs-rule_based
+UpStepper-v0,rule_based vs rule_based_monotone (s0-4),exact,1.0,,,1.0,E1m/UpStepper-v0/rule_based-vs-rule_based_monotone
+Walker-v0,rule_based vs rule_based_monotone (s0-4),exact,0.8888888888888888,,,1.0,E1m/Walker-v0/rule_based-vs-rule_based_monotone

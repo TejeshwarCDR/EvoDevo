@@ -179,6 +179,7 @@ def _csv_cell(value):
 def write_text(path, text):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(line.rstrip() for line in text.splitlines()).rstrip() + "\n"
     path.write_text(text, encoding="utf-8")
 
 

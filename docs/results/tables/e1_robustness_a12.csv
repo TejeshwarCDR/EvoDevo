@@ -1,0 +1,10 @@
+task,arm_a,arm_b,a12_task_budget,a12_task_budget_ci_low,a12_task_budget_ci_high,a12_2x_budget,a12_2x_budget_ci_low,a12_2x_budget_ci_high
+Walker-v0,direct,nca,0.28,0.06,0.54,0.38,0.14,0.66
+Walker-v0,direct,rule_based,0.32,0.08,0.6,0.37,0.13,0.64
+Walker-v0,nca,rule_based,0.74,0.48,0.97,0.51,0.25,0.78
+UpStepper-v0,direct,nca,0.37,0.13,0.63,0.18,0.0,0.41
+UpStepper-v0,direct,rule_based,0.57,0.31,0.82,0.47,0.22,0.74
+UpStepper-v0,nca,rule_based,0.64,0.38,0.9,0.78,0.54,0.97
+ObstacleTraverser-v1,direct,nca,0.23,0.04,0.46,0.25,0.05975000000000008,0.5
+ObstacleTraverser-v1,direct,rule_based,0.18,0.02,0.39,0.1,0.0,0.26
+ObstacleTraverser-v1,nca,rule_based,0.49,0.23,0.76,0.37,0.12,0.63

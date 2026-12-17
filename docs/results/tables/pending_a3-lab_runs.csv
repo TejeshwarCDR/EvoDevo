@@ -1,0 +1,16 @@
+task,arm,seed,state,phase,eval_budget,grid
+UpStepper-v0,direct_v,0,PENDING,UpStepper-v0:g5:s0-4,300,5
+UpStepper-v0,direct_v,1,PENDING,UpStepper-v0:g5:s0-4,300,5
+UpStepper-v0,direct_v,2,PENDING,UpStepper-v0:g5:s0-4,300,5
+UpStepper-v0,direct_v,3,PENDING,UpStepper-v0:g5:s0-4,300,5
+UpStepper-v0,direct_v,4,PENDING,UpStepper-v0:g5:s0-4,300,5
+UpStepper-v0,direct_v,5,PENDING,UpStepper-v0:g5:s5-9,300,5
+UpStepper-v0,direct_v,6,PENDING,UpStepper-v0:g5:s5-9,300,5
+UpStepper-v0,direct_v,7,PENDING,UpStepper-v0:g5:s5-9,300,5
+UpStepper-v0,direct_v,8,PENDING,UpStepper-v0:g5:s5-9,300,5
+UpStepper-v0,direct_v,9,PENDING,UpStepper-v0:g5:s5-9,300,5
+Walker-v0,direct_v,0,PENDING,Walker-v0:g5:s0-4,200,5
+Walker-v0,direct_v,1,PENDING,Walker-v0:g5:s0-4,200,5
+Walker-v0,direct_v,2,PENDING,Walker-v0:g5:s0-4,200,5
+Walker-v0,direct_v,3,PENDING,Walker-v0:g5:s0-4,200,5
+Walker-v0,direct_v,4,PENDING,Walker-v0:g5:s0-4,200,5

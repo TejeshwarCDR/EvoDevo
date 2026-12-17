@@ -1,0 +1,10 @@
+task,stage,arm_a,arm_b,u,p_raw,p_holm,a12,a12_ci_low,a12_ci_high,p_exact,id
+Walker-v0,reeval (task budget),direct,nca,28.0,0.0963036920286882,0.20892721439498452,0.28,0.06,0.54,0.10512243174781874,E1/Walker-v0/reeval/pair/direct-vs-nca
+Walker-v0,reeval (task budget),direct,rule_based,32.0,0.17361733442494356,0.20892721439498452,0.32,0.08,0.6,0.19031587607439002,E1/Walker-v0/reeval/pair/direct-vs-rule_based
+Walker-v0,reeval (task budget),nca,rule_based,74.0,0.06964240479832817,0.20892721439498452,0.74,0.48,0.97,0.07525601333650869,E1/Walker-v0/reeval/pair/nca-vs-rule_based
+UpStepper-v0,reeval (task budget),direct,nca,37.0,0.3257513544787166,0.8697553618277096,0.37,0.13,0.63,0.35268137435320096,E1/UpStepper-v0/reeval/pair/direct-vs-nca
+UpStepper-v0,reeval (task budget),direct,rule_based,57.0,0.5967012167293564,0.8697553618277096,0.57,0.31,0.82,0.6305289138106476,E1/UpStepper-v0/reeval/pair/direct-vs-rule_based
+UpStepper-v0,reeval (task budget),nca,rule_based,64.0,0.2899184539425699,0.8697553618277096,0.64,0.38,0.9,0.3149992422438243,E1/UpStepper-v0/reeval/pair/nca-vs-rule_based
+ObstacleTraverser-v1,reeval (task budget),direct,nca,23.0,0.04125001659393957,0.08250003318787914,0.23,0.04,0.46,0.04325705254497824,E1/ObstacleTraverser-v1/reeval/pair/direct-vs-nca
+ObstacleTraverser-v1,reeval (task budget),direct,rule_based,18.0,0.01556441138663383,0.04669323415990149,0.18,0.02,0.39,0.014364892073870402,E1/ObstacleTraverser-v1/reeval/pair/direct-vs-rule_based
+ObstacleTraverser-v1,reeval (task budget),nca,rule_based,49.0,0.9397429895770734,0.9397429895770734,0.49,0.23,0.76,0.9532031436056204,E1/ObstacleTraverser-v1/reeval/pair/nca-vs-rule_based

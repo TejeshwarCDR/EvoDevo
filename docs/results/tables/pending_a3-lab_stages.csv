@@ -1,0 +1,7 @@
+stage,task,n_per_champion,budget,champions,trainings,exploratory,settled,state
+reeval:UpStepper-v0:g5:s0-4,UpStepper-v0,10,1200000,5,50,False,,PENDING
+robustness:UpStepper-v0:g5:s0-4,UpStepper-v0,3,2400000,5,15,True,,PENDING
+reeval:Walker-v0:g5:s0-4,Walker-v0,10,1000000,5,50,True,,PENDING
+robustness:Walker-v0:g5:s0-4,Walker-v0,3,2000000,5,15,True,,PENDING
+reeval:UpStepper-v0:g5:s5-9,UpStepper-v0,10,1200000,5,50,False,,PENDING
+robustness:UpStepper-v0:g5:s5-9,UpStepper-v0,3,2400000,5,15,True,,PENDING
