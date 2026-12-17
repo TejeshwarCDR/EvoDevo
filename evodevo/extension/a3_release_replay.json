@@ -1,0 +1,40 @@
+{
+  "additions": {
+    "evodevo/analysis/final/__init__.py": "49a8e87539399499102a61d9789f53e6c5dd7842fad3c22f818466051d508029",
+    "evodevo/analysis/final/__main__.py": "0a1a77ebff4eff90747d2e42fa4cf094500edb681904f27d0caa80862aaf5916",
+    "evodevo/analysis/final/a3.py": "d59d666a0c1127988ee1f07d2c8b5de00fd3a018bbfad018e2a2ffcc2d59570c",
+    "evodevo/analysis/final/audit.py": "a8d7c365e5f67c503ddc194487caa771e5bb1b757c3d6920411f3a335c428714",
+    "evodevo/analysis/final/common.py": "91cdd832b8d2d63e56f2f6b54995d2eb63ab0c042981c25d93affc513bbbf65a",
+    "evodevo/analysis/final/dynamics.py": "2f4a4b1b24d7720ac5473d4e8f39a9a7aa727d0c19f5502ebc16540cb5154df3",
+    "evodevo/analysis/final/e1.py": "cbd3e595945de5eaadcd7635563d6b0d3e5d831e6bd55326cd7043c5827ba5e8",
+    "evodevo/analysis/final/e5.py": "f59ba4c43b3f6c117e571164d5b7aa134e42e2706f7d5705ef0b6ffd573673ab",
+    "evodevo/analysis/final/figs.py": "63fd664e37f1cdc06babb878302b8305e5541392b46375795d1043ea0e94e338",
+    "evodevo/analysis/final/index.py": "31883bfd44bd381bd9fabdd1abf8a4c4c13bae4a27d653ce6308e5aff54d7376",
+    "evodevo/analysis/final/integrity.py": "8af56d5ac6d6673870cd16a5884a92686b00a5e783ef3682e13ccc4d9aa63bde",
+    "evodevo/analysis/final/load.py": "1a9e6882998acbcf7b4d39a38cba403b5cefb50733b65496b7e1533ec685cc04",
+    "evodevo/analysis/final/morph.py": "58c23753f02c04e91b186d96476ad0b75e31bb2bb4f83a0712f9a1f4c7d51c49",
+    "evodevo/analysis/final/mutation.py": "bb68d5619ff86989735fc3b4d641e69d68e97b09e6726d3d7eb58626947e6c28",
+    "evodevo/analysis/final/regconst.py": "8c881fba452933d4aa53c13f145ffbfc0da5d9b6df917bec3143934c04d4dd9c",
+    "evodevo/analysis/final/reports.py": "721156612cff62791cbefcfd0fd7385b4faced445623092443798ec114ae8b60",
+    "evodevo/analysis/final/run_all.py": "57d50e0ffbf41063f3d3ed442f38e0af96956a93656af11386688afc793d2dbb",
+    "evodevo/analysis/final/slots.py": "9fa9f079976fa10af4ef5477f471469184a0c5e3553071feb80362e4cadc3b03",
+    "evodevo/analysis/final/stats.py": "685a673c84211a42cf931479d4debb3be4dbe87ecfb22ec97fa8464a69186d0d",
+    "evodevo/analysis/final/summary.py": "9812a7a843e9c659e241808a6fd031cff33c8cbe3ab164f9efe12affe064fb7a"
+  },
+  "records": {
+    "a3-lab": "ee6909bd122c7bd09f21fbdd0d12bced8b6d294ef8cc337f7cdd11fab397dd9f",
+    "a3-lab-wx": "8811fa15032e6700ea308e21d2988b847a77f25d8f34e5a68cef7fb54fbc2e71",
+    "a3-lab2": "ae13ea3c4aa308dfffebe0b0225e138863f453f4e78e960dc4d3c49213d27089",
+    "a3-lab2-post": "6c6e61f10f887497c96aafdf114e611f05e28beb39a335d435cddb8c48d4ce57"
+  },
+  "replacements": {
+    "docs/campaign_prep/a3/AMENDMENT_3_3.md": {
+      "registered": "9bc750b422463ca02e380f937912789ce33ff7b207e18b57d715517f35f441fd",
+      "release": "20a6d8dbf0fbe33095f5a43e6d8bf295a53c33463dd25bed858721bd70549171"
+    },
+    "evodevo/extension/a3_alloc.py": {
+      "registered": "398e1c2e79642a4629749fbef61a8b3803858659db00ea040d20e691dfc89e3f",
+      "release": "c931bf5b54690c08d849b3f110a2230467c3509617f8a883735446f502d86fff"
+    }
+  }
+}

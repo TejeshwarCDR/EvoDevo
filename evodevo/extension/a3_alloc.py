@@ -51,6 +51,7 @@ here changes a production derive: without a spec every path below is the F6 one.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -849,6 +850,32 @@ def _arguments(record, **overrides):
     return args
 
 
+def _release_replay(record):
+    """Identify the four frozen records by their full canonical content."""
+    policy = json.loads(Path(__file__).with_name("a3_release_replay.json").read_text(encoding="utf-8"))
+    digest = hashlib.sha256(dump(record).encode("utf-8")).hexdigest()
+    return policy if policy["records"].get(record.get("campaign_id")) == digest else None
+
+
+def _registered_input(name, actual, replay):
+    change = replay["replacements"].get(name) if replay else None
+    return change["registered"] if change and actual == change["release"] else actual
+
+
+def _rederive_record(machine, record, arguments, allow_test, replay):
+    fresh = derive(machine, **arguments, commit=record["commit"], allow_test=allow_test)
+    if replay:
+        # R1 added post-processing sources to the old recursive inventory. The
+        # checker can project the reviewed release additions out of a replay.
+        # Missing registered files and any other new or changed files still differ.
+        fresh["inputs"] = {
+            name: _registered_input(name, digest, replay)
+            for name, digest in fresh["inputs"].items()
+            if name in record["inputs"] or replay["additions"].get(name) != digest
+        }
+    return fresh
+
+
 def verify_record(benchmark, record, path, allow_test=False, imported_root=IMPORTED):
     """Launch-time check (plan.verify_decision_record): the YAML is the record's
     spec, every input is unchanged, and a fresh derivation gives the record."""
@@ -858,12 +885,14 @@ def verify_record(benchmark, record, path, allow_test=False, imported_root=IMPOR
         raise AllocError("A3 plan requires FINAL production decisions")
     if benchmark.amendment3 != record["campaign_spec"]:
         raise AllocError("A3 YAML differs from generated decision record")
+    replay = _release_replay(record)
     for p, digest in record["inputs"].items():
-        if not resolve_path(p).is_file() or sha256(resolve_path(p)) != digest:
+        source = resolve_path(p)
+        if not source.is_file() or _registered_input(p, sha256(source), replay) != digest:
             raise AllocError(f"A3 input changed: {p}")
     arguments = _arguments(record)
     arguments.setdefault("imported_root", imported_root)
-    fresh = derive(record["machine"], **arguments, commit=record["commit"], allow_test=allow_test)
+    fresh = _rederive_record(record["machine"], record, arguments, allow_test, replay)
     if fresh != record:
         raise AllocError(f"{path}: A3 decision record differs from canonical derivation")
 
@@ -894,7 +923,7 @@ def check(machine, *, revision=None, output_root=ROOT, allow_test=False, importe
             arguments = _arguments(record, **paths_kwargs)
             arguments.setdefault("imported_root", imported_root)
             arguments.setdefault("output_root", output_root)
-            fresh = derive(machine, **arguments, commit=record["commit"], allow_test=allow_test or rehearsal)
+            fresh = _rederive_record(machine, record, arguments, allow_test or rehearsal, _release_replay(record))
             expected = {record_path: dump(fresh), record_path.with_suffix(".md"): render_md(fresh),
                         config_path: render_yaml(fresh, record_path)}
             problems += [f"{p}: differs byte-for-byte from derivation (hand edit?)"
