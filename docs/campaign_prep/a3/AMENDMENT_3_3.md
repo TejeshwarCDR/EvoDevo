@@ -79,3 +79,4 @@ No Walker-v0 direct_v or E3 Pusher-v0 result had been viewed when this amendment
 ## Unchanged
 
 Everything in E1; H1, P1–P4, P3′ and P6; the direct_v arm; E2 UpStepper-v0 and Walker-v0 seeds 0–4 (units, settings, stages and tiers); the primary analysis of E2 Walker-v0; E3's runs (arms, seeds, capacity rule, families and tests); the ranking and cache rules; the statistics and verdict rules; the hard stop (2026-12-29 18:00 IST) and the results freeze (2026-12-30).
+2026-12-17: implementation note ANALYSIS_NOTE_A3_3a.md (no change to any registered element).

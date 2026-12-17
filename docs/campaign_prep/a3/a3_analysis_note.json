@@ -1,0 +1,73 @@
+{
+  "note": "A3.3a",
+  "date": "2026-12-17",
+  "scope": {
+    "implementation_details_only": true,
+    "registered_elements_changed": [],
+    "preserved_registered_elements": [
+      "endpoints",
+      "tests",
+      "Holm families",
+      "thresholds",
+      "seed sets",
+      "budgets"
+    ]
+  },
+  "a12_interval": {
+    "used_for": "Amendment 3 wording rules",
+    "confidence_level": 0.9,
+    "method": "percentile bootstrap",
+    "same_bootstrap_as_registered_interval": 0.95,
+    "seed": 0,
+    "resamples": 4000,
+    "percentiles": [
+      5,
+      95
+    ]
+  },
+  "walker_v0_evaluations_to_threshold": {
+    "endpoint": "P3′",
+    "task": "Walker-v0",
+    "counts": [
+      "total",
+      "valid"
+    ],
+    "threshold": 10,
+    "evaluation_window": 200,
+    "reached_order": "Fewer evaluations to threshold ranks faster",
+    "unreached_rank": "Worse than every run that reaches the threshold within the window",
+    "unreached_runs_tie": true,
+    "a12_above_0_5": "The first arm is faster"
+  },
+  "e1_p_values": {
+    "primary_as_registered": "normal approximation",
+    "arm_sample_sizes": [
+      10,
+      10
+    ],
+    "reported_alongside_primary": "exact permutation p-value"
+  },
+  "transferred_campaign_admission": {
+    "manifest_complete": true,
+    "plan_rehash_must_match": "config_hash",
+    "all_registered_runs_complete": true,
+    "journal_failed_trainings_required": 0,
+    "checksum_manifest_if_present": "mirror_checksums.json",
+    "all_files_except_listed_exclusions_must_match_when_checksum_manifest_present": true,
+    "intentional_omissions_list_beside_data": "TRANSFER_EXCLUDES.txt",
+    "listed_omissions_reporting": "excluded"
+  },
+  "exploratory_analyses": {
+    "label": "EXPLORATORY",
+    "generation_0_lottery_baseline": {
+      "included": false,
+      "generation_0_bodies_per_run": 15,
+      "reason": "An unbiased per-run estimate does not exist, and the pooled estimate is biased upward."
+    },
+    "matched_valid_comparison": {
+      "placement": "appendix only",
+      "matched_count_source": "The direct arm's run with the fewest valid evaluations"
+    }
+  },
+  "disclosure": "No a3-lab, a3-lab-wx, a3-lab2 or a3-lab2-post result had been viewed when this note was committed (Tejeshwar)."
+}
