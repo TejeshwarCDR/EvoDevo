@@ -84,3 +84,15 @@ clean:
 	rm -rf .pytest_cache
 	find . -maxdepth 1 -type d -name "*.egg-info" -exec rm -rf {} + 2>/dev/null || true
 	@echo ">> done"
+
+.PHONY: results results-check
+
+DATA ?= .
+RESULTS_DIR ?= docs/results
+RESULTS_PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,$(PYTHON))
+
+results:
+	nice -n 10 $(RESULTS_PYTHON) -m evodevo.analysis.final run --data $(DATA) --out "$(RESULTS_DIR)"
+
+results-check:
+	nice -n 10 $(RESULTS_PYTHON) -m evodevo.analysis.final check --data $(DATA) --against "$(RESULTS_DIR)"

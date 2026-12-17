@@ -4,8 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import a3, audit, dynamics, e1 as E1mod, e5, figs, load, morph, regconst
-from . import index, reports, slots, summary
-from .common import Prov, Roots, write_csv, write_json
+from . import index, mutation, reports, slots, summary
+from .common import Prov, Roots, write_csv, write_json, write_text
 
 REPO = Path(__file__).resolve().parents[3]
 E1_CAMPAIGNS = ("20260930T044002Z", "a2-production")
@@ -27,6 +27,8 @@ def generate(data, out, repo=REPO):
 
     # ---------------------------------------------------------------- E1
     e1 = E1mod.E1(P, campaigns, repo).load()
+    if any(len(run["frame"]) != 300 for run in (*e1.runs.values(), *e1.mono.values())):
+        raise ValueError("E1 data contain a run that did not use its full evaluation budget")
     e1.primary().mean_of_k().floor_check()
     e1.monotone()
     e1.reliability()
@@ -34,8 +36,8 @@ def generate(data, out, repo=REPO):
     morph.run(e1)
     mono_pool = {k: v for k, v in e1.mono.items()}
     morph.run(e1, pool=mono_pool, prefix="E1m")
-    registered_merge = load.registered_sources_check(repo, e1.a2_dir, e1.manifest)
-    ours = {t: sorted(Path(d).resolve().as_posix() for _a, _s, d, _l in v) for t, v in e1.sources.items()}
+    registered_merge = load.registered_sources_check(e1.a2_dir, e1.manifest, e1.original_manifest_path.parent)
+    ours = {t: sorted(Path(d).resolve() for _a, _s, d, _l in v) for t, v in e1.sources.items()}
     merge_ok = all(registered_merge.get(t) == ours[t] for t in ours)
     P.put("E1/merge_matches_registered_resolver", merge_ok, files=[e1.manifest_path],
           field="our seed merge == evodevo.campaign.a2_report.phase_sources", fn="evodevo/analysis/final/run_all.py")
@@ -45,11 +47,13 @@ def generate(data, out, repo=REPO):
     grid_dir = load.find_grid_study(data)
     e5res = e5.run(P, grid_dir, repo / "docs/campaign_prep/a3/A3_GRID_DECISIONS.json") if grid_dir else None
 
+    mutation_result = mutation.analyze(P, repo, grid_dir if e5res else None)
+
     # ---------------------------------------------------------------- pending campaigns
     pending = {}
     for cid in slots.RECORDS:
         pending[cid] = slots.inventory(cid, campaigns.get(cid, []), repo, P)
-    a3res = a3.run(e1, pending, campaigns, P, e1.out["tables"])
+    a3res = a3.run(e1, pending, P, e1.out["tables"])
     completeness = slots.completeness(e1, pending, e5res)
 
     # ---------------------------------------------------------------- figures
@@ -98,8 +102,10 @@ def generate(data, out, repo=REPO):
                e5=e5res, pending=pending, a3=a3res, completeness=completeness, verdicts=verdicts,
                figures=figures, repo=repo, stamp=None, merge_ok=merge_ok)
     reports.write_all(out, ctx)
+    write_text(out / "mutation_step.md", mutation.render(P, mutation_result))
+    ctx["mutation"] = mutation_result
     summ = summary.build(ctx)
-    index.write_index(out, ctx, summ)
+    index.write_index(out, summ)
     write_json(out / "results_summary.json", summ)
     write_json(out / "results_summary.schema.json", summary.SCHEMA)
     summary.validate(summ)

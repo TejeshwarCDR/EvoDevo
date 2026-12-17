@@ -74,9 +74,9 @@ def verdicts(P, e1, a3res, pending, e5res):
     add(id="P1", source="final_decisions.md D1", label="CONFIRMATORY (registered per-task test); rule qualitative",
         statement="On Walker-v0 the advantage of developmental over direct encoding is small or absent.",
         decision_rule="Not quantified in D1. Registered test: per-task pairwise Mann-Whitney U, Holm over 3 pairs (Amendment 2 (j)); "
-                      "non-significance is reported as 'no detectable difference', never as absence.",
+                      "use the registered wording for non-significant results.",
         data="E1 Walker-v0 best at evaluation 300, seeds 0-9 per arm", status="VERDICT",
-        verdict=("no detectable difference between either developmental arm and direct (Holm p "
+        verdict=("no detectable difference at this sample size for either developmental arm against direct (Holm p "
                  f"{hw['nca']} nca, {hw['rule_based']} rule_based); A12 of the developmental arm over direct "
                  f"{w_n} (nca), {w_r} (rule_based): consistent with 'small or absent' at the registered test, "
                  "but the point estimates are not small, so absence is not shown"),
@@ -91,17 +91,23 @@ def verdicts(P, e1, a3res, pending, e5res):
                  f"A12 vs direct UpStepper / Walker = {u_n} / {w_n} for nca "
                  f"(UpStepper Holm p {hu['nca']}) and {u_r} / {w_r} for rule_based (UpStepper Holm p "
                  f"{hu['rule_based']}); larger on UpStepper for: {', '.join(larger) or 'neither arm'}. "
-                 "After champion re-evaluation the UpStepper differences are not detectable (see reliability.md)"),
+                 "At UpStepper-v0 champion re-evaluation there is no detectable difference at this sample size (see reliability.md)"),
         ids=";".join(ids_w + ids_u))
-    add(id="P3", source="final_decisions.md D1", label="registered form needs E2 (direct_v); E1 part EXPLORATORY",
-        statement="The advantage shrinks or vanishes when measured against valid evaluations rather than total evaluations.",
-        decision_rule="Not quantified in D1; Amendment 3 operationalises it as E2 (direct_v) and P3'. E1's best at a matched "
-                      "valid-evaluation count is listed by Amendment 3 section 6 as EXPLORATORY.",
-        data="E2 direct_v (a3-lab, a3-lab-wx); E1 matched-valid best (EXPLORATORY)",
-        status="PENDING (a3-lab) for the registered form; E1 exploratory evidence in dynamics.md",
-        verdict="PENDING", ids="")
-    lab = pending["a3-lab"]["status"]
     e2w = (a3res or {}).get("E2_Walker")
+    p3_reading = "PENDING"
+    if e2w:
+        total = {row["x"]: row for row in e2w["evals_to_10_total"]}
+        valid = {row["x"]: row for row in e2w["evals_to_10_valid"]}
+        p3_reading = "Walker-v0 A12 against direct_v, total → valid: " + "; ".join(
+            f"{arm} {C(total[arm]['id'] + '/a12')} → {C(valid[arm]['id'] + '/a12')}"
+            for arm in ("nca", "rule_based"))
+    add(id="P3", source="final_decisions.md D1", label="Registered qualitative prediction",
+        statement="The advantage shrinks or vanishes when measured against valid evaluations.",
+        decision_rule="D1 specifies a qualitative rule. Read the total and valid counts alongside the "
+                      "repaired-direct comparison and the P3′ test.",
+        data="Walker-v0 primary (a3-lab)",
+        status="VERDICT" if e2w else "PENDING",
+        verdict=p3_reading, ids="")
     add(id="P3'", source="AMENDMENT_3 section 5; 3.1 section 1; 3.3 a", label="CONFIRMATORY (E2)",
         statement="direct_v reaches fitness 10.0 on Walker-v0 in about as few evaluations as nca and rule_based.",
         decision_rule="Exact Mann-Whitney on evaluations to reach 10.0 (total and valid) and best at evaluation 200, "
@@ -129,7 +135,7 @@ def verdicts(P, e1, a3res, pending, e5res):
     add(id="P6", source="AMENDMENT_3 section 5", label="secondary (E3, n = 5)",
         statement="Pusher-v0: nca ~ direct_v (little structure needed).",
         decision_rule=("E3 family (Kruskal-Wallis over 4 arms, 6 pairs, Holm, exact MWU); 'very large effect ruled out' only "
-                       f"if the {C('REG/A3/ci_wording')} A12 CI lies inside [{C('REG/A3/wording/lo')}, {C('REG/A3/wording/hi')}]; never 'equivalent'."),
+                       f"if the {C('REG/A3/ci_wording')} A12 CI lies inside [{C('REG/A3/wording/lo')}, {C('REG/A3/wording/hi')}]."),
         data="a3-lab2 (Pusher-v0, 4 arms x s0-4)", status="VERDICT" if e3 else "PENDING (a3-lab2)",
         verdict=e3["P6_wording"] if e3 else "PENDING", ids=e3["P6_row"] if e3 else "")
     add(id="P7", source="AMENDMENT_3 section 5", label="-", statement="The nca-vs-direct_v gap grows from 5x5 to 7x7.",
@@ -147,6 +153,30 @@ def verdicts(P, e1, a3res, pending, e5res):
                                f"{C('REG/A3/V3/a12_min')} with Holm p < {C('REG/A3/V1/holm_p_max')}; V0 otherwise"),
                 data="a3-lab", status="VERDICT" if r else "PENDING (a3-lab)",
                 verdict=r["verdicts"][x] if r else "PENDING", ids="")
+    for arm in ("nca", "rule_based"):
+        add(id=f"V-rule Pusher-v0 {arm}", source="AMENDMENT_3 section 7", label="Secondary (E3)",
+            statement=f"{arm} vs direct_v on Pusher-v0",
+            decision_rule="Apply the registered V1, V2, V3 and V0 rules at the primary endpoint.",
+            data="a3-lab2", status="VERDICT" if e3 else "PENDING",
+            verdict=e3["verdicts"][arm] if e3 else "PENDING",
+            ids=f"E3/{e3['task']}/verdict/{arm}" if e3 else "")
+
+    up = (a3res or {}).get("E2_UpStepper")
+    h1 = "PENDING"
+    if up and e2w and e3:
+        judgments = []
+        for arm in ("nca", "rule_based"):
+            pattern = [result["verdicts"][arm].split()[0] for result in (up, e2w, e3)]
+            if "V3" in pattern:
+                stance = "evidence against H1"
+            elif all(value == "V2" for value in pattern):
+                stance = "evidence against the registered mechanism"
+            elif pattern[0] == "V1" and all(value in ("V2", "V0") for value in pattern[1:]):
+                stance = "supports the conditional form on the available tasks"
+            else:
+                stance = "inconclusive under the registered stance rules"
+            judgments.append(f"{arm}: {stance}")
+        h1 = "; ".join(judgments) + ". Carrier-v0 was not tested."
     add(id="H1", source="final_decisions.md D1; AMENDMENT_3 section 7 (stance)", label="CONFIRMATORY (pattern across tasks)",
         statement="Developmental encodings impose a structural prior that improves search efficiency under a fixed budget "
                   "where task performance depends on structured morphology.",
@@ -155,8 +185,8 @@ def verdicts(P, e1, a3res, pending, e5res):
                       "against H1. D1 disconfirmation also lists 'an advantage that disappears under valid-evaluation "
                       "normalisation and under the repaired-direct baseline'.",
         data="E2 V-rules (a3-lab), E3 (a3-lab2); E1 gives the direct-baseline pattern",
-        status="PENDING (a3-lab, a3-lab2)" if not (a3res or {}).get("E2_UpStepper") else "VERDICT",
-        verdict="PENDING", ids="")
+        status="PENDING" if h1 == "PENDING" else "VERDICT",
+        verdict=h1, ids="")
     floor = G("E1/ObstacleTraverser-v1/floor/task_floor_limited")
     add(id="Floor check", source="PREREGISTRATION_EXT 7.4; Amendment 2 (j)", label="registered check",
         statement="ObstacleTraverser-v1 is floor-limited if every arm's median final best <= Q75 of valid generation-0 fitness.",
@@ -405,13 +435,19 @@ def r05(ctx):
         s.append(md_table(["pair", "search A12 / Holm p", "re-eval A12 [95% CI]", "re-eval p (registered)", "re-eval Holm p",
                            "re-eval p exact", "re-eval reading", "ID"], rows))
         s.append(f"\nKruskal-Wallis on champion means: p = {C(f'E1/{task}/reeval/kw/p')}. Cells: `<ID>/a12|a12_ci_low|a12_ci_high|p_raw|p_holm|p_exact`.\n")
-    s.append("## Does the arm ranking hold from search to re-evaluation to 2x?\n")
-    s.append("Registered measure: rank of the arm by the mean of champion means (`a2_report.ranking_tables`); search is ranked "
-             "by the mean of the per-run best (same measure on the search values). Kendall tau-b over the 30 runs is "
-             "**EXPLORATORY**.\n")
+    s.append("## Descriptive 2× ranking by task\n")
+    s.append("Arms are ordered by the mean of their champion means at double the task budget. "
+             "The registration specifies descriptive results at 2×.\n")
+    for task in TASKS:
+        order = sorted(ARMS, key=lambda arm: G(f"E1/{task}/rank/2x_budget/{arm}"))
+        s.append(f"- **{task}** · " + " → ".join(
+            f"{arm} ({C(f'E1/{task}/rankvalue/2x_budget/{arm}')})" for arm in order))
+    s.append("\n## Rank agreement across stages\n")
+    s.append("Search ranks use the mean of per-run best fitness. Re-evaluation ranks use the "
+             "mean of champion means. Kendall tau-b across the stages is **EXPLORATORY**.\n")
     rows = []
     for task in TASKS:
-        for stage, lab in (("search_mean", "search (mean of run bests)"), ("task_budget", "re-eval x1"), ("2x_budget", "2x budget")):
+        for stage, lab in (("search_mean", "search (mean of run bests)"), ("task_budget", "re-eval x1")):
             order = sorted(ARMS, key=lambda a: G(f"E1/{task}/rank/{stage}/{a}"))
             rows.append([task, lab, " > ".join(f"{a} ({V(f'E1/{task}/rankvalue/{stage}/{a}', 3)})" for a in order),
                          f"E1/{task}/rank/{stage}/<arm>"])
@@ -443,7 +479,7 @@ def r06(ctx):
          "Labels: **registered secondary** = listed in the 2026-09-27 plan / PREREGISTRATION_EXT 7.3 (validity by "
          "generation, evaluations to 90% of the arm's final median); **Amendment 3 endpoint** = registered for E2 and "
          "computed here for its E1 comparators; everything else is **EXPLORATORY** (Amendment 3 section 3 E5 lists "
-         "matched-valid / matched-distinct curves, the lottery null and parent-child correlation as exploratory "
+         "matched-valid and matched-distinct curves and parent-child correlation as exploratory "
          "follow-ups; Amendment 3.3 c: analysis only).\n"]
     s.append("## Validity, distinct bodies and repeats (per arm, median over 10 runs)\n")
     rows = []
@@ -456,7 +492,7 @@ def r06(ctx):
     s.append(md_table(["task", "arm", "validity gen 0 (prior)", "validity in run", "valid evaluations", "distinct valid bodies",
                        "repeat rate", "PPO trainings", "ID"], rows))
     s.append(f"\nCells: `<ID>/<metric>/median` (registered secondary for validity; others EXPLORATORY). Repeats return identical "
-             f"fitness ({C('AUD/repeat_evaluations_with_different_fitness')} of {C('AUD/repeat_evaluations')} differ, 03), so the "
+             f"fitness ({C('AUD/repeat_evaluations_with_different_fitness')} of {C('AUD/repeat_evaluations')} differ), so the "
              "distinct-body count is the number of genuinely different trainings. Validity by generation: "
              "`tables/e1_validity_by_generation.csv`, figure fig05.\n")
     s.append("## Evaluations to the registered thresholds\n")
@@ -469,7 +505,7 @@ def r06(ctx):
                        "runs reaching", "runs not reaching", "ID"], rows))
     s.append("\nRegistered secondary endpoint (milestone definition). The threshold differs per arm (90% of *that arm's* "
              "median), so it measures speed relative to the arm's own end point, not a common target.\n")
-    s.append("### Walker-v0: evaluations to reach 10.0 and best at evaluation 200 (Amendment 3 E2 endpoints, E1 values)\n")
+    s.append("### Walker-v0: E1 full-run threshold and best at evaluation 200\n")
     rows = []
     for a in ARMS:
         b = "E1/Walker-v0/dyn/" + a
@@ -481,45 +517,16 @@ def r06(ctx):
                        "evals to 10.0, valid", "best at evaluation 200", "ID"], rows))
     s.append("\nDefinition as Amendment 3.1 section 1: `evals_spent` of the first valid evaluation with fitness >= 10.0. "
              "For seeds 0-4, Amendment 3.1's quoted table (parsed from AMENDMENT_3_1.md) is reproduced exactly: "
-             + C("DOC/A3.1/walker_evals_to_10_table_reproduced") + " (per-run IDs `E1/Walker-v0/dyn/<arm>/s<seed>/evals_to_10_total`). These are the "
-             "comparator values P3' needs; E2's direct_v values are PENDING. The valid-evaluation column is computed only over "
-             "runs that reached 10.0 (5 of 10 direct runs), so it is conditional on success and must not be compared across "
-             "arms as if unconditional. Figure fig12.\n")
+             + C("DOC/A3.1/walker_evals_to_10_table_reproduced") + " (per-run IDs "
+             "`E1/Walker-v0/dyn/<arm>/s<seed>/evals_to_10_total`). The threshold summaries describe E1 "
+             "over its full run. P3′ compares both counters within the first 200 evaluations and ties "
+             "unreached runs at the worst rank, per A3.3a. See [hypotheses.md](hypotheses.md) for E2 status.\n")
     s.append("## Fitness vs number of distinct valid trainings (EXPLORATORY)\n")
     rows = [[task, V(f"E1/{task}/distinct_vs_best/spearman", 3)] + [V(f"E1/{task}/distinct_vs_best/{a}/spearman", 3) for a in ARMS]
             for task in TASKS]
     s.append(md_table(["task", "Spearman, all 30 runs", "within direct", "within nca", "within rule_based"], rows))
     s.append("\nCell IDs `E1/<task>/distinct_vs_best/[<arm>/]spearman`. The pooled correlation mixes arms, so it partly "
              "restates the arm difference; the within-arm values are the cleaner check. Figure fig06.\n")
-    s.append("## Matched valid-evaluation and matched distinct-body comparisons (EXPLORATORY)\n")
-    for task in TASKS:
-        s.append(f"- {task}: matched count m = {C(f'E1/{task}/matched/m_valid')} valid evaluations / "
-                 f"{C(f'E1/{task}/matched/m_distinct')} distinct bodies (the smallest count among runs with >= 1 valid body; "
-                 f"{C(f'E1/{task}/matched/runs_without_valid')} run(s) without any valid body take the worst rank).")
-    rows = []
-    for r in ctx["e1"].out["tables"]["e1_matched_pairwise"]:
-        pid = r["id"]
-        rows.append([r["task"], r["endpoint"], f"{r['arm_a']} vs {r['arm_b']}",
-                     f"{V(f'{pid}/a12', 3)} [{V(f'{pid}/a12_ci_low', 3)}, {V(f'{pid}/a12_ci_high', 3)}]",
-                     V(f"{pid}/p_holm"), pid])
-    s.append("\n" + md_table(["task", "endpoint", "pair", "A12 [95% CI]", "Holm p (m=3, descriptive)", "ID"], rows))
-    s.append("\nm is set by direct's weakest run (very few valid evaluations), so these comparisons mostly measure the first "
-             "handful of valid bodies; they are not a substitute for E2's direct_v arm. fig07 shows the full matched-valid "
-             "curves (median over the runs that reached each count, drawn while >= 5 runs contribute).\n")
-    s.append("## Generation-0 'lottery' baseline (EXPLORATORY)\n")
-    rows = []
-    for task in TASKS:
-        for a in ARMS:
-            b = f"E1/{task}/lottery/{a}"
-            n_pool = G(f"{b}/pool_size_gen0_valid")
-            rows.append([task, a, V(f"{b}/pool_size_gen0_valid"), V(f"{b}/n_median_distinct"),
-                         V(f"{b}/expected_best_of_n", 3) if n_pool >= 5 else f"{V(f'{b}/expected_best_of_n', 3)} (pool < 5: not interpretable)",
-                         V(f"{b}/observed_median_best", 3), b])
-    s.append(md_table(["task", "arm", "valid gen-0 bodies pooled (10 runs)", "n = median distinct valid bodies per run",
-                       "expected best of n random valid bodies", "observed median best at 300", "ID"], rows))
-    s.append("\nExpected maximum of n draws with replacement from the arm's own valid generation-0 fitness values. direct's "
-             "generation 0 contains almost no valid body, so its lottery is not estimable from E1; because generation 0 is shared "
-             "across tasks (e1_main.md), the three tasks' pools contain the same bodies.\n")
     s.append("## Parent-child fitness correlation (EXPLORATORY)\n")
     rows = []
     for task in TASKS:
@@ -529,8 +536,24 @@ def r06(ctx):
     s.append(md_table(["task", "arm", "valid parent-child pairs", "Spearman pooled", "median per-run Spearman", "ID"], rows))
     s.append("\nRepeat evaluations of an identical child count as pairs, which inflates rule_based's correlation (its children "
              "are often copies of the parent body; see the repeat rate above).\n")
-    s.append("## Figures\n- fig05 validity by generation (median, IQR); fig06 distinct valid bodies vs best at 300; fig07 "
-             "matched-valid curves; fig12 Walker-v0 evaluations to 10.0 per run.\n")
+    s.append("## Figures\n- fig05 validity by generation (median and IQR)\n"
+             "- fig06 distinct valid bodies versus best at 300 (EXPLORATORY)\n"
+             "- fig12 Walker-v0 evaluations to 10.0 over the full E1 run\n")
+    s.append("## APPENDIX · EXPLORATORY — Matched valid evaluations and distinct bodies\n")
+    for task in TASKS:
+        s.append(f"- {task}: matched count m = {C(f'E1/{task}/matched/m_valid')} valid evaluations / "
+                 f"{C(f'E1/{task}/matched/m_distinct')} distinct bodies. Runs without a valid body tie for worst ("
+                 f"{C(f'E1/{task}/matched/runs_without_valid')} runs).")
+    rows = []
+    for r in ctx["e1"].out["tables"]["e1_matched_pairwise"]:
+        pid = r["id"]
+        rows.append([r["task"], r["endpoint"], f"{r['arm_a']} vs {r['arm_b']}",
+                     f"{V(f'{pid}/a12', 3)} [{V(f'{pid}/a12_ci_low', 3)}, {V(f'{pid}/a12_ci_high', 3)}]",
+                     V(f"{pid}/p_holm"), pid])
+    s.append("\n" + md_table(["task", "endpoint", "pair", "A12 [95% CI]", "Holm p (m=3, descriptive)", "ID"], rows))
+    s.append("\nA3.3a sets the common count using the direct run with the fewest positive valid evaluations, so these comparisons mostly measure the first "
+             "handful of valid bodies; they are not a substitute for E2's direct_v arm. fig07 shows the full matched-valid "
+             "curves (median over the runs that reached each count, drawn while >= 5 runs contribute).\n")
     return "\n".join(s) + "\n"
 
 
@@ -629,7 +652,7 @@ def r08(ctx):
 def r09(ctx):
     s = [banner(ctx), "# Hypotheses, predictions and verdicts\n",
          "CONFIRMATORY = a registered test of a registered prediction; everything else is labelled. Non-significant results "
-         "are 'no detectable difference', never 'equivalent'. Source documents: `docs/final_decisions.md` (D1), "
+         "use 'no detectable difference at this sample size'. Source documents: `docs/final_decisions.md` (D1), "
          "`docs/decisions.md` (2026-09-27 plan), `PREREGISTRATION_EXT.md` (Amendments 1-2), `AMENDMENT_3*.md`, "
          "`a3_registration.json`.\n"]
     rows = [[v["id"], v["label"], v["statement"], v["decision_rule"], v["data"], v["status"], v["verdict"],
@@ -724,6 +747,12 @@ def r10(ctx):
             f"`{k}` {v} ({tiers.get(k, '-')})" for k, v in sorted(sb.items())) + ".")
         s.append(f"- Expected: {C(f'PENDING/{cid}/expected_runs')} runs, {C(f'PENDING/{cid}/expected_trainings')} post-run "
                  f"trainings, {C(f'PENDING/{cid}/units')} units. Current status here: **{p['status']}**.")
+        for check in p["checks"]:
+            status = "PASS" if check["pass"] else "FAIL"
+            s.append(f"- {status} · {check['check']}")
+        if p["excluded"]:
+            s.append("- Excluded by `TRANSFER_EXCLUDES.txt`:")
+            s.extend(f"  - `{name}`" for name in p["excluded"])
         tr = expected_trainings(rec)
         if tr:
             s.append("\n" + md_table(["stage", "champions", "trainings per champion", "PPO steps", "trainings", "label"],
@@ -750,23 +779,21 @@ def r10(ctx):
              "3. Every post-run stage has all its trainings settled (an invalid champion counts once per planned training).\n"
              "4. `journal.jsonl` holds 0 failed trainings.\n"
              "5. a3-lab2: `capacity_lock.json` present (E3 evaluations per run); a3-lab2-post: `champions.lock.json` present.\n"
-             "6. If `mirror_checksums.json` is shipped, every file matches it.\n"
+             "6. If `mirror_checksums.json` is shipped, every non-excluded file matches it. Report paths from `TRANSFER_EXCLUDES.txt` as excluded.\n"
              "Then: complete runs only enter; the A3 ranking rule (valid above invalid; no-valid runs ranked worst) is applied "
              "and the valid-fitness < −10 precondition is re-checked.\n")
-    s.append("## What each campaign fills\n")
-    s.append(md_table(["campaign", "tables", "figures", "verdicts", "README / website / paper slots"], [
-        ["a3-lab", "E2 UpStepper-v0 family (3 pairs vs direct_v, exact MWU, Holm, A12 95/90% CI); re-evaluated champion means; "
-                   "Walker-v0 primary (direct_v s0-4 vs E1 s0-9 at 200: best at 200, evals to 10.0 total and valid); "
-                   "post-run tables (UpStepper 2x and Walker re-eval/2x EXPLORATORY)",
-         "direct_v (orange, reserved) added to fig01/02/05/12 style panels", "V-rules UpStepper and Walker (nca, rule_based); P3'; "
-         "P3 registered form; H1 stance (with a3-lab2)", "README results table E2 rows; website E2 cards; paper E2 table + V-rule sentence"],
-        ["a3-lab-wx", "Walker-v0 secondary analysis (direct_v s0-9 vs E1 s0-9, own Holm) beside the primary; EXPLORATORY "
-                      "re-eval/2x for s5-9", "-", "secondary only (the primary governs; if s5-9 are not all complete the "
-                      "secondary is reported as not run)", "paper footnote/appendix row"],
-        ["a3-lab2", "E3 Pusher-v0: Kruskal-Wallis over 4 arms, 6 pairs, Holm, exact MWU, A12", "E3 panels", "P6 (wording rule); "
-                    "V-rules on Pusher-v0; H1 stance", "README/website E3 rows; paper E3 table (secondary, n = 5); "
-                    "screen appendix (both screens, pass and fail)"],
-        ["a3-lab2-post", "E3 re-evaluation (10 x 1.1M) and 2x (3 x 2.2M), EXPLORATORY", "-", "none (EXPLORATORY)", "appendix only"]]))
+    s.append("## Registered slots\n")
+    from .summary import build_slots
+    slots = build_slots(ctx["pending"])
+    s.append(md_table(["Slot", "Status", "Campaigns", "Registered rule"], [
+        [name, slot["status"], ", ".join(slot["campaigns"]), slot["registered_rule"]]
+        for name, slot in slots.items()
+    ]))
+    post = ctx["a3"]["post"]
+    if post:
+        s.append("\n## APPENDIX · EXPLORATORY — Champion post-run measurements\n")
+        s.append("Per-champion means and training counts are in "
+                 "[the exploratory CSV](tables/a3_exploratory_post_run.csv).\n")
     s.append("\n## Amendment 3.3: Walker-v0 primary vs secondary\n")
     s.append("- **Primary (unchanged, governs):** direct_v seeds 0-4 (a3-lab, 200 evaluations) vs E1 nca, rule_based and "
              "direct seeds 0-9, read at evaluation 200; family of 3 pairs vs direct_v; exact MWU with unequal n (5 v 10; smallest "
@@ -774,7 +801,7 @@ def r10(ctx):
              "- **Secondary (pre-specified):** direct_v seeds 0-9 (a3-lab + a3-lab-wx) vs E1 seeds 0-9, same tests and wording, "
              "Holm over the same 3 pairs corrected on its own; reported beside the primary.\n"
              "- **If they disagree, the primary governs. If seeds 5-9 do not all complete, the secondary is 'not run'.** "
-             "`run_all.py` implements exactly this (`evoan/a3.py: run`, `walker`).\n")
+             "`run_all.py` implements exactly this (`evodevo.analysis.final.a3`).\n")
     return "\n".join(s) + "\n"
 
 
@@ -782,7 +809,7 @@ def r10(ctx):
 def r11(ctx):
     s = [banner(ctx), "# Paper facts (AIR 2027)\n",
          "Every number the paper may cite, with its provenance ID and safe wording. Wording follows the registered rules: "
-         "'no detectable difference at this sample size' for non-significant results; never 'equivalent'; tasks separately.\n",
+         "'no detectable difference at this sample size' for non-significant results. Report each task and stage separately.\n",
          "## Facts\n"]
     facts = []
     for task in TASKS:
@@ -812,13 +839,11 @@ def r11(ctx):
             C(f"E5/g{g}/rule_based/validity", 3) for g in (5, 7, 9, 11)) + ".")
     s += [f"{i}. {f}" for i, f in enumerate(facts, 1)]
     s.append("\n## Claims to avoid\n")
-    s += ["- 'Developmental encodings outperform direct encoding' without the task and the stage: the UpStepper-v0 "
-          "differences are not detectable after champion re-evaluation (reliability.md), and Walker-v0 shows no detectable difference at "
-          "the registered test.",
-          "- 'Equivalent', 'no effect', 'as good as' for any non-significant pair (registered wording rule).",
-          "- Any pooled or cross-task test (not registered; tasks also share generation 0, 03).",
+    s += ["- Report performance comparisons with their task and stage. At champion re-evaluation, UpStepper-v0 "
+          "shows no detectable difference at this sample size.",
+          "- Any pooled or cross-task test (not registered. Tasks also share generation 0).",
           "- 'The prior is beyond validity' or any H1 verdict before E2's direct_v (V-rules PENDING).",
-          "- Mechanism claims from the matched-valid, lottery or parent-child analyses as confirmatory (EXPLORATORY; matched "
+          "- Mechanism claims from the matched-valid or parent-child analyses as confirmatory (EXPLORATORY; matched "
           "count set by direct's weakest run).",
           "- Statements about 7x7 physics, Carrier-v0 or P5/P7 (not tested).",
           "- 'Exact Mann-Whitney' for E1 p-values (registered E1 p-values are normal approximations at 10 v 10; exact values "
@@ -832,8 +857,9 @@ def r11(ctx):
     s.append("\n## Required disclosures\n")
     s += ["- **Budget counted in genomes**: one genome = one slot, whether invalid (sentinel −10, no training), repeated "
           "(re-trained, identical fitness, cache off) or trained K = 2 times (UpStepper-v0).",
-          "- **lab2 replay DIFFERENT** (Amendment 3.2a): largest |Δ| on nca/Walker-v0/s0/e0 between lab2 (native Windows, "
-          "PyPI evogym wheel) and the recorded lab value (" + C("DOC/A3.2/lab2_replay_max_abs_delta", 3) + "); E3 runs entirely on lab2, so no cross-machine comparison inside E3.",
+          "- **Windows replay** (Amendment 3.2a): maximum absolute difference in the NCA Walker-v0 replay "
+          "with the PyPI EvoGym wheel was " + C("DOC/A3.2/lab2_replay_max_abs_delta", 3)
+          + ". All E3 arms use the same campaign.",
           "- **E4 (7x7) withdrawn** (3.2 e): NCA at 7x7 leaves " + C("DOC/A3.2/nca7x7_unchanged_percent") + "% of children unchanged at its calibrated sigma; P7 not tested.",
           "- **Carrier slot not tested** (3.2 a): Carrier-v0 and BeamToppler-v0 failed CEILING; the Carrier decision rested on one "
           "random body within one training-noise SD of the threshold.",

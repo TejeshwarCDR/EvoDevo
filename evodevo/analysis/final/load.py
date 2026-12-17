@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import numpy as np
@@ -107,22 +108,16 @@ def e1_sources(manifest, campaign_dir, campaigns):
     return tasks, contrast, original_dir
 
 
-def registered_sources_check(repo, campaign_dir, manifest):
-    """Compare our merge with evodevo.campaign.a2_report.phase_sources (the registered resolver)."""
+def registered_sources_check(campaign_dir, manifest, original_dir):
+    """Compare the merge with the registered resolver using the selected original data root."""
     from evodevo.campaign import a2_report
-    import os
-    out = {}
-    cwd = os.getcwd()
-    try:
-        os.chdir(repo)  # resolve_repo_path is relative to the repository root; read-only
-        for item in manifest["plan"]["amendment2"]["phases"]:
-            if item["package"]["label"] != "FINAL":
-                continue
-            src = a2_report.phase_sources(campaign_dir, manifest["plan"], item["id"])
-            out[item["task"]] = sorted((Path(d).resolve().as_posix()) for d, _ in src["runs"])
-    finally:
-        os.chdir(cwd)
-    return out
+
+    plan = deepcopy(manifest["plan"])
+    plan["amendment2"]["original_campaign"]["path"] = str(original_dir.resolve())
+    return {
+        item["task"]: sorted(path.resolve() for path, _ in a2_report.phase_sources(campaign_dir, plan, item["id"])["runs"])
+        for item in plan["amendment2"]["phases"] if item["package"]["label"] == "FINAL"
+    }
 
 
 def load_stage_rows(campaign_dir, kind):

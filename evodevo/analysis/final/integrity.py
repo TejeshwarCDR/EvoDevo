@@ -7,7 +7,7 @@ import json
 import os
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .common import dir_stats, read_jsonl, sha256_file
 
@@ -23,15 +23,27 @@ def plan_hash(plan):
     return hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def all_files(directory):
-    out = []
-    for root, _dirs, files in os.walk(directory):
-        for name in files:
-            if name in SKIP:
-                continue
-            path = Path(root) / name
-            out.append(path.relative_to(directory).as_posix())
-    return sorted(out)
+def all_files(directory, *, ignore_finder=True):
+    return sorted((Path(root) / name).relative_to(directory).as_posix()
+                  for root, _dirs, files in os.walk(directory)
+                  for name in files if not (ignore_finder and name in SKIP))
+
+
+def transfer_exclusions(directory):
+    """A3.3a uses one campaign-relative file path per nonblank line."""
+    file = directory / "TRANSFER_EXCLUDES.txt"
+    if not file.is_file():
+        return set()
+    paths = set()
+    for line in file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = PurePosixPath(line)
+        if parts.is_absolute() or PureWindowsPath(line).drive or ".." in parts.parts or parts.as_posix() == "." or "\\" in line:
+            raise ValueError("TRANSFER_EXCLUDES.txt must contain campaign-relative file paths")
+        paths.add(parts.as_posix())
+    return paths
 
 
 def hash_tree(directory, files, workers=6):
@@ -45,19 +57,22 @@ def hash_tree(directory, files, workers=6):
         return dict(pool.map(one, files))
 
 
-def verify_against_mirror(directory):
+def verify_against_mirror(directory, exclusions=(), *, transferred=False):
     """Compare every file with the campaign's own shipped mirror_checksums.json."""
     path = Path(directory) / "mirror_checksums.json"
     if not path.is_file():
         return {"present": False}
     record = json.loads(path.read_text())
-    expected = record["checksums"]
-    paths = [name for name in all_files(directory) if name != path.name]
-    local = hash_tree(directory, paths)
+    exempt = {path.name, "TRANSFER_EXCLUDES.txt", *exclusions}
+    expected = {name: digest for name, digest in record["checksums"].items() if name not in exempt}
+    paths = set(all_files(directory, ignore_finder=not transferred)) - exempt
+    if any(not (directory / name).resolve().is_relative_to(directory.resolve()) for name in paths):
+        raise ValueError("Mirror contains a reference outside its campaign")
+    local = hash_tree(directory, sorted(paths & expected.keys()))
     matched = sum(1 for k, v in expected.items() if local.get(k) == v)
     mismatched = sorted(k for k, v in expected.items() if k in local and local[k] != v)
     missing = sorted(k for k in expected if k not in local)
-    extra = sorted(k for k in local if k not in expected)
+    extra = sorted(paths - expected.keys())
     return {"present": True, "entries": len(expected), "matched": matched, "mismatched": mismatched,
             "missing": missing, "extra_local": extra, "mirror_written_at": iso(record.get("timestamp")),
             "manifest_sha256": sha256_file(path)}

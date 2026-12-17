@@ -30,7 +30,10 @@ def differences(generated, reference):
 
 def publish(generated, destination):
     """Finish analysis before replacing any prior generated artifacts."""
-    for relative, source in artifacts(generated).items():
+    files = artifacts(generated)
+    if artifacts(destination).keys() - files.keys():
+        raise ValueError("The destination contains files outside this run. Choose a fresh output directory.")
+    for relative, source in files.items():
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.parent.resolve().is_relative_to(destination):

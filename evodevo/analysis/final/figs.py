@@ -152,6 +152,7 @@ def matched_valid(e1, out):
         ax.set_xlabel(f"valid evaluations (trained bodies)\n{task}")
     axes[0].set_ylabel("best-so-far over valid evaluations")
     axes[0].legend(frameon=False, loc="lower right")
+    fig.suptitle("APPENDIX · EXPLORATORY")
     return save(fig, out, "fig07_matched_valid_curves")
 
 

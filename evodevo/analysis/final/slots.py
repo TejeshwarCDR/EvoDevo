@@ -10,8 +10,8 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from .common import read_jsonl, sha256_file
-from .integrity import dir_stats, iso, plan_hash, verify_against_mirror
+from .common import read_jsonl
+from .integrity import dir_stats, iso, plan_hash, transfer_exclusions, verify_against_mirror
 
 FN = "evodevo/analysis/final/slots.py"
 RECORDS = {"a3-lab": "A3_LAB_DECISIONS.json", "a3-lab-wx": "A3_LAB_WX_DECISIONS.json",
@@ -75,109 +75,122 @@ def _run_dir(campaign_dir, task, arm, seed, grid):
 
 
 def inventory(cid, campaign_dirs, repo, prov):
-    """Counts, states and times only. Never reads a fitness value."""
+    """Select the first admitted copy. A3.3a arrival checks precede reading fitness."""
     record, record_path = load_record(repo, cid)
     exp_runs = expected_runs(record)
     exp_train = expected_trainings(record)
-    result = {"campaign_id": cid, "role": ROLE[cid],
-              "record": record_path.name, "record_plan_hash": record["plan_hash"], "record_lock_hash": record["lock_hash"],
-              "record_commit": record["commit"], "expected_runs": len(exp_runs),
-              "expected_trainings": sum(r["trainings"] for r in exp_train), "units": len(record["units"]),
-              "sequence": record["campaign_spec"]["design"]["sequence"],
-              "cutoffs": sorted(set(record["campaign_spec"]["design"]["unit_cutoffs"].values())),
-              "present": bool(campaign_dirs), "copies": [], "status": "PENDING", "checks": []}
-    prov.put(f"PENDING/{cid}/expected_runs", len(exp_runs), files=[record_path], field="runs in the derived record",
-             fn=FN + ":inventory")
-    prov.put(f"PENDING/{cid}/expected_trainings", result["expected_trainings"], files=[record_path],
-             field="post-run trainings in the derived record (champions x n)", fn=FN + ":inventory")
-    prov.put(f"PENDING/{cid}/units", len(record["units"]), files=[record_path], field="units", fn=FN + ":inventory")
-    if not campaign_dirs:
-        result["runs"] = [{"task": k[0], "arm": k[1], "seed": k[2], "state": "PENDING", **v} for k, v in sorted(exp_runs.items())]
-        result["trainings"] = [{**r, "settled": None, "state": "PENDING"} for r in exp_train]
-        return result
-    directory = Path(campaign_dirs[0])
+    result = {"campaign_id": cid, "role": ROLE[cid], "record": record_path.name,
+              "expected_runs": len(exp_runs), "expected_trainings": sum(r["trainings"] for r in exp_train),
+              "units": len(record["units"]), "present": bool(campaign_dirs), "status": "PENDING",
+              "checks": [], "excluded": [],
+              "runs": [{"task": k[0], "arm": k[1], "seed": k[2], "state": "PENDING", **v}
+                       for k, v in sorted(exp_runs.items())],
+              "trainings": [{**r, "settled": None, "state": "PENDING"} for r in exp_train]}
+    for key in ("expected_runs", "expected_trainings", "units"):
+        prov.put(f"PENDING/{cid}/{key}", result[key], files=[record_path], field=key, fn=FN + ":inventory")
+
+    first = None
+    for directory in campaign_dirs:
+        directory = Path(directory)
+        try:
+            inspected = _arrival(cid, directory, exp_runs, exp_train)
+        except (OSError, ValueError, KeyError, TypeError):
+            inspected = {"status": "PRESENT_INCOMPLETE",
+                         "checks": [{"check": "Required transfer records are readable and well formed", "pass": False}]}
+        if first is None or inspected["status"] == "COMPLETE":
+            first = {**inspected, "directory": directory}
+        if inspected["status"] == "COMPLETE":
+            break
+    if first is not None:
+        result.update(first)
+        directory = result["directory"]
+        result["path_label"] = prov.roots.label(directory)
+        for name in ("manifest.json", "journal.jsonl", "mirror_checksums.json", "TRANSFER_EXCLUDES.txt"):
+            if (directory / name).is_file():
+                prov.file(directory / name)
+        if result.get("journal_failures") is not None:
+            prov.put(f"PENDING/{cid}/journal_failures", result["journal_failures"],
+                     files=[directory / "journal.jsonl"], field="failed trainings", fn=FN + ":_arrival")
+    return result
+
+
+def _arrival(cid, directory, exp_runs, exp_train):
+    """Apply ANALYSIS_NOTE_A3_3a.md, “Arrival checks for transferred campaigns”."""
     manifest = json.loads((directory / "manifest.json").read_text())
-    count, size = dir_stats(directory)
-    result.update({"path_label": prov.roots.label(directory), "files": count, "bytes": size,
-                   "manifest_status": manifest.get("status"), "started": iso(manifest.get("started_at")),
-                   "ended": iso(manifest.get("ended_at")), "config_hash": manifest.get("config_hash"),
-                   "config_hash_recomputed": plan_hash(manifest["plan"]),
-                   "stages": [{"unit": k, "status": v.get("status"), "started": iso(v.get("started_at")),
-                               "ended": iso(v.get("ended_at"))} for k, v in manifest.get("phase_status", {}).items()]})
-    checks = []
-    checks.append(("manifest status is complete", manifest.get("status") == "complete"))
-    checks.append(("plan hash recomputes to the manifest config_hash", result["config_hash"] == result["config_hash_recomputed"]))
-    checks.append(("manifest config_hash equals the derived record's plan_hash (or its resolved lock)",
-                   result["config_hash"] in (record["plan_hash"],) or bool(manifest.get("plan", {}).get("amendment3"))))
+    excluded = transfer_exclusions(directory)
+    checks = [
+        ("Manifest is complete", manifest.get("status") == "complete"),
+        ("Plan re-hashes to manifest config_hash",
+         bool(manifest.get("plan")) and manifest.get("config_hash") == plan_hash(manifest["plan"])),
+    ]
+    capacity = directory / "capacity_lock.json"
+    locked_budget = None
+    if cid == "a3-lab2":
+        checks.append(("Capacity lock is present", capacity.is_file()))
+        if capacity.is_file():
+            locked_budget = json.loads(capacity.read_text()).get("evaluations")
+    if cid == "a3-lab2-post":
+        checks.append(("Champions lock is present", (directory / "champions.lock.json").is_file()))
+
     runs = []
-    all_complete = True
     for (task, arm, seed), spec in sorted(exp_runs.items()):
-        grid = spec["grid"]
-        rdir = _run_dir(directory, task, arm, seed, grid)
-        if not rdir.exists() and spec.get("fallback"):
-            alt = _run_dir(directory, spec["fallback"], arm, seed, grid)
-            if alt.exists():
-                rdir, task = alt, spec["fallback"]
-        final = rdir / "run_final.json"
-        log = rdir / "run_log.jsonl"
-        n_rows = sum(1 for _ in open(log, "rb")) if log.is_file() else 0
-        state = "MISSING"
-        info = {}
+        if spec.get("fallback") and locked_budget and not _run_dir(directory, task, arm, seed, spec["grid"]).is_dir():
+            task = spec["fallback"]
+        run_path = _run_dir(directory, task, arm, seed, spec["grid"])
+        final, log = run_path / "run_final.json", run_path / "run_log.jsonl"
+        status = "MISSING"
+        budget = locked_budget if spec["eval_budget"] == "from capacity" else spec["eval_budget"]
+        details = {}
         if final.is_file():
-            fin = json.loads(final.read_text())
-            # counts and states only: never read best_fitness here
-            info = {k: fin.get(k) for k in ("complete", "status", "evaluations_used", "eval_budget",
-                                            "written_at", "unit_id", "total_rejected_draws", "cpu_timeouts")}
-            state = "COMPLETE" if fin.get("complete") else "INCOMPLETE"
-        elif n_rows:
-            state = "RUNNING_OR_STOPPED"
-        all_complete &= state == "COMPLETE"
-        runs.append({"task": task, "arm": arm, "seed": seed, "state": state, "log_rows": n_rows,
-                     "eval_budget": spec["eval_budget"], **info})
-    result["runs"] = runs
-    checks.append(("every registered run has run_final.json complete=true", all_complete))
+            record = json.loads(final.read_text())
+            details = {key: record.get(key) for key in ("evaluations_used", "total_rejected_draws", "cpu_timeouts")}
+            used = record.get("evaluations_used")
+            complete = (record.get("complete") is True and log.is_file()
+                        and (used == budget if isinstance(budget, int) else used == record.get("eval_budget")))
+            status = "COMPLETE" if complete else "INCOMPLETE"
+        elif log.is_file():
+            status = "RUNNING_OR_STOPPED"
+        runs.append({"task": task, "arm": arm, "seed": seed, "eval_budget": budget, "state": status, **details})
+    checks.append(("Every registered run is complete", all(r["state"] == "COMPLETE" for r in runs)))
+
     trainings = []
-    for kind, fname in (("reeval", "reeval.jsonl"), ("robustness", "robustness.jsonl")):
-        path = directory / fname
+    for kind in ("reeval", "robustness"):
+        path = directory / f"{kind}.jsonl"
         settled = {}
         if path.is_file():
             for row in read_jsonl(path):
-                if row.get("completed") or str(row.get("reason") or "").startswith("invalid_champion"):
+                if row.get("completed") is True or str(row.get("reason") or "").startswith("invalid_champion:"):
                     settled.setdefault(row.get("stage"), set()).add((row.get("arm"), row.get("seed"), row.get("k")))
-        for r in exp_train:
-            if r["stage"].startswith(kind):
-                trainings.append({**r, "settled": len(settled.get(r["stage"], ())),
-                                  "state": "COMPLETE" if len(settled.get(r["stage"], ())) >= r["trainings"] else "INCOMPLETE"})
-    result["trainings"] = trainings
-    if exp_train:
-        checks.append(("every post-run stage has all trainings settled", all(t["state"] == "COMPLETE" for t in trainings)))
+        for stage in exp_train:
+            if stage["stage"].startswith(kind):
+                count = len(settled.get(stage["stage"], ()))
+                trainings.append({**stage, "settled": count,
+                                  "state": "COMPLETE" if count == stage["trainings"] else "INCOMPLETE"})
+    checks.append(("Every registered post-run training is settled",
+                   len(trainings) == len(exp_train) and all(r["state"] == "COMPLETE" for r in trainings)))
+
     journal = directory / "journal.jsonl"
-    errors = rows = 0
+    failures = None
     if journal.is_file():
-        for rec in read_jsonl(journal):
-            rows += 1
-            res = rec.get("result") or {}
-            errors += bool(res.get("error") or res.get("traceback") or not res.get("completed"))
-    result["journal_rows"], result["journal_failures"] = rows, errors
-    checks.append(("journal has 0 failed trainings", errors == 0))
-    if cid == "a3-lab2-post":
-        checks.append(("champions.lock.json present", (directory / "champions.lock.json").is_file()))
-    if cid == "a3-lab2":
-        cap = directory / "capacity_lock.json"
-        checks.append(("capacity_lock.json present (E3 evaluations per run locked)", cap.is_file()))
-        if cap.is_file():
-            result["capacity_lock"] = {k: v for k, v in json.loads(cap.read_text()).items()
-                                       if k in ("evaluations", "timeout_s", "format", "locked_at")}
-    if (directory / "mirror_checksums.json").is_file():
-        mirror = verify_against_mirror(directory)
-        result["mirror"] = {k: (len(v) if isinstance(v, list) else v) for k, v in mirror.items()}
-        checks.append(("every file matches mirror_checksums.json", not mirror["mismatched"] and not mirror["missing"]))
-    result["checks"] = [{"check": c, "pass": bool(ok)} for c, ok in checks]
-    complete = all(ok for _c, ok in checks)
-    result["status"] = "COMPLETE" if complete else "PRESENT_INCOMPLETE"
-    for k in ("files", "bytes", "journal_rows", "journal_failures"):
-        prov.put(f"PENDING/{cid}/{k}", result[k], files=[directory / "manifest.json"], field=k, fn=FN + ":inventory")
-    return result
+        failures = 0
+        for row in read_jsonl(journal):
+            result = row.get("result") or {}
+            skipped = str(result.get("reason") or "").startswith("invalid_champion:")
+            failures += bool(result.get("error") or result.get("traceback") or not (result.get("completed") or skipped))
+    checks.append(("Journal records zero failed trainings", failures == 0))
+
+    mirror = verify_against_mirror(directory, excluded, transferred=True)
+    if mirror["present"]:
+        checks.append(("Every non-excluded file matches the shipped mirror",
+                       not any(mirror[key] for key in ("mismatched", "missing", "extra_local"))))
+    return {
+        "status": "COMPLETE" if all(passed for _, passed in checks) else "PRESENT_INCOMPLETE",
+        "checks": [{"check": label, "pass": passed} for label, passed in checks],
+        "runs": runs, "trainings": trainings, "journal_failures": failures,
+        "excluded": sorted(name if not any(part.startswith("campaign.local") for part in Path(name).parts)
+                           else "[private configuration]" for name in excluded),
+    }
+
 
 
 def completeness(e1, pending, e5):

@@ -14,6 +14,7 @@ REPORTS = {
     "dynamics.md": "Search dynamics",
     "morphology.md": "Champion morphology",
     "e5_encoding.md": "E5 encoding study",
+    "mutation_step.md": "Mutation step size and calibration",
     "hypotheses.md": "Registered hypotheses and verdicts",
     "pending.md": "Campaign status and arrival checks",
     "paper_facts.md": "Paper facts and provenance",
@@ -28,7 +29,7 @@ def status_board(summary):
     ])
 
 
-def write_index(out, ctx, summary):
+def write_index(out, summary):
     links = [f"- [{title}]({name})" for name, title in REPORTS.items()]
     lines = [
         "# Research results",

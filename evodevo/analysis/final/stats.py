@@ -7,7 +7,7 @@
 * EXACT Mann-Whitney (registered for E2-E5 by Amendment 3 section 6): implemented here by exact
   enumeration of the permutation distribution of the rank sum with the observed tie structure
   (dynamic programming over doubled average ranks), two-sided as in milestone: P(|U - mean| >= |u - mean|).
-* scipy cross-checks (scipy is not a project dependency; it lives in the scratch venv only).
+* scipy cross-checks (SciPy is optional).
 """
 from __future__ import annotations
 
@@ -33,15 +33,17 @@ def a12(a, b):
 
 
 def a12_ci(a, b, level=0.95, seed=0, n_boot=4000):
-    """Registered bootstrap (milestone._a12_ci) for 95%. For 90% the same resampling scheme and
-    stream with the 5th/95th percentiles (Amendment 3 section 6 wording interval; the repo has no
-    implementation of it yet, so this is the analysis-side implementation)."""
+    """Use the milestone percentile bootstrap, including seed 0 and 4,000 resamples.
+
+    ANALYSIS_NOTE_A3_3a.md, “90% A12 interval”, specifies the same resample
+    stream and the 5th and 95th percentiles for the wording interval.
+    """
     if abs(level - 0.95) < 1e-12:
         return ms._a12_ci(a, b, seed=seed, n_boot=n_boot)
     rng = np.random.default_rng(seed)
     samples = [ms._a12(rng.choice(a, len(a)), rng.choice(b, len(b))) for _ in range(n_boot)]
-    lo = (1 - level) / 2
-    return tuple(float(v) for v in np.quantile(samples, [lo, 1 - lo]))
+    lo, hi = (0.05, 0.95) if level == 0.90 else ((1 - level) / 2, (1 + level) / 2)
+    return tuple(float(v) for v in np.quantile(samples, [lo, hi]))
 
 
 def holm(pvalues):
@@ -98,17 +100,17 @@ def mw_protocol(a, b):
     return float(u), float(p)
 
 
-def scipy_checks(groups_or_pair):
+def scipy_stats():
     """Returns scipy results if scipy is importable; else None."""
     try:
         from scipy import stats as st
-    except Exception:  # pragma: no cover - scipy only in the scratch venv
+    except ImportError:
         return None
     return st
 
 
 def scipy_mw(a, b):
-    st = scipy_checks(None)
+    st = scipy_stats()
     if st is None:
         return None
     a = np.asarray(a, float)
@@ -140,7 +142,7 @@ def scipy_mw(a, b):
 
 
 def scipy_kruskal(groups):
-    st = scipy_checks(None)
+    st = scipy_stats()
     if st is None:
         return None
     if not all(np.all(np.isfinite(np.asarray(g, float))) for g in groups):

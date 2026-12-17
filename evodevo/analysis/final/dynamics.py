@@ -11,40 +11,28 @@ from .load import best_curve
 FN = "evodevo/analysis/final/dynamics.py"
 
 
-def expected_max_of_n(values, n):
-    """E[max of n iid draws] from the empirical distribution of ``values`` (with replacement)."""
-    x = np.sort(np.asarray(values, float))
-    N = len(x)
-    if N == 0 or n <= 0:
-        return None
-    i = np.arange(1, N + 1)
-    w = (i / N) ** n - ((i - 1) / N) ** n
-    return float(np.sum(w * x))
-
-
 def run(e1):
     P = e1.P
     T = e1.out["tables"]
-    curves, per_run, by_gen, lottery, parent_child, matched = [], [], [], [], [], []
+    curves, per_run, by_gen, parent_child, matched = [], [], [], [], []
     walker_rows = []
     for task in TASKS:
         matrices = {}
-        # matched valid count: the smallest total valid-evaluation count of any run of the task
+        # A3.3a matched-valid: direct sets the common positive count.
         totals = {key: int(r["frame"]["valid"].sum()) for key, r in e1.runs.items() if key[0] == task}
         # runs without any valid body are excluded from the minimum and take the worst rank in tests
-        m_valid = min(v for v in totals.values() if v > 0)
+        m_valid = min(v for (_, arm, _), v in totals.items() if arm == "direct" and v > 0)
         m_distinct = min(int(r["frame"].loc[r["frame"]["valid"], "body_hash"].nunique())
                          for key, r in e1.runs.items() if key[0] == task and totals[key] > 0)
         P.put(f"E1/{task}/matched/runs_without_valid", sum(1 for v in totals.values() if v == 0),
               files=[r["log"] for k, r in e1.runs.items() if k[0] == task],
               field="runs with zero valid evaluations in 300", fn=FN + ":run")
         P.put(f"E1/{task}/matched/m_valid", m_valid, files=[r["log"] for k, r in e1.runs.items() if k[0] == task],
-              field="min over the task's runs of total valid evaluations", fn=FN + ":run")
+              field="minimum positive total of valid evaluations over the task's direct runs", fn=FN + ":run")
         P.put(f"E1/{task}/matched/m_distinct", m_distinct, files=[r["log"] for k, r in e1.runs.items() if k[0] == task],
               field="min over the task's runs of distinct valid bodies", fn=FN + ":run")
         for arm in ARMS:
             mats = []
-            gen0_valid_fitness = []
             arm_rows = []
             for seed in e1.seeds(task, arm):
                 r = e1.runs[(task, arm, seed)]
@@ -53,7 +41,6 @@ def run(e1):
                 mats.append(curve)
                 valid = fr["valid"].to_numpy(bool)
                 gen0 = fr[fr["generation"] == 0]
-                gen0_valid_fitness += gen0.loc[gen0["valid"], "fitness"].astype(float).tolist()
                 n_valid = int(valid.sum())
                 distinct = int(fr.loc[valid, "body_hash"].nunique())
                 repeat_rate = 1 - distinct / n_valid if n_valid else None
@@ -127,24 +114,6 @@ def run(e1):
                               files=[e1.runs[(task, arm, s)]["log"] for s in e1.seeds(task, arm)],
                               field=kk, fn=FN + ":run")
                 walker_rows += arm_rows
-            # lottery baseline (EXPLORATORY): expected best of n random valid generation-0 bodies of the arm
-            n_med = int(np.median([x["distinct_valid_bodies"] for x in arm_rows]))
-            exp_n = expected_max_of_n(gen0_valid_fitness, n_med)
-            exp_m = expected_max_of_n(gen0_valid_fitness, m_distinct)
-            lot = {"task": task, "arm": arm, "pool_size_gen0_valid": len(gen0_valid_fitness),
-                   "n_median_distinct": n_med, "expected_best_of_n": exp_n,
-                   "expected_best_of_matched_distinct": exp_m, "m_distinct": m_distinct,
-                   "observed_median_best": float(np.median(e1.finals[task][arm])),
-                   "observed_median_best_matched_distinct": float(np.median([x["best_matched_distinct"] for x in arm_rows
-                                                                             if x["best_matched_distinct"] is not None])),
-                   "runs_without_valid": sum(1 for x in arm_rows if x["best_matched_distinct"] is None)}
-            for kk, v in lot.items():
-                if kk in ("task", "arm"):
-                    continue
-                P.put(f"E1/{task}/lottery/{arm}/{kk}", v,
-                      files=[e1.runs[(task, arm, s)]["log"] for s in e1.seeds(task, arm)],
-                      field=kk, fn=FN + ":expected_max_of_n")
-            lottery.append(lot)
             # validity by generation (registered secondary endpoint): median over seeds
             for g in range(20):
                 vals = []
@@ -215,7 +184,6 @@ def run(e1):
     T["e1_curves"] = curves
     T["e1_dynamics_per_run"] = per_run
     T["e1_validity_by_generation"] = by_gen
-    T["e1_lottery_baseline"] = lottery
     T["e1_parent_child"] = pc_rows
     T["e1_matched_pairwise"] = matched
     e1.curve_mats = {}

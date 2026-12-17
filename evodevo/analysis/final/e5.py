@@ -21,15 +21,16 @@ def run(prov, grid_dir, decisions_path):
     grid_dir = Path(grid_dir)
     decisions = json.loads(Path(decisions_path).read_text())
     expected_sha = decisions["provenance"].get("raw_sha256", {})
+    if any(not (grid_dir / f"grid_{size}.json").is_file() for size in SIZES):
+        return None
     rows, checks, metrics_rows = [], [], []
     status_by_size = {}
     for size in SIZES:
         path = grid_dir / f"grid_{size}.json"
-        if not path.is_file():
-            checks.append({"grid": size, "present": False})
-            continue
         digest = sha256_file(path)
         ok = expected_sha.get(path.name) == digest
+        if not ok:
+            raise ValueError(f"E5 grid {size} checksum differs from the decision record")
         checks.append({"grid": size, "present": True, "sha256": digest, "matches_decision_record": ok,
                        "bytes": path.stat().st_size})
         P.put(f"E5/g{size}/raw_sha256_matches_record", ok, files=[path, decisions_path],
@@ -43,7 +44,7 @@ def run(prov, grid_dir, decisions_path):
         for arm in ARMS:
             a = data.get("arms", {}).get(arm)
             if a is None:
-                continue
+                raise ValueError(f"E5 grid {size} is missing a registered arm")
             rnd = a["random"]
             mut = a.get("mutation_displacement") or {}
             walks = a.get("walks") or {}
