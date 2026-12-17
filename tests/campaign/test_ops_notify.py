@@ -229,15 +229,19 @@ def _config(sink, machine="msi"):
 def test_the_scheduler_sends_through_the_courier_and_spills_its_queue_at_exit(tmp_path, monkeypatch):
     from evodevo.campaign import events as events_mod
     monkeypatch.setattr(events_mod, "NOTIFY_BACKOFF_S", 0.01)
+
+    def disk_free_gb(_path):
+        return 100.0
+
     with NtfySink() as sink:
-        events = CampaignEvents(tmp_path / "camp", "camp", _config(sink))
+        events = CampaignEvents(tmp_path / "camp", "camp", _config(sink), disk_reader=disk_free_gb)
         events.start()
         events.enqueue(events.emit, "stall", "no finished training", priority="high")
         events.close(5)
         assert [r["headers"]["Title"] for r in sink.requests] == ["[msi] camp: no finished training"]
     assert rows(tmp_path / "camp" / "alerts.jsonl")[0]["source"] == "scheduler"
     with NtfySink(delay=3.0) as sink:
-        events = CampaignEvents(tmp_path / "slow", "slow", _config(sink))
+        events = CampaignEvents(tmp_path / "slow", "slow", _config(sink), disk_reader=disk_free_gb)
         events.start()
         for number in range(5):
             events.enqueue(events.emit, "run_complete", f"run {number} complete")
