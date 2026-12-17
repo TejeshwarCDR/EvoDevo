@@ -657,6 +657,7 @@ def test_stop_script_kills_process_group_and_tmux_session(tmp_path):
 
 
 def test_stop_does_not_remove_another_campaigns_tmux_session(tmp_path):
+    old_campaign = f"old-{os.getpid()}-{time.time_ns()}"
     socket = f"evodevo-owner-test-{os.getpid()}-{time.time_ns()}"
     env = {**os.environ, "EVODEVO_TMUX_SOCKET": socket}
     try:
@@ -665,7 +666,7 @@ def test_stop_does_not_remove_another_campaigns_tmux_session(tmp_path):
         subprocess.run(["tmux", "-L", socket, "set-environment", "-t", "evodevo-campaign",
                         "EVODEVO_CAMPAIGN_ID", "current"], check=True)
         stopped = subprocess.run(["bash", "scripts/campaign/stop_campaign.sh", "--campaign",
-                                  "old", "--output-root", str(tmp_path), "--grace-s", "0"],
+                                  old_campaign, "--output-root", str(tmp_path), "--grace-s", "0"],
                                  env=env, capture_output=True, text=True, timeout=10)
         assert stopped.returncode == 0
         assert "Leaving tmux session intact" in stopped.stderr

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -138,6 +139,8 @@ def test_same_disk_override_is_a_permanent_dashboard_warning(tmp_path):
 
 def test_cli_refuses_same_disk_mirror_and_override_is_recorded(tmp_path):
     """Refusal path (the only permitted use of --allow-same-disk-mirror)."""
+    if shutil.which("findmnt") is None or shutil.which("lsblk") is None:
+        pytest.skip("Physical disk integration requires the Linux findmnt and lsblk tools")
     config = tmp_path / "c.yaml"
     config.write_text(
         "profile: campaign\nencoders: [direct]\ntasks: [Walker-v0]\nseeds: [0]\n"
