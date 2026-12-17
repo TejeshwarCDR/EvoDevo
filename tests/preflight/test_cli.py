@@ -95,6 +95,7 @@ def test_sigint_during_a_stage_leaves_a_resumable_manifest_and_resume_completes_
     common = [
         "--base-dir", str(base_dir),
         "--only", "machine_profile,concurrency_sweep",
+        "--disk-probe-mb", "4",
         "--sweep-levels", "1,2",
         "--sweep-genomes", "1",
         "--sweep-timesteps", "500",
@@ -150,7 +151,7 @@ def test_sigint_during_a_stage_leaves_a_resumable_manifest_and_resume_completes_
     resume = _run(
         [
             "--base-dir", str(base_dir), "--run-id", run_dir_path.name,
-            "--only", "machine_profile,concurrency_sweep",
+            "--only", "machine_profile,concurrency_sweep", "--disk-probe-mb", "4",
             "--sweep-levels", "1,2", "--sweep-genomes", "1", "--sweep-timesteps", "500",
             "--sweep-cooldown-s", "0", "--no-dashboard", "--allow-dirty",
         ],
