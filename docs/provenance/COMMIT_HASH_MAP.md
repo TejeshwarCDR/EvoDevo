@@ -1,6 +1,6 @@
 # Commit hash map (history rewrite of 2026-10-17)
 
-On 2026-10-17 the history of this repository was rewritten so that every commit is attributed to a single author identity (`TejeshwarCDR <tejeshwarcdr@gmail.com>`) and the attribution trailers (`Co-Authored-By`, `Claude-Session`) were removed from commit messages.
+On 2026-10-17 the history of this repository was rewritten so that every commit is attributed to a single author identity (the maintainer) and the attribution trailers (`Co-Authored-By`, `Claude-Session`) were removed from commit messages.
 
 ## What changed and what did not
 

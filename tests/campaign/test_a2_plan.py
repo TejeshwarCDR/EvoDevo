@@ -3,6 +3,7 @@ the two launch checks (config equality and library versions)."""
 import copy
 import dataclasses
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -191,7 +192,8 @@ def test_a_seed_only_difference_is_not_a_failure(production):
     assert amend2.config_equality_problems(benchmark, plan, original) == []
 
 
-def test_only_a_test_labelled_config_may_skip_the_config_check(production):
+def test_only_a_test_labelled_config_may_skip_the_config_check(production, monkeypatch):
+    monkeypatch.setattr(amend2, "installed_versions", lambda repo_root=None: dict(amend2.RECORDED_VERSIONS))
     benchmark, plan = production
     refusals, record = amend2.launch_problems(Args(skip=True), benchmark, plan)
     assert any("only accepted for a TEST-labelled config" in r for r in refusals)
@@ -202,7 +204,8 @@ def test_only_a_test_labelled_config_may_skip_the_config_check(production):
     assert refusals == [] and record["config_equality"].startswith("skipped")
 
 
-def test_launch_checks_pass_for_production_on_this_machine(production):
+def test_launch_checks_pass_with_the_recorded_environment(production, monkeypatch):
+    monkeypatch.setattr(amend2, "installed_versions", lambda repo_root=None: dict(amend2.RECORDED_VERSIONS))
     benchmark, plan = production
     refusals, record = amend2.launch_problems(Args(), benchmark, plan)
     assert refusals == [] and record["version_check"] == "passed" and record["config_equality"] == "passed"
@@ -226,6 +229,7 @@ def test_recorded_versions_name_every_library_the_amendment_requires():
     assert amend2.RECORDED_VERSIONS["evogym_commit"].startswith("f63c649c")
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Production requires Linux CPU builds")
 def test_installed_versions_equal_the_recorded_ones_on_this_machine():
     assert amend2.version_problems(amend2.RECORDED_VERSIONS) == []
 

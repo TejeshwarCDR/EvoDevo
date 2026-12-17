@@ -97,7 +97,7 @@ def test_sampler_degrades_gracefully_when_sensors_raise(tmp_path, monkeypatch):
     def _raise(*args, **kwargs):
         raise OSError("no sensors on this box")
 
-    monkeypatch.setattr(psutil, "sensors_temperatures", _raise)
+    monkeypatch.setattr(psutil, "sensors_temperatures", _raise, raising=False)
 
     path = str(tmp_path / "telemetry.jsonl")
     sampler = TelemetrySampler(path, interval_s=0.05, disk_path=str(tmp_path))
@@ -165,7 +165,7 @@ def test_sampler_warns_only_once_per_metric(tmp_path, monkeypatch):
     def _raise(*args, **kwargs):
         raise OSError("nope")
 
-    monkeypatch.setattr(psutil, "sensors_temperatures", _raise)
+    monkeypatch.setattr(psutil, "sensors_temperatures", _raise, raising=False)
 
     path = str(tmp_path / "telemetry.jsonl")
     sampler = TelemetrySampler(path, interval_s=0.02, disk_path=str(tmp_path))

@@ -1,5 +1,8 @@
 # EvoDevo Capstone — Implementation Roadmap & Claude Code Prompt Sequence
 
+> **Superseded · 2026-12-17.** The NCA genome size in this historical document describes an earlier architecture. See the [current parameter count](architecture.md#nca-parameter-count).
+
+
 **Sources of truth:** `project-history.md` (project constraints, scientific position) and `evogym_technical_reference.md` (EvoGym API facts, commit `f63c649`).
 
 **Experimental question this codebase must answer:**

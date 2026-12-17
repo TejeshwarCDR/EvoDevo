@@ -59,6 +59,6 @@ def test_the_launcher_refuses_it_too(capsys):
     for extra in ([], ["--dry-run"], ["--check-only"]):
         with pytest.raises(SystemExit) as exit_info:
             cli_main(["--config", str(CONFIGS / "campaign_ext.yaml"), "--no-mirror", "--no-notify",
-                      "--campaign-id", "x", "--workers", "18", *extra])
+                      "--campaign-id", "x", "--cpu-profile", "unpinned", "--workers", "1", *extra])
         assert exit_info.value.code == 2
         assert "Amendment 2" in capsys.readouterr().err

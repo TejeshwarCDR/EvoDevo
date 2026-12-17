@@ -60,6 +60,8 @@ def _assert_restored(root: Path):
 
 @pytest.fixture
 def lifecycle(tmp_path):
+    if sys.platform != "linux":
+        pytest.skip("The production control guardian requires Linux process and shell tools")
     if shutil.which("tmux") is None:
         pytest.skip("tmux is required")
     power = tmp_path / "power"

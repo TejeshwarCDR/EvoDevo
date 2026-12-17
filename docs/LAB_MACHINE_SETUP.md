@@ -9,7 +9,7 @@ session, not from an earlier session's notes or an assumption.
 
 | Item | Value |
 |---|---|
-| EvoDevo repo | `/home/ubuntu/projects/EvoDevo`, branch `main`, commit `092fcd56f3ea5a7d4c75c77fe05d8db6e306da16` (2026-09-17 09:28:36 +0530) |
+| EvoDevo repo | `<lab-home>/projects/EvoDevo`, branch `main`, commit `092fcd56f3ea5a7d4c75c77fe05d8db6e306da16` (2026-09-17 09:28:36 +0530) |
 | EvoGym source | `external/evogym/` (not `evodevo/external/evogym/` — see note below), commit `f63c649c688adda1accad5f86731aad96606388a` (2025-06-05) |
 | Date this record was produced | 2026-09-19 |
 | Run by | user `ubuntu` on host `ubuntu`, interactively via Claude Code (VSCode extension) |
@@ -75,7 +75,7 @@ verified, not inferred.
 | xvfb | `dpkg -l` | **PASS** — 2:21.1.12-1ubuntu1.6 |
 | patchelf | `dpkg -l` | **PASS** — 0.18.0-1.1build1 |
 | python3.10 present | `python3.10 --version` | **PASS** — 3.10.20 |
-| venv uses 3.10, not system 3.12 | activated `evodevo-venv`, `which python3` + `python3 --version` | **PASS** — `/home/ubuntu/projects/evodevo-venv/bin/python3`, 3.10.20 (`pyvenv.cfg` confirms `home = /usr/bin`, `version = 3.10.20`) |
+| venv uses 3.10, not system 3.12 | activated `evodevo-venv`, `which python3` + `python3 --version` | **PASS** — `<lab-home>/projects/evodevo-venv/bin/python3`, 3.10.20 (`pyvenv.cfg` confirms `home = /usr/bin`, `version = 3.10.20`) |
 | open-files ulimit raised | see below | **PASS, with nuance — read in full** |
 
 ### ulimit -n: full finding

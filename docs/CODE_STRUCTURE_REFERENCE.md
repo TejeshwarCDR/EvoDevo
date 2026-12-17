@@ -1,3 +1,5 @@
+> **Superseded · 2026-12-17.** The NCA genome size in this historical document describes an earlier architecture. See the [current parameter count](architecture.md#nca-parameter-count).
+
 > **SUPERSEDED as of 2026-09-19 (NCA/rule_based internals sections —
 > everything else may still be accurate).** This reference (committed
 > `0a9a61b` on 2026-09-15) predates the entire NCA/rule_based
@@ -18,7 +20,7 @@
 # EvoGym_Project — Code Structure Reference
 
 This document is produced entirely from direct inspection of the source tree at
-`/Users/tejeshwarcdr/Academics/FYP/EvoGym_Project/.claude/worktrees/agent-a0a83c152ec67c94c`
+`<repo-root>/.claude/worktrees/agent-a0a83c152ec67c94c`
 (a git worktree of the repo, branch `main`) on 2026-09-09. Every claim below cites
 an exact file path and, where practical, a line number, function, or class name.
 Where something claimed by other docs in this repo (e.g. `docs/evodevo-finalization-prompts.md`)
@@ -350,8 +352,8 @@ Note: `ppo_runner.py:55` still calls **evogym's own** `get_full_connectivity` (n
 
 - `requirements.txt:1` (a comment, not a pip line): `# evogym must be installed separately from source (see evogym/ in this repo).` — this comment itself is stale/inaccurate for the current checkout, since there is no `evogym/` directory anywhere in this repo (confirmed by `find`).
 - No `external/evogym/` directory exists in this checkout (see A.1).
-- `pip show evogym` (run against `/Users/tejeshwarcdr/Academics/FYP/EvoGym_Project/.venv`) reports: `Name: evogym`, `Version: 2.0.0`, `Home-page: https://github.com/EvolutionGym/evogym`, `Author-email: Jagdeep Singh Bhatia <jagdeep@mit.edu>`.
-- The actual install provenance, read from `.venv/lib/python3.10/site-packages/evogym-*/direct_url.json` (pip's editable-install record): `{"dir_info": {}, "url": "file:///Users/tejeshwarcdr/Academics/EvoGym_Project/evogym"}`. This is a **plain (non-editable — `dir_info` has no `"editable": true` key) install from a local path outside this repo entirely**, at `/Users/tejeshwarcdr/Academics/EvoGym_Project/evogym` — note this path has **no `FYP` component and no `.claude/worktrees/...` component**, i.e. it points at a *different* checkout of the project on this machine than the one this document was written from (`/Users/tejeshwarcdr/Academics/FYP/EvoGym_Project/...`). This is a finding worth flagging: the currently-active Python environment's evogym installation is not traceable to any file inside this repo/worktree — it was built from a separate, sibling checkout that this worktree does not have access to, so `external/evogym/` (which several docs assume exists) may exist there but not here.
+- `pip show evogym` (run against `<repo-root>/.venv`) reports: `Name: evogym`, `Version: 2.0.0`, `Home-page: https://github.com/EvolutionGym/evogym`, `Author-email: Jagdeep Singh Bhatia <jagdeep@mit.edu>`.
+- The actual install provenance, read from `.venv/lib/python3.10/site-packages/evogym-*/direct_url.json` (pip's editable-install record): `{"dir_info": {}, "url": "file://<local-home>/Academics/EvoGym_Project/evogym"}`. This is a **plain (non-editable — `dir_info` has no `"editable": true` key) install from a local path outside this repo entirely**, at `<local-home>/Academics/EvoGym_Project/evogym` — note this path has **no `FYP` component and no `.claude/worktrees/...` component**, i.e. it points at a *different* checkout of the project on this machine than the one this document was written from (`<repo-root>/...`). This is a finding worth flagging: the currently-active Python environment's evogym installation is not traceable to any file inside this repo/worktree — it was built from a separate, sibling checkout that this worktree does not have access to, so `external/evogym/` (which several docs assume exists) may exist there but not here.
 
 ### D.6 Top-to-bottom connection diagram
 

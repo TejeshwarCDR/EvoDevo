@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software or its analysis, please cite this release."
+title: "Grown, Not Drawn: developmental vs direct encodings for evolving soft-robot bodies"
+version: 1.0.0
+type: software
+license: MIT
+authors:
+  - given-names: Tejeshwar
+    family-names: C D R
+    affiliation: "Department of CSE, Amrita School of Computing, Coimbatore"
+  - given-names: Sanjay Anand
+    family-names: M
+    affiliation: "Department of CSE, Amrita School of Computing, Coimbatore"
+  - given-names: M Adhithia
+    family-names: Kumar
+    affiliation: "Department of CSE, Amrita School of Computing, Coimbatore"
+  - given-names: Suhas Nethi
+    family-names: S
+    affiliation: "Department of CSE, Amrita School of Computing, Coimbatore"
+  - given-names: Dr. C. Shunmuga
+    family-names: Velayutham
+    affiliation: "Department of CSE, Amrita School of Computing, Coimbatore"

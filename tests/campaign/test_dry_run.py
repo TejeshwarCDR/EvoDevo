@@ -8,6 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+from evodevo.campaign.production import WORKER_CPUS, placement
+from evodevo.parallel.topology import detect_topology
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -26,6 +31,10 @@ def _git_status():
 
 
 def test_run_script_dry_run_writes_nothing_and_prints_everything(tmp_path):
+    try:
+        placement(detect_topology(), len(WORKER_CPUS))
+    except ValueError as error:
+        pytest.skip(f"Thermal projection requires the registered lab topology: {error}")
     output_root, mirror = tmp_path / "campaigns", tmp_path / "mirror"
     output_root.mkdir()
     mirror.mkdir()
@@ -70,7 +79,8 @@ def test_dry_run_of_a_non_campaign_design_shows_no_calendar(tmp_path):
     env = dict(os.environ, EVODEVO_NOTIFY_CONFIG=str(tmp_path / "absent.yaml"), PYTHONDONTWRITEBYTECODE="1")
     before = _listing(tmp_path)
     result = subprocess.run([sys.executable, "-m", "evodevo.campaign", "--dry-run", "--config", str(config),
-                             "--output-root", str(tmp_path / "out"), "--no-mirror"], cwd=REPO_ROOT,
+                             "--output-root", str(tmp_path / "out"), "--no-mirror",
+                             "--cpu-profile", "unpinned", "--workers", "1"], cwd=REPO_ROOT,
                             capture_output=True, text=True, timeout=300, env=env)
     assert result.returncode == 0, result.stderr
     assert _listing(tmp_path) == before and not (tmp_path / "out").exists()

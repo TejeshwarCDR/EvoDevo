@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from evodevo.extension import amend2, spec
+from evodevo.extension import amend2, derive, spec
 from evodevo.campaign import amend2 as runtime
 
 DOCS = Path("docs/campaign_prep/ext")
@@ -37,6 +37,18 @@ def sandbox(tmp_path, monkeypatch):
     return docs, configs
 
 
+@pytest.fixture
+def exact_original_campaign():
+    """Byte-identical estimates require the archived original run footprint."""
+    if not (PREFLIGHT / "manifest.json").is_file() or not (ORIGINAL / "manifest.json").is_file():
+        pytest.skip("Exact derivation requires the original campaign and preflight archive")
+    committed = json.loads((DOCS / "final_estimate_ext.json").read_text())
+    actual = derive.reference_facts(ORIGINAL)
+    if actual["run_bytes"] != committed["inputs"]["reference"]["run_bytes"]:
+        pytest.skip("The supplied original run footprint differs from the registered archive")
+    return ORIGINAL
+
+
 def _problems(**kw):
     # the plan is built from the real campaign_a2.yaml path inside check(); only text comparisons are exercised here
     return amend2.check(None, None, **kw)
@@ -48,8 +60,8 @@ def test_committed_files_pass_check_without_inputs():
     assert amend2.check(None, None) == []
 
 
-def test_committed_files_equal_a_fresh_derivation_from_the_preflight_and_original_campaign():
-    assert amend2.check(PREFLIGHT, ORIGINAL) == []
+def test_committed_files_equal_a_fresh_derivation_from_the_preflight_and_original_campaign(exact_original_campaign):
+    assert amend2.check(PREFLIGHT, exact_original_campaign) == []
 
 
 def test_record_states_the_registered_design():
@@ -177,9 +189,9 @@ def test_the_gates_line_must_be_the_pass_line_for_the_same_t():
         amend2.derive(PREFLIGHT, ORIGINAL, 1_200_000)
 
 
-def test_derive_is_deterministic_and_matches_the_committed_files_apart_from_stamp_and_commit():
-    first = amend2.derive(PREFLIGHT, ORIGINAL, 1_500_000)
-    second = amend2.derive(PREFLIGHT, ORIGINAL, 1_500_000)
+def test_derive_is_deterministic_and_matches_the_committed_files_apart_from_stamp_and_commit(exact_original_campaign):
+    first = amend2.derive(PREFLIGHT, exact_original_campaign, 1_500_000)
+    second = amend2.derive(PREFLIGHT, exact_original_campaign, 1_500_000)
     for result in (first, second):
         result["record"]["derived_at"] = "fixed"
     assert amend2._dump(first["record"]) == amend2._dump(second["record"])

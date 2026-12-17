@@ -547,7 +547,7 @@ def test_watchdog_writes_nothing_in_a_campaign_without_intent(tmp_path):
 
 # --- stop-oa: which processes are ours ----------------------------------------------------------------
 
-def test_our_processes_finds_evodevo_commands_workers_and_children_but_never_itself():
+def test_our_processes_finds_evodevo_commands_workers_and_children_but_never_itself(tmp_path):
     table = [
         {"pid": 1, "ppid": 0, "pgid": 1, "command": "/sbin/launchd"},
         {"pid": 50, "ppid": 1, "pgid": 50, "command": "zsh"},
@@ -558,7 +558,7 @@ def test_our_processes_finds_evodevo_commands_workers_and_children_but_never_its
         {"pid": 81, "ppid": 1, "pgid": 999, "command": "Python -c from multiprocessing.spawn import spawn_main"},
         {"pid": 82, "ppid": 1, "pgid": 75, "command": "vim notes.txt"},
         {"pid": 90, "ppid": 1, "pgid": 90, "command": "powershell -File scripts\\win\\evodevo.ps1 status -Watch 30"},
-        {"pid": 91, "ppid": 1, "pgid": 91, "command": "code /Users/me/EvoGym_Project"},
+        {"pid": 91, "ppid": 1, "pgid": 91, "command": f"code {tmp_path / 'EvoGym_Project'}"},
         {"pid": 92, "ppid": 1, "pgid": 92, "command": "python3 -m evodevo.campaign.watchdog --campaign-dir x"},
         {"pid": 95, "ppid": 1, "pgid": 95, "command": "bridge.exe"},
         {"pid": 96, "ppid": 95, "pgid": 95, "command": "helper.exe"},

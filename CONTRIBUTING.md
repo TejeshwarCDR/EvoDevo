@@ -6,7 +6,7 @@ Rule-Based) under one shared, fairness-enforced pipeline. See
 `docs/adding-an-encoder.md` if you are adding a new encoding rather than
 working on an existing one.
 
-## Workflow
+## Encoder development workflow
 
 1. **Branch per method.** Work on one encoder's arm (`nca`, `rule_based`,
    `direct`, or a shared module) on its own branch. Don't mix an encoder
@@ -22,7 +22,7 @@ working on an existing one.
    This runs only the contract suite (parametrized to your encoder), your
    method-specific tests, and the shared-core tests your encoder depends
    on -- surrogate evaluation only, no real PPO, so it finishes in well
-   under a minute. If it doesn't pass, don't push.
+   under a minute. Run the relevant suite before pushing.
 
 3. **Run the full suite before merging.**
 
@@ -76,3 +76,16 @@ policy. Don't work around `assert_comparable()` or the base/override config
 mechanism to "just get a run working" -- if a fairness check is blocking
 you, that means the comparison you're about to run isn't a fair one yet,
 and the fix is a discussion, not a bypass.
+
+## Research release workflow
+
+Keep release documentation and analysis changes separate from code and records used to produce registered results. Preserve campaign inputs and registration history. Explain documented deviations with their registration and evidence. Keep credentials, local paths and machine-specific configuration out of contributions.
+
+Run the full suite from the pinned environment. The focused targets help during development. [Install and verify](REPRODUCE.md#install-and-verify).
+
+```sh
+nice -n 10 make test PYTHON=.venv/bin/python
+nice -n 10 make results-check
+```
+
+Update release results by regenerating the artifacts and refreshing the README from the summary. Include provenance IDs for any result claim. Label exploratory analyses EXPLORATORY, keep tests within their registered tasks and stages, and use “no detectable difference at this sample size” for non-significant results. [Results and provenance](docs/results/README.md).

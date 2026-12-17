@@ -1,0 +1,10 @@
+# Copy locally to release.local.yaml and keep that copy outside Git.
+# Use full terms, including spelling and punctuation variants.
+names: []
+emails: []
+github_handles: []
+usernames: []
+hostnames: []
+# List literal values. Never enter variable names or placeholders here.
+topics: []
+tokens: []

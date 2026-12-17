@@ -6,6 +6,8 @@ import signal
 import time
 from pathlib import Path
 
+import pytest
+
 from evodevo.campaign.alerts import AlertManager, REN_NOTIFY_S
 from evodevo.campaign.dashboard import _when, collect, render, worker_utilization
 from evodevo.campaign.monitor import SNAPSHOT_S, monitor_once, slowest_ecore_p95_s
@@ -621,9 +623,9 @@ def test_stop_script_kills_process_group_and_tmux_session(tmp_path):
                     "sleep 300"], check=True)
     subprocess.run(["tmux", "-L", socket, "set-environment", "-t", "evodevo-campaign",
                     "EVODEVO_CAMPAIGN_ID", campaign], check=True)
-    process = subprocess.Popen(["setsid", sys.executable, "-m", "evodevo.campaign.monitor",
+    process = subprocess.Popen([sys.executable, "-m", "evodevo.campaign.monitor",
                                 "--campaign", campaign, "--output-root", str(tmp_path),
-                                "--interval-s", "1"])
+                                "--interval-s", "1"], start_new_session=True)
     (folder / "scheduler.pgid").write_text(str(process.pid))
     environment = {**os.environ, "EVODEVO_TMUX_SOCKET": socket}
     try:
@@ -674,6 +676,12 @@ def test_stop_does_not_remove_another_campaigns_tmux_session(tmp_path):
 
 
 def test_stop_idempotently_removes_dead_scheduler_pid(tmp_path):
+    bash_ok = subprocess.run(
+        ["bash", "-c", 'set -u; optional=(); : "${optional[@]}"'],
+        capture_output=True,
+    )
+    if bash_ok.returncode != 0:
+        pytest.skip("The Linux launcher requires Bash with empty arrays under nounset")
     campaign = "dead-scheduler"
     folder = tmp_path / campaign
     folder.mkdir()
@@ -689,6 +697,7 @@ def test_stop_idempotently_removes_dead_scheduler_pid(tmp_path):
     assert not pid_file.exists()
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Legacy launcher requires Linux host tooling")
 def test_launcher_starts_and_cleans_tiny_surrogate_campaign():
     import shutil
     import tempfile
@@ -807,6 +816,7 @@ def test_artifact_stamp_reaches_every_milestone_artifact(tmp_path, monkeypatch):
     assert json.loads((folder / "package_manifest.json").read_text())["artifact_stamp"] == stamp
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Legacy resume requires GNU find -printf")
 def test_stale_session_with_dead_scheduler_is_never_silently_attached(tmp_path):
     """After a scheduler crash/SIGKILL the tmux session (dashboard, monitor)
     survives. `--resume <that campaign>` must remove it and proceed; any other

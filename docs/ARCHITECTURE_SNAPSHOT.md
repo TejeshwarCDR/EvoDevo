@@ -1,3 +1,5 @@
+> **Superseded · 2026-12-17.** The NCA genome size in this historical document describes an earlier architecture. See the [current parameter count](architecture.md#nca-parameter-count).
+
 > **SUPERSEDED as of 2026-09-19 (encoder-internals sections B.2/B.3 —
 > everything else may still be accurate).** This snapshot (as of 2026-09-03,
 > committed `0a9a61b` on 2026-09-15) predates the entire NCA/rule_based
@@ -19,7 +21,7 @@
 
 # Architecture Snapshot
 
-Read-only snapshot of the EvoDevo repository (`/Users/tejeshwarcdr/Academics/EvoGym_Project`) as of 2026-09-03, git commit `9e5cef87f5777b7c66397fea008a53a44229b907` (per `results/runs/benchmark_manifest.json:148`). Every claim below cites an exact `file:line` that was actually read, or the exact command that was actually run. Where something could not be executed, that is stated explicitly rather than guessed.
+Read-only snapshot of the EvoDevo repository (`<local-home>/Academics/EvoGym_Project`) as of 2026-09-03, git commit `9e5cef87f5777b7c66397fea008a53a44229b907` (per `results/runs/benchmark_manifest.json:148`). Every claim below cites an exact `file:line` that was actually read, or the exact command that was actually run. Where something could not be executed, that is stated explicitly rather than guessed.
 
 ---
 

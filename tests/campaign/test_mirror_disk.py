@@ -149,7 +149,7 @@ def test_cli_refuses_same_disk_mirror_and_override_is_recorded(tmp_path):
     same_disk_mirror.mkdir()
     base = [sys.executable, "-m", "evodevo.campaign", "--check-only", "--config", str(config),
             "--output-root", str(tmp_path / "out"), "--campaign-id", "m", "--mode", "surrogate",
-            "--mirror-dir", str(same_disk_mirror)]
+            "--mirror-dir", str(same_disk_mirror), "--cpu-profile", "unpinned", "--workers", "1"]
     refused = subprocess.run(base, cwd=REPO_ROOT, capture_output=True, text=True, timeout=180)
     assert refused.returncode != 0
     assert "share physical disk" in refused.stderr and "dedicated mountpoint" in refused.stderr

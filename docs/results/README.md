@@ -7,6 +7,7 @@
 | E2 post run | PENDING |
 | E3 | PENDING |
 | E3 post run | PENDING |
+| E4 | WITHDRAWN |
 | E5 | COMPLETE |
 
 - [E1 primary endpoint and data integrity](e1_main.md)

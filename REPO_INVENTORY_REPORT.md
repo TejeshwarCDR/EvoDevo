@@ -1,3 +1,5 @@
+> **Superseded · 2026-12-17.** The NCA genome size in this historical document describes an earlier architecture. See the [current parameter count](docs/architecture.md#nca-parameter-count).
+
 > **SUPERSEDED as of 2026-09-19.** This inventory (committed 2026-09-02,
 > `826b817`) is explicitly a "pre-restructure snapshot" per its own commit
 > message, describing the repo layout **before**
@@ -35,7 +37,7 @@ Read-only inspection. No files were modified, moved, renamed, or deleted; no imp
 
 ## 0. Critical structural finding (git)
 
-- `/Users/tejeshwarcdr/Academics/EvoGym_Project` is **not its own git repository**. `git rev-parse --show-toplevel` from inside it resolves to `/Users/tejeshwarcdr` (the whole home directory is the worktree), on branch `feature-branch-backend`, with **zero commits** and `git ls-files` returning nothing from inside the project. None of `evodevo/`, `docs/`, `results/`, `tests/`, `scripts/`, or the vendored `evogym/` copy is under version control right now.
+- `/Users/[maintainer]/Academics/EvoGym_Project` is **not its own git repository**. `git rev-parse --show-toplevel` from inside it resolves to `/Users/[maintainer]` (the whole home directory is the worktree), on branch `feature-branch-backend`, with **zero commits** and `git ls-files` returning nothing from inside the project. None of `evodevo/`, `docs/`, `results/`, `tests/`, `scripts/`, or the vendored `evogym/` copy is under version control right now.
 - `evogym-rule-based-encoding/.git` **is** a real, independent repository with its own history (`703e711 Initial project implementation`, plus upstream EvoGym history).
 - It is **not a git submodule**: no `.gitmodules` entry anywhere in the outer tree references it, and its own `.gitmodules` only registers its *own* nested submodules (pybind11, glfw, glew, two RL example repos) — unrelated to the outer project.
 - **Conclusion**: `evogym-rule-based-encoding/` is a plain, unintegrated nested git checkout dropped inside the main folder — a separate project with its own history, wired into the main repo via no mechanism at all (no submodule pointer, no subtree merge, no symlink).

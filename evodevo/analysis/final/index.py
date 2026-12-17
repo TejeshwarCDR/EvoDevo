@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from statistics import median
 
 from .common import md_table, write_text
 
@@ -23,7 +24,7 @@ REPORTS = {
 
 def status_board(summary):
     experiments = summary["experiments"]
-    ids = ("E1", "E2", "E2_post_run", "E3", "E3_post_run", "E5")
+    ids = ("E1", "E2", "E2_post_run", "E3", "E3_post_run", "E4", "E5")
     return md_table(["Experiment", "Status"], [
         [key.replace("_", " "), experiments.get(key, {}).get("status", "PENDING")] for key in ids
     ])
@@ -48,6 +49,47 @@ def write_index(out, summary):
     write_text(out / "README.md", "\n".join(lines))
 
 
+def readme_results(summary):
+    lines = [status_board(summary)]
+    arms = ("direct", "nca", "rule_based")
+    tasks = summary.get("experiments", {}).get("E1", {}).get("tasks", {})
+    order = ("Walker-v0", "UpStepper-v0", "ObstacleTraverser-v1")
+    rows = []
+    for task in order:
+        if task not in tasks:
+            continue
+        cells = []
+        for arm in arms:
+            runs = tasks[task][arm].values()
+            value = median(run["metrics"]["best_at_300"] for run in runs)
+            cells.append(f"{value:.3f} [P:E1/{task}/primary/{arm}/median]")
+        rows.append([task, *cells])
+    if rows:
+        lines.extend([
+            "### E1 primary endpoint — median best fitness at 300 genome evaluations",
+            md_table(["Task", *arms], rows),
+        ])
+    verdicts = summary.get("verdicts", {})
+    scope = {
+        "Floor check": "E1 ObstacleTraverser-v1 primary endpoint vs valid generation zero: ",
+        "P1": "E1 Walker-v0 primary endpoint: ",
+        "P2": "Descriptive comparison of task-specific E1 primary estimates: ",
+        "P4": "Descriptive comparison of task-specific E1 primary estimates: ",
+    }
+    if verdicts:
+        lines.extend([
+            "### Registered hypotheses and verdicts",
+            md_table(["Hypothesis", "Status", "Verdict"], [
+                [name, record["status"], scope.get(name, "") + record["verdict"].replace(
+                    "(see reliability.md)", "(see [champion reliability](docs/results/reliability.md))"
+                )]
+                for name, record in verdicts.items()
+            ]),
+        ])
+    lines.append("[Results and provenance](docs/results/README.md)")
+    return "\n\n".join(lines)
+
+
 def refresh_readme(summary_path, readme_path):
     """Replace only the byte range between the single pair of README markers."""
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
@@ -58,7 +100,7 @@ def refresh_readme(summary_path, readme_path):
     left, right = before.index(start) + len(start), before.index(end)
     if left > right:
         raise ValueError("README results markers are out of order")
-    lines = status_board(summary) + "\n\n[Results and provenance](docs/results/README.md)"
+    lines = readme_results(summary)
     newline = "\r\n" if before[left:].startswith(b"\r\n") else "\n"
     updated = before[:left] + (newline * 2 + lines.replace("\n", newline) + newline * 2).encode() + before[right:]
     if updated != before:

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import os
 
 import numpy as np
 import pytest
@@ -151,6 +152,7 @@ def test_workers_report_single_thread_and_pinned_env_vars():
         assert report["guard_passed"] is True
 
 
+@pytest.mark.skipif(not hasattr(os, "sched_setaffinity"), reason="CPU affinity is unavailable")
 def test_workers_get_distinct_cpu_affinity_sets():
     n_workers = 4
     topo = detect_topology()
@@ -283,6 +285,7 @@ def _running(pid):
         return False
 
 
+@pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="Process status test requires Linux procfs")
 @pytest.mark.parametrize("ignore_sigint", [True, False])
 def test_campaign_workers_survive_a_group_sigint_only_when_asked(ignore_sigint):
     """stop_campaign.sh signals the scheduler's whole process group. A
