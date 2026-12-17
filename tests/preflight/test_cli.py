@@ -34,7 +34,7 @@ _REQUIRED_FLAGS = [
 
 def _run(args, timeout=60, **kwargs):
     return subprocess.run(
-        [sys.executable, "-m", "evodevo.preflight", *args],
+        [sys.executable, "-m", "evodevo.preflight", "--disk-probe-mb", "4", *args],
         cwd=REPO_ROOT, capture_output=True, text=True, timeout=timeout, **kwargs,
     )
 

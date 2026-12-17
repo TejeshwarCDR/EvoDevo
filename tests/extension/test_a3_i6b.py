@@ -345,11 +345,16 @@ def test_tiny_surrogate_execution_with_reevaluation(inputs, tmp_path, monkeypatc
             run["config"].update(population_size=2, offspring_size=2, eval_budget=2)
     for stage in payload.get("stages", []):
         stage["n"] = 1
+    synthetic_deadline = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)).isoformat()
+    for condition in payload["amendment3"]["design"].get("stage_conditions", {}).values():
+        condition["all_runs_finished_before"] = synthetic_deadline
     rehearsal = CampaignPlan.from_dict(payload)
     monkeypatch.setattr(scheduler_module, "run_subprocess", lambda *a, **k: {"ok": True})
+    before_registered_cutoffs = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc).timestamp()
     scheduler = CampaignScheduler(rehearsal, f"tiny-{machine}", output_root=tmp_path / "runs", workers=1,
                                   mode="surrogate", no_mirror=True, cpu_profile="unpinned",
-                                  local_config=str(tmp_path / "missing.yaml"))
+                                  local_config=str(tmp_path / "missing.yaml"),
+                                  clock=lambda: before_registered_cutoffs)
     scheduler.run()
     root = Path(scheduler.root)
     manifest = json.loads((root / "manifest.json").read_text())

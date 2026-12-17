@@ -168,6 +168,10 @@ def test_the_caps_the_alert_names_are_the_launchers():
 
 
 def test_the_named_command_holds_the_caps_until_the_scheduler_exits(tmp_path):
+    bash = subprocess.run(["bash", "-c", 'test -n "${BASHPID:-}"'], capture_output=True)
+    tail = subprocess.run(["tail", "--version"], capture_output=True, text=True)
+    if bash.returncode or "GNU coreutils" not in tail.stdout:
+        pytest.skip("Power supervisor requires BASHPID and GNU tail --pid")
     power = tmp_path / "power"
     values = {"sys/devices/system/cpu/intel_pstate/no_turbo": "0",
               "sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw": "253000000",

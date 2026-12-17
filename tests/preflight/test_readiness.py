@@ -36,7 +36,11 @@ def test_states_the_real_preflight_was_not_executed():
     assert "python -m evodevo.preflight" in markdown
 
 
-def test_section_6_collects_a_live_b1_profile_when_not_skipped():
+def test_section_6_collects_a_live_b1_profile_when_not_skipped(monkeypatch):
+    from evodevo.preflight.stages import b1_machine
+
+    probe = b1_machine._measure_disk_write_rate
+    monkeypatch.setattr(b1_machine, "_measure_disk_write_rate", lambda directory, size: probe(directory, 4))
     markdown = generate_readiness_markdown(skip_full_suite=True, skip_machine_profile=False)
     assert "not collected" not in markdown.split("## 6.")[1].split("## 7.")[0]
     assert '"topology"' in markdown
