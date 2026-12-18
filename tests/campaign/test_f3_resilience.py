@@ -253,7 +253,10 @@ def test_freeze_suspends_real_workers_and_resume_continues_identically(world, re
         before = journal_count(run.root)
         time.sleep(2.0)
         assert journal_count(run.root) == before  # nothing finishes while frozen
-        assert {pid: platform_process.cpu_seconds(pid) for pid in cpu} == cpu  # and no CPU time is used
+        assert all(platform_process.process_state(pid) == "stopped" for pid in cpu)
+        # A stopped worker can still receive a final, sub-millisecond CPU
+        # accounting update after the OS reports its stopped state.
+        assert {pid: platform_process.cpu_seconds(pid) for pid in cpu} == pytest.approx(cpu, abs=0.001, rel=0)
         revision = intent.read(run.root)["revision"]
         again, lines2, _ = ctl_run(tmp_path, "freeze", "--campaign-id", "frz", sink=sink)
         assert again == 0 and "(unchanged)" in lines2[-1]  # idempotent: nothing changes the second time

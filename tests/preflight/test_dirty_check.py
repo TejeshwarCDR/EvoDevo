@@ -85,7 +85,9 @@ def test_results_changes_do_not_mask_a_real_source_change(tmp_path):
     assert "file.txt" in offending[0]
 
 
-def test_not_a_git_repository_returns_clean_rather_than_raising(tmp_path):
+def test_not_a_git_repository_returns_clean_rather_than_raising(tmp_path, monkeypatch):
+    # Scratch may be under a Git worktree. Stop discovery above this fixture.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
     # No git init at all -- `git status` fails; the function must degrade
     # to "nothing to report" rather than raise, since a launch-gate check
     # must never itself crash the CLI.

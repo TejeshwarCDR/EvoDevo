@@ -20,6 +20,7 @@ import dataclasses
 import json
 import os
 import tempfile
+from pathlib import Path
 
 from evodevo.experiments.benchmark import BenchmarkConfig, run_benchmark
 
@@ -38,7 +39,8 @@ DYNAMICS_FIELDS_BY_ENCODER = {
 }
 
 
-def test_random_search_resolved_kwargs_match_ea_for_every_real_benchmark_arm():
+def test_random_search_resolved_kwargs_match_ea_for_every_real_benchmark_arm(monkeypatch):
+    monkeypatch.chdir(Path(__file__).resolve().parents[2])
     with tempfile.TemporaryDirectory() as output_dir:
         real_bconfig = BenchmarkConfig.from_yaml("evodevo/experiments/configs/benchmark.yaml")
         bconfig = dataclasses.replace(
