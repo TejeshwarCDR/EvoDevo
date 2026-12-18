@@ -1,17 +1,28 @@
-name: Release tests
+name: Release CI
 
 on:
   push:
+    branches: [release]
+  pull_request:
     branches: [release]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  EVOGYM_COMMIT: f63c649c688adda1accad5f86731aad96606388a
+
 jobs:
-  tests:
+  ubuntu:
+    name: ubuntu (full test suite)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -20,18 +31,101 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: EvolutionGym/evogym
-          ref: f63c649c688adda1accad5f86731aad96606388a
+          ref: ${{ env.EVOGYM_COMMIT }}
           path: external/evogym
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.10.20'
-      - name: Install pinned dependencies
-        run: |
-          awk '!/^colorama==/' scripts/win/requirements-windows.txt > "$RUNNER_TEMP/release-pins.txt"
-          nice -n 10 python -m pip install --no-deps -r "$RUNNER_TEMP/release-pins.txt"
-          nice -n 10 python -m pip install --no-deps --index-url https://download.pytorch.org/whl/cpu 'torch==2.14.0+cpu'
-          nice -n 10 python -m pip install --no-deps --only-binary=:all: 'evogym==2.0.0'
-      - name: Test release analysis and shared evaluation
-        run: |
-          nice -n 10 python -m pytest tests/analysis_final tests/core tests/morphology tests/evaluation tests/evolution
+      - name: Bootstrap the pinned environment
+        run: bash scripts/setup/bootstrap.sh --python python
+      - name: Environment check
+        run: .venv/bin/python scripts/setup/doctor.py
+      - name: Full test suite
+        run: nice -n 10 .venv/bin/python -m pytest -rs -p no:cacheprovider
+
+  macos:
+    name: macos (bootstrap and portable tests)
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.10.20'
+      - name: Bootstrap the pinned environment
+        run: bash scripts/setup/bootstrap.sh --python python
+      - name: Environment check
+        run: .venv/bin/python scripts/setup/doctor.py
+      - name: Portable tests (analysis, release tooling, shared core, encoders)
+        run: >-
+          .venv/bin/python -m pytest -rs -p no:cacheprovider -m "not slow"
+          tests/analysis_final tests/release tests/core tests/morphology tests/evaluation tests/evolution
+          tests/encoders
+
+  windows:
+    name: windows (bootstrap and portable tests)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.10.20'
+      - name: Bootstrap the pinned environment
+        shell: pwsh
+        run: ./scripts/setup/bootstrap.ps1 -Python python
+      - name: Environment check
+        run: .venv\Scripts\python.exe scripts\setup\doctor.py
+      - name: Portable tests (analysis, release tooling, shared core, encoders)
+        run: >-
+          .venv\Scripts\python.exe -m pytest -rs -p no:cacheprovider -m "not slow"
+          tests/analysis_final tests/release tests/core tests/morphology tests/evaluation tests/evolution
+          tests/encoders
+
+  docs:
+    name: docs (links, index, spelling, citation)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.10.20'
+      - name: Install pinned release tools
+        run: python -m pip install --no-cache-dir -r requirements-tools.txt
+      - name: Links and anchors
+        run: python scripts/ci/check_links.py
+      - name: Documentation index
+        run: python scripts/ci/check_docs_index.py
+      - name: Spelling
+        run: python scripts/release/release_check.py --only codespell
+      - name: Citation metadata
+        run: cffconvert --validate -i CITATION.cff
+
+  release-check:
+    name: release-check (data-free gates)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.10.20'
+      - name: Install pinned release tools
+        run: python -m pip install --no-cache-dir -r requirements-tools.txt
+      - name: Release gates without data or the test suite
+        # The ubuntu job runs the tests. The results and export gates skip
+        # here (no analysis data, no private release configuration).
+        run: python scripts/release/release_check.py --skip tests
