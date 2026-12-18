@@ -1,3 +1,5 @@
+> **Historical (pre-campaign, September 2026).** Kept because the decisions log and `evodevo/experiments/lock_hash.py` cite it. For current instructions use [REPRODUCE.md](../REPRODUCE.md).
+
 # Ready to Run — How to Actually Run This, Today
 
 This document is the step-by-step "how do I run this" guide, kept current.
