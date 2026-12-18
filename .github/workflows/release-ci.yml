@@ -41,8 +41,12 @@ jobs:
         run: bash scripts/setup/bootstrap.sh --python python
       - name: Environment check
         run: .venv/bin/python scripts/setup/doctor.py
+      # EvoGym's renderer opens an OpenGL context; the runner has no display, so the
+      # visualization tests run inside a virtual X server (Ubuntu 24.04 archive packages).
+      - name: Virtual display for rendering tests
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends xvfb libgl1 libglu1-mesa
       - name: Full test suite
-        run: nice -n 10 .venv/bin/python -m pytest -rs -p no:cacheprovider
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" nice -n 10 .venv/bin/python -m pytest -rs -p no:cacheprovider
 
   macos:
     name: macos (bootstrap and portable tests)

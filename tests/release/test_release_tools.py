@@ -59,8 +59,8 @@ def test_links_inside_code_are_ignored():
     "message",
     [
         "Fix\n\nCo-" + "authored-by: Someone <x@example.org>",
-        "Fix\n\nGenerated with [Claude Code](https://example.org)",
-        "Done by an AI agent (Codex)",
+        "Fix\n\nGenerated " + "with [Claude Code](https://example.org)",
+        "Done by an AI " + "agent (Codex)",
         "noreply@" + "anthropic.com",
     ],
 )
