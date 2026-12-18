@@ -21,7 +21,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -55,9 +55,7 @@ INLINE_CODE = re.compile(r"`[^`\n]*`")
 
 def tracked_files() -> set[str]:
     """Return the repository's tracked paths (POSIX, relative to the root)."""
-    output = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True
-    ).stdout
+    output = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True).stdout
     return {name for name in output.decode("utf-8").split("\0") if name}
 
 
@@ -76,7 +74,7 @@ def github_slug(text: str) -> str:
     return text.replace(" ", "-")
 
 
-@lru_cache(maxsize=None)
+@cache
 def anchors(path: Path) -> frozenset[str]:
     """Return every anchor defined in a Markdown file."""
     text = FENCE.sub("", path.read_text(encoding="utf-8", errors="replace"))
@@ -127,13 +125,9 @@ def check_file(name: str, tracked: set[str]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     """Run the link check and return a process exit code."""
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", help="Markdown files to check (default: all tracked)")
-    parser.add_argument(
-        "--include-frozen", action="store_true", help="also scan frozen records (report only)"
-    )
+    parser.add_argument("--include-frozen", action="store_true", help="also scan frozen records (report only)")
     parser.add_argument("--verbose", action="store_true", help="list every file checked")
     args = parser.parse_args(argv)
 
@@ -153,10 +147,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{'FAIL' if found else 'ok  '} {name}")
     for problem in problems:
         print(problem)
-    print(
-        f"Checked {checked} Markdown files ({skipped} frozen files skipped): "
-        f"{len(problems)} broken link(s)."
-    )
+    print(f"Checked {checked} Markdown files ({skipped} frozen files skipped): {len(problems)} broken link(s).")
     if problems:
         print("Fix each link above, or move the target back, then rerun this command.")
     return 1 if problems else 0

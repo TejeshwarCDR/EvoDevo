@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+  cat <<'USAGE'
+Usage: scripts/release/archive_local_branches.sh [OUTPUT_DIR]
+
+Bundle the private local backup branches into OUTPUT_DIR (default:
+../release_artifacts) and verify the bundle. The bundle is for local
+recovery only; never publish it.
+
+Example:
+  bash scripts/release/archive_local_branches.sh
+USAGE
+}
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then usage; exit 0; fi
+
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 out=${1:-"$(dirname "$repo")/release_artifacts"}
 bundle="$out/evodevo-local-backup-branches.bundle"
@@ -12,7 +26,10 @@ refs=(
 )
 
 for ref in "${refs[@]}"; do
-  git -C "$repo" show-ref --verify --quiet "$ref"
+  if ! git -C "$repo" show-ref --verify --quiet "$ref"; then
+    printf 'Missing local ref %s. Run this only in the maintainer checkout that has the backup branches.\n' "$ref" >&2
+    exit 1
+  fi
 done
 mkdir -p "$out"
 if [[ -e "$bundle" || -L "$bundle" ]]; then

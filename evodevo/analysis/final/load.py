@@ -1,4 +1,5 @@
 """Loading campaign data (read-only)."""
+
 from __future__ import annotations
 
 import json
@@ -10,12 +11,39 @@ import pandas as pd
 
 from .common import read_jsonl
 
-KEEP = ("eval_index", "generation", "fitness", "valid", "body_hash", "body", "evals_valid_cumulative",
-        "evals_spent", "cache_hit", "per_seed_fitness", "per_seed_completed", "reason_category", "reason",
-        "parent_id", "genome_id", "infra_failure_count", "occupied_count", "actuator_fraction",
-        "horizontal_symmetry_score", "vertical_symmetry_score", "rigid_count", "soft_count", "h_act_count",
-        "v_act_count", "empty_count", "largest_component_size", "wall_clock_s", "best_fitness_so_far",
-        "evals_invalid_cumulative", "evals_cache_hit_cumulative", "aggregation")
+KEEP = (
+    "eval_index",
+    "generation",
+    "fitness",
+    "valid",
+    "body_hash",
+    "body",
+    "evals_valid_cumulative",
+    "evals_spent",
+    "cache_hit",
+    "per_seed_fitness",
+    "per_seed_completed",
+    "reason_category",
+    "reason",
+    "parent_id",
+    "genome_id",
+    "infra_failure_count",
+    "occupied_count",
+    "actuator_fraction",
+    "horizontal_symmetry_score",
+    "vertical_symmetry_score",
+    "rigid_count",
+    "soft_count",
+    "h_act_count",
+    "v_act_count",
+    "empty_count",
+    "largest_component_size",
+    "wall_clock_s",
+    "best_fitness_so_far",
+    "evals_invalid_cumulative",
+    "evals_cache_hit_cumulative",
+    "aggregation",
+)
 
 
 def find_campaigns(data_roots):
@@ -45,15 +73,20 @@ def find_campaigns(data_roots):
 
 
 def find_grid_study(data_roots):
+    """Return the first E5 grid-study directory found under the data roots, or None."""
     for root in data_roots:
-        for base in (Path(root) / "results" / "a3" / "grid_study", Path(root) / "a3" / "grid_study",
-                     Path(root) / "grid_study"):
+        for base in (
+            Path(root) / "results" / "a3" / "grid_study",
+            Path(root) / "a3" / "grid_study",
+            Path(root) / "grid_study",
+        ):
             if (base / "grid_5.json").is_file():
                 return base
     return None
 
 
 def load_run(run_dir):
+    """Load a run's per-genome log as a data frame in evaluation order."""
     rows = []
     for rec in read_jsonl(Path(run_dir) / "run_log.jsonl"):
         rows.append({k: rec.get(k) for k in KEEP})
@@ -65,6 +98,7 @@ def load_run(run_dir):
 
 
 def load_generation_log(run_dir):
+    """Return a run's per-generation log records as a list (empty if the log is absent)."""
     path = Path(run_dir) / "generation_log.jsonl"
     return list(read_jsonl(path)) if path.is_file() else []
 
@@ -92,18 +126,36 @@ def e1_sources(manifest, campaign_dir, campaigns):
             if "phase" in entry:
                 phase = phases[entry["phase"]]
                 for run in phase["runs"]:
-                    out.append((run["arm"], int(run["seed"]),
-                                Path(campaign_dir) / "runs" / run["arm"] / task / f"seed_{run['seed']}",
-                                f"a2-production phase {entry['phase']}"))
+                    out.append(
+                        (
+                            run["arm"],
+                            int(run["seed"]),
+                            Path(campaign_dir) / "runs" / run["arm"] / task / f"seed_{run['seed']}",
+                            f"a2-production phase {entry['phase']}",
+                        )
+                    )
             else:
                 for arm in entry["arms"]:
                     for seed in entry["seeds"]:
-                        out.append((arm, int(seed), Path(original_dir) / "runs" / arm / task / f"seed_{seed}",
-                                    f"original campaign {original['id']} (commit {original['git_commit'][:7]})"))
+                        out.append(
+                            (
+                                arm,
+                                int(seed),
+                                Path(original_dir) / "runs" / arm / task / f"seed_{seed}",
+                                f"original campaign {original['id']} (commit {original['git_commit'][:7]})",
+                            )
+                        )
                 if item["package"].get("monotone_contrast"):
-                    contrast[task] = [(arm, int(seed), Path(original_dir) / "runs" / arm / task / f"seed_{seed}",
-                                       f"original campaign {original['id']}")
-                                      for arm in ("rule_based", "rule_based_monotone") for seed in entry["seeds"]]
+                    contrast[task] = [
+                        (
+                            arm,
+                            int(seed),
+                            Path(original_dir) / "runs" / arm / task / f"seed_{seed}",
+                            f"original campaign {original['id']}",
+                        )
+                        for arm in ("rule_based", "rule_based_monotone")
+                        for seed in entry["seeds"]
+                    ]
         tasks[task] = sorted(out, key=lambda r: (r[0], r[1]))
     return tasks, contrast, original_dir
 
@@ -115,20 +167,26 @@ def registered_sources_check(campaign_dir, manifest, original_dir):
     plan = deepcopy(manifest["plan"])
     plan["amendment2"]["original_campaign"]["path"] = str(original_dir.resolve())
     return {
-        item["task"]: sorted(path.resolve() for path, _ in a2_report.phase_sources(campaign_dir, plan, item["id"])["runs"])
-        for item in plan["amendment2"]["phases"] if item["package"]["label"] == "FINAL"
+        item["task"]: sorted(
+            path.resolve() for path, _ in a2_report.phase_sources(campaign_dir, plan, item["id"])["runs"]
+        )
+        for item in plan["amendment2"]["phases"]
+        if item["package"]["label"] == "FINAL"
     }
 
 
 def load_stage_rows(campaign_dir, kind):
     """Settled re-training rows (latest per key), via the registered reader."""
     from evodevo.campaign.amend2 import OUTPUT_FILES, latest_rows, settled
+
     rows = [row for _key, row in latest_rows(Path(campaign_dir) / OUTPUT_FILES[kind]).items()]
     return [r for r in rows if settled(r)], Path(campaign_dir) / OUTPUT_FILES[kind]
 
 
 def best_curve(frame, valid_first=False):
+    """Return the best-so-far fitness curve of a run frame."""
     from evodevo.analysis.aggregate import best_fitness_curve
+
     return best_fitness_curve(frame, valid_first=valid_first)
 
 
@@ -136,6 +194,7 @@ def champion_row(frame, valid_first=False):
     """Milestone champion: max recorded fitness, ties to the lowest evaluation index
     (``idxmax`` returns the first maximum in eval order); A3 ranking: valid first."""
     from evodevo.campaign.milestone import _best_row
+
     ordered = frame.sort_values("eval_index")
     if valid_first:
         ordered = ordered.assign(seed=0)
@@ -143,4 +202,5 @@ def champion_row(frame, valid_first=False):
 
 
 def body_array(body):
+    """Return a stored body as a NumPy integer grid."""
     return np.asarray(body, dtype=int)

@@ -9,6 +9,7 @@ Registered (AMENDMENT_3 section 6, unchanged by 3.1-3.3):
   valid body takes the worst rank (None -> -inf in the rank tests).
 Verdicts (section 7): V1 / V2 / V3 / V0 per task for X in {nca, rule_based}.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -34,6 +35,7 @@ def _val(v, lower_is_better=False):
 
 
 def a3_runs(campaign_dir, task, arm, seeds, grid=5):
+    """Load the complete Amendment 3 runs of one arm and task, keyed by seed (incomplete runs are skipped)."""
     out = {}
     for seed in seeds:
         rdir = Path(campaign_dir) / "runs" / arm / task / f"grid_{grid}" / f"seed_{seed}"
@@ -66,21 +68,44 @@ def family(P, prefix, groups, pairs, files, lower_is_better=False, omnibus=False
         a = [sign * v for v in vals[x]]
         b = [sign * v for v in vals[y]]
         if not a or not b:
-            rows.append({"x": x, "y": y, "n_x": len(a), "n_y": len(b), "U": None, "p_exact": None, "a12": None,
-                         "ci95": [None, None], "ci90": [None, None], "skipped": "NOT AVAILABLE - empty group"})
+            rows.append(
+                {
+                    "x": x,
+                    "y": y,
+                    "n_x": len(a),
+                    "n_y": len(b),
+                    "U": None,
+                    "p_exact": None,
+                    "a12": None,
+                    "ci95": [None, None],
+                    "ci90": [None, None],
+                    "skipped": "NOT AVAILABLE - empty group",
+                }
+            )
             continue
         u, p = S.exact_mann_whitney(a, b)
         a12 = S.a12(a, b)
         lo95, hi95 = S.a12_ci(a, b, 0.95)
         lo90, hi90 = S.a12_ci(a, b, 0.90)
-        rows.append({"x": x, "y": y, "n_x": len(a), "n_y": len(b), "U": u, "p_exact": p, "a12": a12,
-                     "ci95": [lo95, hi95], "ci90": [lo90, hi90]})
+        rows.append(
+            {
+                "x": x,
+                "y": y,
+                "n_x": len(a),
+                "n_y": len(b),
+                "U": u,
+                "p_exact": p,
+                "a12": a12,
+                "ci95": [lo95, hi95],
+                "ci90": [lo90, hi90],
+            }
+        )
     done = [r for r in rows if r["p_exact"] is not None]
     adj = S.holm([r["p_exact"] for r in done])
     for r in rows:
         if r["p_exact"] is None:
             r["p_holm"], r["wording"], r["id"] = None, r["skipped"], f"{prefix}/pair/{r['x']}-vs-{r['y']}"
-    for r, h in zip(done, adj):
+    for r, h in zip(done, adj, strict=True):
         r["p_holm"] = h
         if h < 0.05:
             r["wording"] = "detectable difference (Holm p < 0.05)"
@@ -98,6 +123,7 @@ def family(P, prefix, groups, pairs, files, lower_is_better=False, omnibus=False
     om = None
     if omnibus and all(vals[a] for a in vals):
         from evodevo.campaign.milestone import _kruskal
+
         ordered = [[sign * v for v in vals[a]] for a in sorted(vals)]
         h, p = _kruskal(ordered) if len({v for group in ordered for v in group}) > 1 else (0.0, 1.0)
         om = {"H": h, "p": p}
@@ -131,23 +157,40 @@ def run(e1, pending, P, out_tables):
         dv = a3_runs(cdir, "UpStepper-v0", "direct_v", range(10))
         groups = {"direct_v": [endpoints(r["frame"], 300)["best"] for _s, r in sorted(dv.items())]}
         for arm in ("nca", "rule_based", "direct"):
-            groups[arm] = [endpoints(e1.runs[("UpStepper-v0", arm, s)]["frame"], 300)["best"]
-                           for s in e1.seeds("UpStepper-v0", arm)]
+            groups[arm] = [
+                endpoints(e1.runs[("UpStepper-v0", arm, s)]["frame"], 300)["best"]
+                for s in e1.seeds("UpStepper-v0", arm)
+            ]
         files = [r["log"] for r in dv.values()] + [e1.runs[k]["log"] for k in e1.runs if k[0] == "UpStepper-v0"]
-        rows, _ = family(P, "E2/UpStepper-v0/primary", groups,
-                         [("nca", "direct_v"), ("rule_based", "direct_v"), ("direct", "direct_v")], files)
+        rows, _ = family(
+            P,
+            "E2/UpStepper-v0/primary",
+            groups,
+            [("nca", "direct_v"), ("rule_based", "direct_v"), ("direct", "direct_v")],
+            files,
+        )
         # secondary: re-evaluated champion means (E1 a2 re-evaluation vs direct_v R units)
         from evodevo.campaign import a2_report
+
         dv_rows, dv_path = load_stage_rows(cdir, "reeval")
-        dv_ch = [c for c in a2_report.per_champion([r for r in dv_rows if r["task"] == "UpStepper-v0"], valid_first=True)]
+        dv_ch = [
+            c for c in a2_report.per_champion([r for r in dv_rows if r["task"] == "UpStepper-v0"], valid_first=True)
+        ]
         e1_rows, e1_path = load_stage_rows(e1.a2_dir, "reeval")
         e1_ch = a2_report.per_champion([r for r in e1_rows if r["task"] == "UpStepper-v0"], valid_first=True)
         rg = {"direct_v": [c["mean"] if c.get("has_valid", True) else None for c in dv_ch]}
         for arm in ("nca", "rule_based", "direct"):
             rg[arm] = [c["mean"] if c["has_valid"] else None for c in e1_ch if c["arm"] == arm]
-        rrows, _ = family(P, "E2/UpStepper-v0/reeval", rg,
-                          [("nca", "direct_v"), ("rule_based", "direct_v"), ("direct", "direct_v")], [dv_path, e1_path])
-        e1_pair = {(r["arm_a"], r["arm_b"]): r for r in e1.out["tables"]["e1_primary_pairwise"] if r["task"] == "UpStepper-v0"}
+        rrows, _ = family(
+            P,
+            "E2/UpStepper-v0/reeval",
+            rg,
+            [("nca", "direct_v"), ("rule_based", "direct_v"), ("direct", "direct_v")],
+            [dv_path, e1_path],
+        )
+        e1_pair = {
+            (r["arm_a"], r["arm_b"]): r for r in e1.out["tables"]["e1_primary_pairwise"] if r["task"] == "UpStepper-v0"
+        }
         verdicts = {}
         for x in ("nca", "rule_based"):
             vs_v = next(r for r in rows if r["x"] == x)
@@ -155,7 +198,13 @@ def run(e1, pending, P, out_tables):
             a12_d = None if vs_d is None else (vs_d["a12"] if vs_d["arm_a"] == x else 1 - vs_d["a12"])
             re_a12 = next(r for r in rrows if r["x"] == x)["a12"]
             verdicts[x] = verdict("UpStepper-v0", x, vs_v, a12_d, re_a12)
-            P.put(f"E2/UpStepper-v0/verdict/{x}", verdicts[x], files=files, field="Amendment 3 section 7", fn=FN + ":verdict")
+            P.put(
+                f"E2/UpStepper-v0/verdict/{x}",
+                verdicts[x],
+                files=files,
+                field="Amendment 3 section 7",
+                fn=FN + ":verdict",
+            )
         out_tables["e2_upstepper_primary"] = rows
         out_tables["e2_upstepper_reeval"] = rrows
         res["E2_UpStepper"] = {"n_direct_v": len(dv), "primary": rows, "reeval": rrows, "verdicts": verdicts}
@@ -188,11 +237,16 @@ def run(e1, pending, P, out_tables):
         for arm in ("direct", "direct_v", "nca", "rule_based"):
             runs = a3_runs(cdir, task, arm, range(5))
             budgets |= {int(json.loads(r["final"].read_text())["eval_budget"]) for r in runs.values()}
-            groups[arm] = [endpoints(r["frame"], 10 ** 9)["best"] for _s, r in sorted(runs.items())]
+            groups[arm] = [endpoints(r["frame"], 10**9)["best"] for _s, r in sorted(runs.items())]
             files += [r["log"] for r in runs.values()]
-        rows, om = family(P, f"E3/{task}/primary", groups,
-                          list(itertools.combinations(("direct", "direct_v", "nca", "rule_based"), 2)), files,
-                          omnibus=True)
+        rows, om = family(
+            P,
+            f"E3/{task}/primary",
+            groups,
+            list(itertools.combinations(("direct", "direct_v", "nca", "rule_based"), 2)),
+            files,
+            omnibus=True,
+        )
         verdicts = {}
         for x in ("nca", "rule_based"):
             r = next(r for r in rows if {r["x"], r["y"]} == {x, "direct_v"})
@@ -206,8 +260,15 @@ def run(e1, pending, P, out_tables):
         for arm, value in verdicts.items():
             P.put(f"E3/{task}/verdict/{arm}", value, files=files, field="Amendment 3 section 7", fn=FN)
         out_tables["e3_pusher_primary"] = rows
-        res["E3_Pusher"] = {"task": task, "eval_budget": sorted(budgets), "primary": rows, "kw": om,
-                            "verdicts": verdicts, "P6_wording": p6["wording"], "P6_row": p6["id"]}
+        res["E3_Pusher"] = {
+            "task": task,
+            "eval_budget": sorted(budgets),
+            "primary": rows,
+            "kw": om,
+            "verdicts": verdicts,
+            "P6_wording": p6["wording"],
+            "P6_row": p6["id"],
+        }
     post = post_run_results(pending, P)
     if post:
         out_tables["a3_exploratory_post_run"] = post
@@ -236,15 +297,27 @@ def post_run_results(pending, prov):
                     arm, seed = champion["arm"], champion["seed"]
                     mean = champion["mean"] if champion["has_valid"] else None
                     prefix = f"A3/post/{cid}/{stage}/{arm}/s{seed}"
-                    ids = {key: prov.put(f"{prefix}/{key}", value, files=[path], field=key, fn=FN)
-                           for key, value in (("mean", mean), ("trainings", champion["n_trainings"]))}
-                    results.append({"label": "EXPLORATORY", "campaign": cid, "stage": stage, "arm": arm,
-                                    "seed": seed, "mean": mean, "trainings": champion["n_trainings"],
-                                    "provenance_ids": ids})
+                    ids = {
+                        key: prov.put(f"{prefix}/{key}", value, files=[path], field=key, fn=FN)
+                        for key, value in (("mean", mean), ("trainings", champion["n_trainings"]))
+                    }
+                    results.append(
+                        {
+                            "label": "EXPLORATORY",
+                            "campaign": cid,
+                            "stage": stage,
+                            "arm": arm,
+                            "seed": seed,
+                            "mean": mean,
+                            "trainings": champion["n_trainings"],
+                            "provenance_ids": ids,
+                        }
+                    )
     return results
 
 
 def walker(e1, P, dv_runs, label, dv_files):
+    """Compute the registered E2 Walker-v0 endpoints for ``direct_v`` against the E1 arms."""
     groups_best, groups_tot, groups_val = {"direct_v": []}, {"direct_v": []}, {"direct_v": []}
     for _s, r in sorted(dv_runs.items()):
         e = endpoints(r["frame"], 200, target=10.0)
@@ -270,8 +343,18 @@ def walker(e1, P, dv_runs, label, dv_files):
         a12_d = S.a12([_val(v) for v in e1_200[x]], [_val(v) for v in e1_200["direct"]])
         verdicts[x] = verdict("Walker-v0", x, next(r for r in best if r["x"] == x), a12_d)
         P.put(f"E2/Walker-v0/{label}/verdict/{x}", verdicts[x], files=files, field="Amendment 3 section 7", fn=FN)
-    p3 = [f"{counter} count, {r['x']} vs direct_v: {r['wording']}"
-          for counter, rows in (("total", tot), ("valid", val))
-          for r in rows if r["x"] in ("nca", "rule_based")]
-    return {"label": label, "n_direct_v": len(dv_runs), "best200": best, "evals_to_10_total": tot,
-            "evals_to_10_valid": val, "verdicts": verdicts, "P3prime": "; ".join(p3)}
+    p3 = [
+        f"{counter} count, {r['x']} vs direct_v: {r['wording']}"
+        for counter, rows in (("total", tot), ("valid", val))
+        for r in rows
+        if r["x"] in ("nca", "rule_based")
+    ]
+    return {
+        "label": label,
+        "n_direct_v": len(dv_runs),
+        "best200": best,
+        "evals_to_10_total": tot,
+        "evals_to_10_valid": val,
+        "verdicts": verdicts,
+        "P3prime": "; ".join(p3),
+    }

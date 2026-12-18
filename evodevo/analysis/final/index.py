@@ -1,4 +1,5 @@
 """Results status board and the main README's generated section."""
+
 from __future__ import annotations
 
 import json
@@ -23,14 +24,17 @@ REPORTS = {
 
 
 def status_board(summary):
+    """Return the Markdown status table of experiments E1 to E5."""
     experiments = summary["experiments"]
     ids = ("E1", "E2", "E2_post_run", "E3", "E3_post_run", "E4", "E5")
-    return md_table(["Experiment", "Status"], [
-        [key.replace("_", " "), experiments.get(key, {}).get("status", "PENDING")] for key in ids
-    ])
+    return md_table(
+        ["Experiment", "Status"],
+        [[key.replace("_", " "), experiments.get(key, {}).get("status", "PENDING")] for key in ids],
+    )
 
 
 def write_index(out, summary):
+    """Write ``README.md`` (status board and report links) into the results directory."""
     links = [f"- [{title}]({name})" for name, title in REPORTS.items()]
     lines = [
         "# Research results",
@@ -50,6 +54,7 @@ def write_index(out, summary):
 
 
 def readme_results(summary):
+    """Return the generated Markdown block placed between the README results markers."""
     lines = [status_board(summary)]
     arms = ("direct", "nca", "rule_based")
     tasks = summary.get("experiments", {}).get("E1", {}).get("tasks", {})
@@ -65,10 +70,12 @@ def readme_results(summary):
             cells.append(f"{value:.3f} [P:E1/{task}/primary/{arm}/median]")
         rows.append([task, *cells])
     if rows:
-        lines.extend([
-            "### E1 primary endpoint — median best fitness at 300 genome evaluations",
-            md_table(["Task", *arms], rows),
-        ])
+        lines.extend(
+            [
+                "### E1 primary endpoint — median best fitness at 300 genome evaluations",
+                md_table(["Task", *arms], rows),
+            ]
+        )
     verdicts = summary.get("verdicts", {})
     scope = {
         "Floor check": "E1 ObstacleTraverser-v1 primary endpoint vs valid generation zero: ",
@@ -77,15 +84,25 @@ def readme_results(summary):
         "P4": "Descriptive comparison of task-specific E1 primary estimates: ",
     }
     if verdicts:
-        lines.extend([
-            "### Registered hypotheses and verdicts",
-            md_table(["Hypothesis", "Status", "Verdict"], [
-                [name, record["status"], scope.get(name, "") + record["verdict"].replace(
-                    "(see reliability.md)", "(see [champion reliability](docs/results/reliability.md))"
-                )]
-                for name, record in verdicts.items()
-            ]),
-        ])
+        lines.extend(
+            [
+                "### Registered hypotheses and verdicts",
+                md_table(
+                    ["Hypothesis", "Status", "Verdict"],
+                    [
+                        [
+                            name,
+                            record["status"],
+                            scope.get(name, "")
+                            + record["verdict"].replace(
+                                "(see reliability.md)", "(see [champion reliability](docs/results/reliability.md))"
+                            ),
+                        ]
+                        for name, record in verdicts.items()
+                    ],
+                ),
+            ]
+        )
     lines.append("[Results and provenance](docs/results/README.md)")
     return "\n\n".join(lines)
 

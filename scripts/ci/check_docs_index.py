@@ -42,9 +42,7 @@ def indexed_targets() -> collections.Counter:
 
 def main(argv: list[str] | None = None) -> int:
     """Run the index check and return a process exit code."""
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.parse_args(argv)
     documents = sorted(p for p in tracked_files() if in_scope(p))
     counts = indexed_targets()

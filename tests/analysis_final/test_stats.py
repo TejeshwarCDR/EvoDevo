@@ -59,12 +59,14 @@ def test_a12_90_percentile_interval():
 
 @pytest.mark.parametrize("counter", ["total", "valid"])
 def test_threshold_boundary_and_not_reached_ranks(tmp_path, counter):
-    frame = pd.DataFrame([
-        {"eval_index": 0, "evals_spent": 1, "evals_valid_cumulative": 0, "fitness": 100, "valid": False},
-        {"eval_index": 198, "evals_spent": 199, "evals_valid_cumulative": 4, "fitness": 8, "valid": True},
-        {"eval_index": 199, "evals_spent": 200, "evals_valid_cumulative": 5, "fitness": 10, "valid": True},
-        {"eval_index": 200, "evals_spent": 201, "evals_valid_cumulative": 6, "fitness": 11, "valid": True},
-    ])
+    frame = pd.DataFrame(
+        [
+            {"eval_index": 0, "evals_spent": 1, "evals_valid_cumulative": 0, "fitness": 100, "valid": False},
+            {"eval_index": 198, "evals_spent": 199, "evals_valid_cumulative": 4, "fitness": 8, "valid": True},
+            {"eval_index": 199, "evals_spent": 200, "evals_valid_cumulative": 5, "fitness": 10, "valid": True},
+            {"eval_index": 200, "evals_spent": 201, "evals_valid_cumulative": 6, "fitness": 11, "valid": True},
+        ]
+    )
     key = "evals_to_target_" + counter
     hit = a3.endpoints(frame, 200, target=10)[key]
     assert hit == (200 if counter == "total" else 5)

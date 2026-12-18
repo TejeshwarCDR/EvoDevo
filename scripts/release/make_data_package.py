@@ -4,25 +4,35 @@
 import argparse
 import hashlib
 import json
-from contextlib import nullcontext
 import os
-from pathlib import Path, PurePosixPath
 import re
+from contextlib import nullcontext
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from _privacy import SECRET_FIELDS, private_pattern
-
 
 ROOT = Path(__file__).resolve().parents[2]
 MAX_PART = 1_900_000_000
 BLOCK = 1024 * 1024
 NAME = "evodevo-data.zip"
 REPORTS = {
-    "manifest.json", "manifest.sha256", "mirror_checksums.json", "journal.jsonl",
-    "run_log.jsonl", "generation_log.jsonl", "run_final.json", "run_meta.json",
-    "reeval.jsonl", "robustness.jsonl", "plan.json", "plan.yaml", "plan.yml",
-    "phase_metrics.json", "runtime_config.json",
+    "manifest.json",
+    "manifest.sha256",
+    "mirror_checksums.json",
+    "journal.jsonl",
+    "run_log.jsonl",
+    "generation_log.jsonl",
+    "run_final.json",
+    "run_meta.json",
+    "reeval.jsonl",
+    "robustness.jsonl",
+    "plan.json",
+    "plan.yaml",
+    "plan.yml",
+    "phase_metrics.json",
+    "runtime_config.json",
 }
 RECORD_DIRS = {"plans", "reeval", "robustness", "champions", "capacity", "milestones"}
 RECORD_TYPES = {".json", ".jsonl", ".yaml", ".yml", ".csv", ".tsv", ".txt", ".sha256", ".md", ".log"}
@@ -31,26 +41,41 @@ PRIVATE_FILES = {"alerts.jsonl", "transcript.log", "release.local.yaml"}
 
 
 def is_included(relative: PurePosixPath, size: int) -> bool:
+    """Return True when a campaign file belongs in the data package (size and type rules)."""
     name = relative.name.lower()
     suffix = relative.suffix.lower()
     parts = {part.lower() for part in relative.parts}
-    if (name in PRIVATE_FILES or name.startswith("campaign.local") or suffix in VIDEOS
-            or parts & {"policies", "policy", "videos"} or name.startswith("policy")):
+    if (
+        name in PRIVATE_FILES
+        or name.startswith("campaign.local")
+        or suffix in VIDEOS
+        or parts & {"policies", "policy", "videos"}
+        or name.startswith("policy")
+    ):
         return False
     if "checkpoint" in parts or "checkpoints" in parts or name.startswith("checkpoint"):
         return size <= 1_000_000
     stem = relative.stem.lower()
-    return (name in REPORTS
-            or suffix in RECORD_TYPES
-            and (bool(parts & RECORD_DIRS)
-                 or any(word in stem for word in ("champion", "capacity", "reeval", "robustness", "plan"))))
+    return (
+        name in REPORTS
+        or suffix in RECORD_TYPES
+        and (
+            bool(parts & RECORD_DIRS)
+            or any(word in stem for word in ("champion", "capacity", "reeval", "robustness", "plan"))
+        )
+    )
 
 
 def files_below(root: Path):
+    """Yield every file below ``root`` in sorted order, skipping hidden and excluded folders."""
     for directory, directories, filenames in os.walk(root):
-        directories[:] = sorted(name for name in directories if not name.startswith(".")
-                                and not (Path(directory) / name).is_symlink()
-                                and name.lower() not in {"policies", "policy", "videos"})
+        directories[:] = sorted(
+            name
+            for name in directories
+            if not name.startswith(".")
+            and not (Path(directory) / name).is_symlink()
+            and name.lower() not in {"policies", "policy", "videos"}
+        )
         for name in sorted(filenames):
             file = Path(directory, name)
             if not name.startswith(".") and not file.is_symlink() and file.is_file():
@@ -58,6 +83,7 @@ def files_below(root: Path):
 
 
 def campaign_files(root: Path):
+    """Yield the package entries of one campaign root after checking its identifier."""
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     campaign = manifest.get("campaign_id")
     if not isinstance(campaign, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", campaign):
@@ -91,6 +117,7 @@ def campaign_files(root: Path):
 
 
 def grid_files(root: Path):
+    """Yield the package entries of the E5 grid-study root."""
     names = tuple(sorted(root.glob("grid_*.json")))
     if not names or not (root / "grid_5.json").is_file():
         raise ValueError("The E5 grid root does not contain the grid records.")
@@ -100,6 +127,7 @@ def grid_files(root: Path):
 
 
 def add_record(archive, name, source, pattern):
+    """Add one record to the archive after scanning its name and bytes; return its size."""
     if pattern and pattern.search(str(name).encode()):
         raise ValueError("A private value appears in an archive path.")
     if isinstance(source, bytes):
@@ -115,17 +143,19 @@ def add_record(archive, name, source, pattern):
                 sample = tail + block
                 if pattern.search(sample):
                     raise ValueError("A private value appears in an included record.")
-                tail = sample[-len(pattern.pattern):]
+                tail = sample[-len(pattern.pattern) :]
             target.write(block)
             total += len(block)
     return total
 
 
 def part_name(number):
+    """Return the file name of numbered package part ``number``."""
     return f"{NAME}.part{number:04d}"
 
 
 def publish(zip_path, out, sizes):
+    """Split the ZIP into parts, write the SHA-256 manifest and move both into ``out``."""
     with TemporaryDirectory(dir=out, prefix=".data-package-") as temp:
         stage = Path(temp)
         manifest = stage / "evodevo-data.sha256"
@@ -160,32 +190,54 @@ class SizeCounter:
         self.size = 0
 
     def tell(self):
+        """Return the current write position."""
         return self.position
 
     def seek(self, offset):
+        """Move the write position and return it."""
         self.position = offset
         return self.position
 
     def write(self, data):
+        """Count ``data`` as written and return its length."""
         self.position += len(data)
         self.size = max(self.position, self.size)
         return len(data)
 
     def flush(self):
+        """Do nothing; nothing is buffered."""
         pass
 
 
 def build_archive(destination, entries, pattern):
+    """Write every entry into a deflated ZIP at ``destination`` and return the total input size."""
     with ZipFile(destination, "w", ZIP_DEFLATED, compresslevel=6) as archive:
         return sum(add_record(archive, name, stream, pattern) for name, stream in sorted(entries))
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Preview or build the data package and return an exit code."""
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="example:\n  python scripts/release/make_data_package.py --dry-run \\\n"
+        "    --campaign results/campaign/20260930T044002Z --campaign results/campaign/a2-production \\\n"
+        "    --grid-study results/a3/grid_study",
+    )
     parser.add_argument("--campaign", action="append", type=Path, default=[], help="repeat for each campaign root")
     parser.add_argument("--grid-study", type=Path, help="E5 grid-study root")
-    parser.add_argument("--config", type=Path, default=ROOT / "release.local.yaml")
-    parser.add_argument("--out", type=Path, default=ROOT.parent / "release_artifacts")
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=ROOT / "release.local.yaml",
+        help="private term list used by the secret scan (default: release.local.yaml)",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=ROOT.parent / "release_artifacts",
+        help="output directory for the parts and manifest (default: ../release_artifacts)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="measure the exact ZIP size without writing an artifact")
     args = parser.parse_args()
     if not args.campaign and args.grid_study is None:
@@ -213,10 +265,10 @@ def main():
             for number, length in enumerate(sizes, 1):
                 print(f"{part_name(number)}: {length:,} bytes")
             print("Included-record scan: 0 hits.")
-    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError):
-        raise SystemExit("Could not read an input record or write the data package.")
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as error:
+        raise SystemExit("Could not read an input record or write the data package.") from error
     except ValueError as error:
-        raise SystemExit(str(error))
+        raise SystemExit(str(error)) from error
 
 
 if __name__ == "__main__":

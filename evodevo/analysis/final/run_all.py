@@ -1,10 +1,11 @@
 """Regenerate results and provenance from the campaign and E5 data roots."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import a3, audit, dynamics, e1 as E1mod, e5, figs, load, morph, regconst
-from . import index, mutation, reports, slots, summary
+from . import a3, audit, dynamics, e5, figs, index, load, morph, mutation, regconst, reports, slots, summary
+from . import e1 as E1mod
 from .common import Prov, Roots, write_csv, write_json, write_text
 
 REPO = Path(__file__).resolve().parents[3]
@@ -39,8 +40,13 @@ def generate(data, out, repo=REPO):
     registered_merge = load.registered_sources_check(e1.a2_dir, e1.manifest, e1.original_manifest_path.parent)
     ours = {t: sorted(Path(d).resolve() for _a, _s, d, _l in v) for t, v in e1.sources.items()}
     merge_ok = all(registered_merge.get(t) == ours[t] for t in ours)
-    P.put("E1/merge_matches_registered_resolver", merge_ok, files=[e1.manifest_path],
-          field="our seed merge == evodevo.campaign.a2_report.phase_sources", fn="evodevo/analysis/final/run_all.py")
+    P.put(
+        "E1/merge_matches_registered_resolver",
+        merge_ok,
+        files=[e1.manifest_path],
+        field="our seed merge == evodevo.campaign.a2_report.phase_sources",
+        fn="evodevo/analysis/final/run_all.py",
+    )
     audit_rows, audit_tot = audit.run_audit(e1, P)
 
     # ---------------------------------------------------------------- E5
@@ -68,14 +74,20 @@ def generate(data, out, repo=REPO):
     figures["fig06"] = figs.distinct_vs_best(T["e1_dynamics_per_run"], fig_dir)
     figures["fig07"] = figs.matched_valid(e1, fig_dir)
     for i, task in enumerate(E1mod.TASKS):
-        figures[f"fig08{'abc'[i]}"] = figs.champions(T["e1_champions"], fig_dir, task, f"fig08{'abc'[i]}_champions_{task}")
+        figures[f"fig08{'abc'[i]}"] = figs.champions(
+            T["e1_champions"], fig_dir, task, f"fig08{'abc'[i]}_champions_{task}"
+        )
     figures["fig09"] = figs.composition(T["e1_morphology_summary"], fig_dir)
     if e5res:
         figures["fig10"] = figs.e5_panels(e5res["rows"], fig_dir)
     figures["fig11"] = figs.monotone(T["e1_monotone_contrast"], fig_dir)
-    figures["fig12"] = figs.primary_dots([r for r in T["e1_dynamics_per_run"] if r["task"] == "Walker-v0"], fig_dir,
-                                         key="evals_to_10_total", name="fig12_walker_evals_to_10",
-                                         ylabel="evaluations to first valid fitness >= 10.0")
+    figures["fig12"] = figs.primary_dots(
+        [r for r in T["e1_dynamics_per_run"] if r["task"] == "Walker-v0"],
+        fig_dir,
+        key="evals_to_10_total",
+        name="fig12_walker_evals_to_10",
+        ylabel="evaluations to first valid fitness >= 10.0",
+    )
 
     # ---------------------------------------------------------------- tables
     tdir = out / "tables"
@@ -98,9 +110,22 @@ def generate(data, out, repo=REPO):
     regconst.a31_walker_table(P, repo, e1)
     verdicts = reports.verdicts(P, e1, a3res, pending, e5res)
     write_csv(tdir / "verdicts.csv", verdicts)
-    ctx = dict(P=P, e1=e1, inventory=inventory, audit_rows=audit_rows, audit_tot=audit_tot,
-               e5=e5res, pending=pending, a3=a3res, completeness=completeness, verdicts=verdicts,
-               figures=figures, repo=repo, stamp=None, merge_ok=merge_ok)
+    ctx = dict(
+        P=P,
+        e1=e1,
+        inventory=inventory,
+        audit_rows=audit_rows,
+        audit_tot=audit_tot,
+        e5=e5res,
+        pending=pending,
+        a3=a3res,
+        completeness=completeness,
+        verdicts=verdicts,
+        figures=figures,
+        repo=repo,
+        stamp=None,
+        merge_ok=merge_ok,
+    )
     reports.write_all(out, ctx)
     write_text(out / "mutation_step.md", mutation.render(P, mutation_result))
     ctx["mutation"] = mutation_result
@@ -110,12 +135,15 @@ def generate(data, out, repo=REPO):
     write_json(out / "results_summary.schema.json", summary.SCHEMA)
     summary.validate(summ)
     write_json(out / "provenance.json", P.dump())
-    sources = {"format": "evodevo-analysis-data-sources-v1",
-               "roots": roots.describe(),
-               "inputs": {label: meta for label, meta in sorted(P.files.items())},
-               "campaigns_found": {cid: [roots.label(d) for d in campaigns[cid]]
-                                   for cid in (*E1_CAMPAIGNS, *slots.RECORDS) if cid in campaigns},
-               "grid_study": roots.label(grid_dir) if grid_dir else None}
+    sources = {
+        "format": "evodevo-analysis-data-sources-v1",
+        "roots": roots.describe(),
+        "inputs": {label: meta for label, meta in sorted(P.files.items())},
+        "campaigns_found": {
+            cid: [roots.label(d) for d in campaigns[cid]] for cid in (*E1_CAMPAIGNS, *slots.RECORDS) if cid in campaigns
+        },
+        "grid_study": roots.label(grid_dir) if grid_dir else None,
+    }
     write_json(out / "data_sources.json", sources)
     reports.check_citations(out, P)
     return summ

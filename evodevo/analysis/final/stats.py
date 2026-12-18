@@ -9,6 +9,7 @@
   (dynamic programming over doubled average ranks), two-sided as in milestone: P(|U - mean| >= |u - mean|).
 * scipy cross-checks (SciPy is optional).
 """
+
 from __future__ import annotations
 
 import itertools
@@ -17,8 +18,8 @@ from collections import defaultdict
 
 import numpy as np
 
-from evodevo.campaign import milestone as ms  # registered implementation (read-only import)
 from evodevo.analysis import stats_protocol as sp
+from evodevo.campaign import milestone as ms  # registered implementation (read-only import)
 
 NEG_INF = float("-inf")
 
@@ -29,6 +30,7 @@ def registered_stats(finals):
 
 
 def a12(a, b):
+    """Return the Vargha-Delaney A12 effect size: P(a > b) + 0.5 P(a = b)."""
     return ms._a12(a, b)
 
 
@@ -110,6 +112,7 @@ def scipy_stats():
 
 
 def scipy_mw(a, b):
+    """Return SciPy's two-sided Mann-Whitney U p-values (asymptotic and exact) as a cross-check."""
     st = scipy_stats()
     if st is None:
         return None
@@ -135,13 +138,15 @@ def scipy_mw(a, b):
 
     total = math.comb(len(pooled), na)
     if total <= 2_000_000:
-        res = st.permutation_test((ranks[:na], ranks[na:]), stat, permutation_type="independent",
-                                  alternative="two-sided", n_resamples=np.inf)
+        res = st.permutation_test(
+            (ranks[:na], ranks[na:]), stat, permutation_type="independent", alternative="two-sided", n_resamples=np.inf
+        )
         out["permutation_exact_p"] = float(res.pvalue)
     return out
 
 
 def scipy_kruskal(groups):
+    """Return SciPy's Kruskal-Wallis p-value as a cross-check."""
     st = scipy_stats()
     if st is None:
         return None
@@ -155,14 +160,23 @@ def scipy_kruskal(groups):
 
 
 def describe(values):
+    """Return count, median, quartiles, mean and range of a list of values."""
     vals = [float(v) for v in values if v is not None and np.isfinite(v)]
     if not vals:
         return {"n": 0}
     arr = np.asarray(vals)
     q25, med, q75 = np.quantile(arr, [0.25, 0.5, 0.75])
-    return {"n": len(vals), "mean": float(arr.mean()), "sd": float(arr.std(ddof=1)) if len(vals) > 1 else None,
-            "median": float(med), "q25": float(q25), "q75": float(q75), "iqr": float(q75 - q25),
-            "min": float(arr.min()), "max": float(arr.max())}
+    return {
+        "n": len(vals),
+        "mean": float(arr.mean()),
+        "sd": float(arr.std(ddof=1)) if len(vals) > 1 else None,
+        "median": float(med),
+        "q25": float(q25),
+        "q75": float(q75),
+        "iqr": float(q75 - q25),
+        "min": float(arr.min()),
+        "max": float(arr.max()),
+    }
 
 
 def kendall_tau_b(x, y):
@@ -188,6 +202,7 @@ def kendall_tau_b(x, y):
 
 
 def spearman(x, y):
+    """Return Spearman's rank correlation, or NaN when either input is constant."""
     rx = np.asarray(_ranks(list(map(float, x))))
     ry = np.asarray(_ranks(list(map(float, y))))
     if rx.std() == 0 or ry.std() == 0:
@@ -196,8 +211,10 @@ def spearman(x, y):
 
 
 def min_two_sided_exact_p(na, nb):
+    """Return the smallest two-sided exact Mann-Whitney p-value for sizes na and nb."""
     return 2.0 / math.comb(na + nb, na)
 
 
 def pairs(arms):
+    """Return every unordered pair of arms in sorted order."""
     return list(itertools.combinations(sorted(arms), 2))

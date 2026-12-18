@@ -24,13 +24,27 @@ def transfer(tmp_path):
     (run / "run_log.jsonl").write_text('{"synthetic":true}\n')
     (run / "run_final.json").write_text('{"complete":true,"evaluations_used":1,"eval_budget":1}')
     (campaign / "TRANSFER_EXCLUDES.txt").write_text("# Files omitted on purpose\npolicies/example.zip\n")
-    record.write_text(json.dumps({"units": {}, "campaign_spec": {"design": {"phases": [
-        {"task": "Walker-v0", "id": "synthetic", "runs": [
-            {"arm": "direct_v", "seed": 0, "config": {"eval_budget": 1, "grid_size": 5}}
-        ]}
-    ]}}}))
-    checksums = {path.relative_to(campaign).as_posix(): sha256_file(path)
-                 for path in campaign.rglob("*") if path.is_file()}
+    record.write_text(
+        json.dumps(
+            {
+                "units": {},
+                "campaign_spec": {
+                    "design": {
+                        "phases": [
+                            {
+                                "task": "Walker-v0",
+                                "id": "synthetic",
+                                "runs": [{"arm": "direct_v", "seed": 0, "config": {"eval_budget": 1, "grid_size": 5}}],
+                            }
+                        ]
+                    }
+                },
+            }
+        )
+    )
+    checksums = {
+        path.relative_to(campaign).as_posix(): sha256_file(path) for path in campaign.rglob("*") if path.is_file()
+    }
     checksums["policies/example.zip"] = "0" * 64
     (campaign / "mirror_checksums.json").write_text(json.dumps({"checksums": checksums}))
     return cid, repo, campaign, run
@@ -56,16 +70,19 @@ def test_pending_to_complete(transfer):
     assert statuses["E2_post_run"]["status"] == statuses["H1"]["status"] == "PENDING"
 
 
-@pytest.mark.parametrize("problem,failed_check", [
-    ("checksum", "Every non-excluded file matches the shipped mirror"),
-    ("extra", "Every non-excluded file matches the shipped mirror"),
-    ("missing", "Every non-excluded file matches the shipped mirror"),
-    ("journal", "Journal records zero failed trainings"),
-    ("missing_journal", "Journal records zero failed trainings"),
-    ("hash", "Plan re-hashes to manifest config_hash"),
-    ("manifest", "Manifest is complete"),
-    ("run", "Every registered run is complete"),
-])
+@pytest.mark.parametrize(
+    "problem,failed_check",
+    [
+        ("checksum", "Every non-excluded file matches the shipped mirror"),
+        ("extra", "Every non-excluded file matches the shipped mirror"),
+        ("missing", "Every non-excluded file matches the shipped mirror"),
+        ("journal", "Journal records zero failed trainings"),
+        ("missing_journal", "Journal records zero failed trainings"),
+        ("hash", "Plan re-hashes to manifest config_hash"),
+        ("manifest", "Manifest is complete"),
+        ("run", "Every registered run is complete"),
+    ],
+)
 def test_reject_incomplete_transfer(transfer, problem, failed_check):
     _, _, campaign, run = transfer
     manifest = campaign / "manifest.json"

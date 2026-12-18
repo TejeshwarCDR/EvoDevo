@@ -1,10 +1,9 @@
 """Read the release-local terms without exposing them in errors or logs."""
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 import yaml
-
 
 IDENTITY_FIELDS = ("names", "emails", "github_handles", "usernames", "hostnames")
 SECRET_FIELDS = ("topics", "tokens")
@@ -29,8 +28,8 @@ def private_pattern(config: Path, fields: tuple[str, ...]) -> re.Pattern | None:
                     first = value.split()[0]
                     if first.isalpha() and len(first) >= 5:
                         terms.add(first.encode("utf-8"))
-    except (OSError, KeyError, ValueError, yaml.YAMLError):
-        raise SystemExit("Could not read the private release configuration. Check the example.")
+    except (OSError, KeyError, ValueError, yaml.YAMLError) as error:
+        raise SystemExit("Could not read the private release configuration. Check the example.") from error
     if not terms:
         return None
     return re.compile(b"|".join(map(re.escape, sorted(terms, key=lambda term: (-len(term), term)))), re.I)
