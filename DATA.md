@@ -1,6 +1,6 @@
 # Data package
 
-Download link **PLACEHOLDER**. The package will be linked here after upload.
+**Status: PENDING.** The package is deposited in an archive with a DOI at the v1.0.0 release, and its link and DOI are added here then. Until then, the maintainer's checkout holds the data in the repository layout, and `make results-check DATA=.` verifies the committed results from it.
 
 ## Contents and layout
 
@@ -25,7 +25,7 @@ The bundle excludes controller policies, checkpoints larger than 1 MB, videos, a
 
 ## Verify and extract
 
-Download all numbered parts and the `evodevo-data.sha256` manifest to one directory. Verify the part hashes there, concatenate in numeric order, and extract into an empty data root. Each part is at most 1.9 GB (decimal).
+Download all numbered parts and the `evodevo-data.sha256` manifest to one directory. Verify the part hashes there, concatenate in numeric order, and extract into an empty data root. Each part is at most 1.9 GB (decimal). The commands below extract to `campaign_data/` in the download directory; [REPRODUCE.md](REPRODUCE.md#regenerate-the-analysis) assumes `campaign_data/` at the repository root, so either download there or pass the full path. To replay single trainings or dry-run a campaign, extract into the repository root instead (`python -m zipfile -e evodevo-data.zip .`).
 
 ```sh
 shasum -a 256 -c evodevo-data.sha256

@@ -1,3 +1,5 @@
+> **Historical · 2026-12-18.** This was the launch document of the original E1 campaign (September 2026). That campaign and Amendment 2 have finished; for the current status see [Status and headline results](README.md#status-and-headline-results). It stays at this path because the campaign code cites it.
+
 # EvoDevo production launch readiness
 
 **Authoritative launch document.** This file supersedes the retained

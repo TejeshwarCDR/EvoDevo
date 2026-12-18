@@ -1,3 +1,5 @@
+> **Historical · 2026-12-18.** Development planning notes from before the pre-registered campaigns, kept because [the staleness audit](../results/STALENESS_AUDIT.md) cites them. They are not instructions for users. `project-history.md`, listed as a basis below, was never part of this repository. Start from the [README](../README.md) and [REPRODUCE.md](../REPRODUCE.md).
+
 # EvoDevo — Finalization Prompt Sequence for Claude Code
 
 **Basis:** `REPO_INVENTORY_REPORT.md`, `project-history.md`, `evogym_technical_reference.md`, `evodevo-implementation-roadmap.md`.

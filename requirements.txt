@@ -1,4 +1,8 @@
-# evogym must be installed separately from source (see evogym/ in this repo).
+# Loose, unpinned dependency list, kept because the historical setup records cite it.
+# For the pinned environment use scripts/setup/bootstrap.sh (or scripts\setup\bootstrap.ps1);
+# the lock file for every platform is scripts/win/requirements-windows.txt (REPRODUCE.md).
+# evogym is installed separately: the 2.0.0 wheel from PyPI, or a source build at commit
+# f63c649c (bootstrap.sh --simulator source). There is no evogym/ folder in this repository.
 # setuptools<81: evogym/envs/base.py still does `import pkg_resources`, which
 # setuptools dropped as of 84.0.0 (deprecated, then removed). Without this
 # pin, a fresh venv rebuild fails at `import evogym.envs` with

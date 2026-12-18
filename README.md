@@ -1,6 +1,8 @@
 # Grown, Not Drawn: developmental vs direct encodings for evolving soft-robot bodies
 
-[![CI](../../actions/workflows/release-ci.yml/badge.svg?branch=release)](../../actions/workflows/release-ci.yml)
+<!-- identity:begin -->
+[![CI](https://github.com/TejeshwarCDR/EvoDevo/actions/workflows/release-ci.yml/badge.svg?branch=release)](https://github.com/TejeshwarCDR/EvoDevo/actions/workflows/release-ci.yml)
+<!-- identity:end -->
 [![Code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue.svg)](LICENSE)
 [![Data licence: CC BY 4.0](https://img.shields.io/badge/data%20licence-CC%20BY%204.0-lightgrey.svg)](LICENSE-DATA.md)
 [![Python 3.10](https://img.shields.io/badge/python-3.10-blue.svg)](REPRODUCE.md#install-and-verify)
@@ -15,7 +17,7 @@ make doctor                       # check Python, the pinned libraries and the s
 make test                         # run the test suite
 ```
 
-To verify the published results, download the [data package](DATA.md) and run `make results-check DATA=<data root>`. Every step is in [REPRODUCE.md](REPRODUCE.md).
+To verify the published results, download the [data package](DATA.md) and run `make results-check DATA=<data root>` (about 40 seconds). Every step is in [REPRODUCE.md](REPRODUCE.md).
 
 **Cite** this work with the metadata in [CITATION.cff](CITATION.cff) (GitHub: *Cite this repository*); see [Citation and licence](#citation-and-licence).
 
@@ -109,6 +111,8 @@ K is the number of PPO trainings per valid genome. E1 includes a separate monoto
 | [`scripts/release/`](scripts/release/) and [`scripts/ci/`](scripts/ci/) | Release gates (`make release-check`), data package, anonymous export |
 | [`scripts/campaign/`](scripts/campaign/) and [`scripts/win/`](scripts/win/) | Campaign launchers (Linux, native Windows); frozen |
 | [`docs/`](docs/README.md) and [`tests/`](tests/) | Documentation index and tests |
+| [`docs/results/`](docs/results/README.md) | Generated results, tables, figures and provenance (`make results`) |
+| [`results/`](results/) | Historical pre-campaign reports and inspection outputs (frozen); extracted campaign data land in its git-ignored `campaign/` and `a3/grid_study/` |
 
 The pre-registration chain runs from the original decisions and analysis protocol through the extension and amendments. [Registration history](docs/preregistration.md) · [Threats to validity](docs/threats_to_validity.md).
 
