@@ -47,3 +47,6 @@ results/a3/rehearsal/
 
 # macOS
 .DS_Store
+
+# Pinned release tooling (requirements-tools.txt), never the repo .venv
+.tools-venv/

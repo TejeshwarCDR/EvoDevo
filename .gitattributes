@@ -1,3 +1,6 @@
+# Normalize text files to LF in the repository; detect text automatically.
+* text=auto
+
 # Amendment 3 (F2): LF in the working tree on every platform, whatever
 # core.autocrlf says, so a Windows checkout hashes like Linux (derive, check
 # and lock hash file contents) and the launch check never meets CRLF.
@@ -6,8 +9,29 @@
 *.json text eol=lf
 *.md   text eol=lf
 *.sh   text eol=lf
+# PowerShell scripts stay LF (not CRLF): scripts/win/*.ps1 are hashed launch
+# inputs, and PowerShell 5.1+ runs LF scripts. A CRLF checkout would change
+# the hashed bytes on Windows only.
 *.ps1  text eol=lf
 # F8b (N2): the other suffixes that evodevo/platform/hashing.py hashes as text.
 *.yml   text eol=lf
 *.jsonl text eol=lf
 *.txt   text eol=lf
+
+# Windows batch files need CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary formats: never diff or convert.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.pdf  binary
+*.mp4  binary
+*.npz  binary
+*.npy  binary
+*.pkl  binary
+*.pt   binary
+*.zip  binary
+*.gz   binary
