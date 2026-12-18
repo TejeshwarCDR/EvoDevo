@@ -56,6 +56,7 @@ if ($Tools -and -not (Test-Path ".tools-venv")) {
 }
 
 Invoke-Checked $py @("-c", "import evogym.envs, gymnasium, stable_baselines3, torch; print('imports ok: torch', torch.__version__)")
-Write-Host ">> done. Next:"
+Write-Host ">> done. Next (UTF-8 mode, as on the registered Windows platform):"
+Write-Host '   $env:PYTHONUTF8 = "1"'
 Write-Host "   $py scripts\setup\doctor.py"
 Write-Host "   $py -m pytest"

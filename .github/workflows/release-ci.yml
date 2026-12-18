@@ -50,7 +50,7 @@ jobs:
 
   macos:
     name: macos (bootstrap and portable tests)
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -81,6 +81,11 @@ jobs:
     name: windows (bootstrap and portable tests)
     runs-on: windows-2022
     timeout-minutes: 60
+    env:
+      # The registered Windows platform runs every Python process in UTF-8 mode
+      # (scripts/win/evodevo.ps1, docs/campaign_prep/a3/WINDOWS_SETUP.md).
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

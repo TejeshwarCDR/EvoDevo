@@ -20,6 +20,7 @@ By default the bootstrap installs the EvoGym 2.0.0 wheel from PyPI. `--simulator
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup\bootstrap.ps1
+$env:PYTHONUTF8 = "1"                       # UTF-8 mode, as on the registered Windows platform
 .venv\Scripts\python.exe scripts\setup\doctor.py
 .venv\Scripts\python.exe -m pytest
 ```
