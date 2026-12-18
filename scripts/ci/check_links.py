@@ -17,6 +17,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import os
 import posixpath
 import re
 import subprocess
@@ -57,10 +58,27 @@ INLINE_CODE = re.compile(r"`[^`\n]*`")
 GITHUB_ROUTES = {"actions", "issues", "pulls", "security", "releases", "discussions"}
 
 
+SKIP_DIRS = {".git", ".venv", ".tools-venv", "__pycache__", ".pytest_cache", "node_modules"}
+
+
 def tracked_files() -> set[str]:
-    """Return the repository's tracked paths (POSIX, relative to the root)."""
-    output = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=True).stdout
-    return {name for name in output.decode("utf-8").split("\0") if name}
+    """Return the repository's tracked paths (POSIX, relative to the root).
+
+    Outside a git checkout (a ZIP download or the anonymous export) every file below the root
+    counts, apart from virtual environments and caches.
+    """
+    try:
+        result = subprocess.run(["git", "ls-files", "-z"], cwd=REPO, capture_output=True, check=False)
+    except FileNotFoundError:
+        result = None
+    if result is not None and result.returncode == 0 and result.stdout:
+        return {name for name in result.stdout.decode("utf-8").split("\0") if name}
+    files = set()
+    for directory, directories, filenames in os.walk(REPO):
+        directories[:] = [name for name in directories if name not in SKIP_DIRS]
+        for name in filenames:
+            files.add(Path(directory, name).relative_to(REPO).as_posix())
+    return files
 
 
 def is_frozen(path: str) -> bool:
