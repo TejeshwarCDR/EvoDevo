@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import json
 import os
+import re
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,8 +29,48 @@ def artifacts(directory):
     }
 
 
-def differences(generated, reference):
-    """Yield one line per artifact that is missing, extra or different between two output trees."""
+ROOT_LABEL = re.compile(r"\b(?:repo|campaign_data(?:_\d+)?):(?=results/)")
+
+
+def _without_root_labels(value):
+    """Replace data-root labels of ``results/`` inputs with one placeholder, recursively."""
+    if isinstance(value, str):
+        return ROOT_LABEL.sub("<data>:", value)
+    if isinstance(value, list):
+        return [_without_root_labels(item) for item in value]
+    if isinstance(value, dict):
+        relabelled = {_without_root_labels(key): _without_root_labels(item) for key, item in value.items()}
+        relabelled.pop("roots", None)  # the description of the data roots themselves
+        if isinstance(relabelled.get("files"), list):
+            relabelled["files"] = sorted(relabelled["files"])  # sorted by label, so the order follows the label
+        return relabelled
+    return value
+
+
+def same_apart_from_root_labels(left, right):
+    """True when two text artifacts differ only in where the data root was (``repo:`` vs ``campaign_data:``).
+
+    The label records whether the campaign data sat inside the repository or in a separate folder
+    (DATA.md). Every number, input path and input SHA-256 must still be identical.
+    """
+    if left.suffix not in {".json", ".md", ".csv"}:
+        return False
+    try:
+        a, b = left.read_text(encoding="utf-8"), right.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return False
+    if left.suffix == ".json":
+        canonical = [json.dumps(_without_root_labels(json.loads(text)), sort_keys=True) for text in (a, b)]
+        return canonical[0] == canonical[1]
+    return ROOT_LABEL.sub("<data>:", a) == ROOT_LABEL.sub("<data>:", b)
+
+
+def differences(generated, reference, relabelled=None):
+    """Yield one line per artifact that is missing, extra or different between two output trees.
+
+    Artifacts that differ only in data-root labels are not differences; their names are appended to
+    ``relabelled`` when a list is given.
+    """
     actual, expected = artifacts(generated), artifacts(reference)
     for name in sorted(actual.keys() | expected.keys()):
         if name not in expected:
@@ -36,7 +78,11 @@ def differences(generated, reference):
         elif name not in actual:
             yield f"extra in reference: {name}"
         elif not filecmp.cmp(actual[name], expected[name], shallow=False):
-            yield f"differs: {name}"
+            if same_apart_from_root_labels(actual[name], expected[name]):
+                if relabelled is not None:
+                    relabelled.append(str(name))
+            else:
+                yield f"differs: {name}"
 
 
 def publish(generated, destination):
@@ -118,7 +164,14 @@ def main(argv=None):
         parser.error("Choose an output directory separate from the input data")
     with TemporaryDirectory(prefix="evodevo-final-") as stage:
         generated = Path(stage)
-        summary = generate(data, generated)
+        try:
+            summary = generate(data, generated)
+        except ValueError as error:
+            parser.exit(
+                2,
+                f"{parser.prog}: {error}.\nPoint --data at the extracted data package (DATA.md); it must "
+                "contain results/campaign/20260930T044002Z and results/campaign/a2-production.\n",
+            )
         size = sum(path.stat().st_size for path in artifacts(generated).values())
         if size > MAX_BYTES:
             for path in (generated / "figures").glob("*.png"):
@@ -128,7 +181,8 @@ def main(argv=None):
         if size > MAX_BYTES:
             parser.error("Generated results exceed 15 MB")
         if args.command == "check":
-            mismatches = list(differences(generated, destination))
+            relabelled = []
+            mismatches = list(differences(generated, destination, relabelled))
             if mismatches:
                 print("\n".join(mismatches))
                 print(
@@ -136,6 +190,11 @@ def main(argv=None):
                     "points at the complete data package."
                 )
                 return 1
+            if relabelled:
+                print(
+                    f"{len(relabelled)} files differ only in data-root labels (campaign_data: instead of "
+                    f"repo:, because --data is outside the repository): {', '.join(relabelled)}."
+                )
             print(f"Results match ({len(artifacts(generated))} files).")
             return 0
         publish(generated, destination)
