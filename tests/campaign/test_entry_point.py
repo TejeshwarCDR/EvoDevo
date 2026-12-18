@@ -22,6 +22,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from tests.data_requirements import needs_final_estimate
 
 REPO_ROOT = str(Path(__file__).resolve().parents[2])
 HEAVY = ("numpy", "torch", "evogym", "stable_baselines3")
@@ -135,6 +136,7 @@ def smoke_config(path: Path, *, arm="nca", population=15, eval_budget=15, timest
     return path
 
 
+@needs_final_estimate
 @pytest.mark.slow
 @pytest.mark.skipif(not HAS_SIMULATOR, reason="evogym.simulator_cpp is not built")
 def test_real_ppo_cli_smoke(tmp_path):
@@ -180,6 +182,7 @@ def test_real_ppo_cli_smoke(tmp_path):
     assert len(cpus_by_slot) >= 2, cpus_by_slot
 
 
+@needs_final_estimate
 @pytest.mark.slow
 @pytest.mark.skipif(not HAS_SIMULATOR, reason="evogym.simulator_cpp is not built")
 def test_real_cli_graceful_group_sigint_exits_promptly(tmp_path):

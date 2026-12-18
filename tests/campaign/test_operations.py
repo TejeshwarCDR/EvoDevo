@@ -14,6 +14,7 @@ from evodevo.campaign.monitor import SNAPSHOT_S, monitor_once, slowest_ecore_p95
 from evodevo.campaign.mirror import sync, verify_mirror, verify_checksum_manifest
 from evodevo.campaign.milestone import build, REQUIRED, run_subprocess
 from evodevo.campaign.path_safety import assert_ntfs_safe_tree, ntfs_unsafe_paths
+from tests.data_requirements import needs_final_estimate
 
 
 class SpyNotifier:
@@ -376,6 +377,7 @@ def test_initial_campaign_prior_uses_joint_p2_total_band(tmp_path):
     assert "future phase: prior" in render(snapshot)
 
 
+@needs_final_estimate
 def test_stall_timer_starts_before_first_completed_task_and_ecore_threshold(tmp_path):
     manifest = {"campaign_id": "empty", "started_at": 1000, "status": "running",
                 "phase_status": {"UpStepper-v0": {"started_at": 1000, "status": "running"}},
@@ -701,6 +703,7 @@ def test_stop_idempotently_removes_dead_scheduler_pid(tmp_path):
 @pytest.mark.skipif(sys.platform != "linux",
                     reason="run_campaign.sh needs util-linux `setsid --wait` and `script -f -c` "
                            "(absent on macOS and Windows)")
+@needs_final_estimate
 def test_launcher_starts_and_cleans_tiny_surrogate_campaign():
     import shutil
     import tempfile

@@ -12,6 +12,7 @@ from evodevo.evolution.samplers import DIRECT_V, DIRECT_V_SAMPLER, SAMPLER_FIELD
 from evodevo.experiments.benchmark import ArmSpec, BenchmarkConfig, _resolved_arm_kwargs, check_fairness, resolve_configs
 from evodevo.experiments.fairness import _REQUIRED_EQUAL_FIELDS, FairnessViolation, assert_comparable
 from evodevo.experiments.lock_hash import compute_lock_hash
+from tests.data_requirements import needs_final_estimate
 
 REPO = Path(__file__).resolve().parents[2]
 BENCHMARK = REPO / "evodevo/experiments/configs/benchmark.yaml"
@@ -128,6 +129,7 @@ def test_a_direct_v_arm_that_changes_any_encoder_setting_is_rejected(kwargs):
         check_fairness(_bench(extra=(), encoders=["direct_v"], encoder_kwargs={DIRECT_V: kwargs}))
 
 
+@needs_final_estimate
 def test_a_campaign_plan_with_a_modified_direct_v_is_refused(tmp_path):
     bench = _bench(profile="campaign", encoder_kwargs={DIRECT_V: {"mutation_rate": 0.2}})
     with pytest.raises(FairnessViolation):

@@ -15,6 +15,7 @@ from evodevo.experiments.fairness import FairnessViolation, assert_comparable
 from evodevo.experiments.grid_settings import (GRID_DECISIONS_FORMAT, GridDecisionsError, grid_arm_kwargs,
                                                resolve_decisions_path, uses_grid_decisions)
 from evodevo.experiments.lock_hash import compute_lock_hash
+from tests.data_requirements import needs_final_estimate
 
 REPO = Path(__file__).resolve().parents[2]
 BENCHMARK = REPO / "evodevo/experiments/configs/benchmark.yaml"
@@ -233,6 +234,7 @@ def test_campaign_run_plan_builds_an_n_by_n_encoder(tmp_path, arm):
     assert body.shape == (7, 7)
 
 
+@needs_final_estimate
 def test_grid_size_changes_the_campaign_plan_hash(tmp_path):
     bench = BenchmarkConfig.from_yaml(str(REPO / "evodevo/experiments/configs/campaign_mini_validation.yaml"))
     legacy = CampaignPlan.from_benchmark(bench, allow_test_record=True, allow_superseded=True)

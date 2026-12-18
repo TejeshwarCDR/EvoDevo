@@ -16,6 +16,7 @@ import pytest
 from evodevo.campaign.alerts import NO_NOTIFIER_MESSAGE, AlertManager, Notifier
 from evodevo.campaign.dashboard import collect, render
 from evodevo.preflight.dirty_check import project_is_dirty
+from tests.data_requirements import needs_final_estimate
 
 REPO_ROOT = str(Path(__file__).resolve().parents[2])
 
@@ -112,6 +113,7 @@ def _check_only(tmp_path, *extra, notify_config):
                           timeout=180, env=env)
 
 
+@needs_final_estimate
 def test_real_launch_refused_without_notifier(tmp_path):
     result = _check_only(tmp_path, notify_config=tmp_path / "absent.yaml")
     assert result.returncode != 0
@@ -119,6 +121,7 @@ def test_real_launch_refused_without_notifier(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
+@needs_final_estimate
 def test_real_launch_allowed_with_configured_notifier(tmp_path):
     notify = tmp_path / "n.yaml"
     notify.write_text("shell_command: 'true'\n")
@@ -131,6 +134,7 @@ def test_real_launch_allowed_with_configured_notifier(tmp_path):
         assert '"configured": true' in result.stdout
 
 
+@needs_final_estimate
 def test_explicit_no_notify_is_allowed_recorded_and_warned(tmp_path):
     result = _check_only(tmp_path, "--no-notify", notify_config=tmp_path / "absent.yaml")
     assert NO_NOTIFIER_MESSAGE not in result.stderr
@@ -145,6 +149,7 @@ def test_explicit_no_notify_is_allowed_recorded_and_warned(tmp_path):
     assert "WARNING: --no-notify" in render(collect(str(root)))
 
 
+@needs_final_estimate
 def test_run_script_refuses_without_notifier_before_creating_tmux(tmp_path):
     socket = f"evodevo-notify-{os.getpid()}"
     env = dict(os.environ, EVODEVO_TMUX_SOCKET=socket, EVODEVO_NOTIFY_CONFIG=str(tmp_path / "absent.yaml"))
@@ -162,6 +167,7 @@ def test_run_script_refuses_without_notifier_before_creating_tmux(tmp_path):
         subprocess.run(["tmux", "-L", socket, "kill-server"], capture_output=True)
 
 
+@needs_final_estimate
 def test_explicit_local_config_is_used_for_launch_checks(tmp_path):
     notify = tmp_path / "local.yaml"
     notify.write_text("shell_command: 'true'\n")

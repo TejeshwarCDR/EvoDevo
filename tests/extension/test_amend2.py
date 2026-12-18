@@ -8,6 +8,7 @@ import yaml
 
 from evodevo.extension import amend2, derive, spec
 from evodevo.campaign import amend2 as runtime
+from tests.data_requirements import needs_original_manifest
 
 DOCS = Path("docs/campaign_prep/ext")
 ORIGINAL = Path("results/campaign/20260930T044002Z")
@@ -56,6 +57,7 @@ def _problems(**kw):
 
 # --- the committed files are consistent -------------------------------------------------
 
+@needs_original_manifest
 def test_committed_files_pass_check_without_inputs():
     assert amend2.check(None, None) == []
 
@@ -119,6 +121,7 @@ def test_the_rehearsal_files_are_generated_too():
 
 # --- check refuses hand edits ------------------------------------------------------------
 
+@needs_original_manifest
 def test_check_passes_on_the_sandbox_copy_and_names_each_hand_edit(sandbox):
     docs, configs = sandbox
     assert _problems() == []
@@ -238,6 +241,7 @@ def test_campaign_spec_encodes_the_design_exactly():
     assert spec_["recorded_versions"]["evogym_commit"].startswith("f63c649c")
 
 
+@needs_original_manifest
 def test_the_cli_routes_amend2_through_the_extension_entry_point():
     import subprocess
     import sys

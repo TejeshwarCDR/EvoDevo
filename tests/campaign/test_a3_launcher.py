@@ -12,6 +12,7 @@ import pytest
 
 from evodevo.campaign import a3_launch
 from tests.campaign.ntfy_sink import NtfySink
+from tests.data_requirements import needs_final_estimate
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = "scripts/campaign/run_a3_campaign.sh"
@@ -99,6 +100,7 @@ def _smoke_config(path):
     return path
 
 
+@needs_final_estimate
 def test_dry_run_prints_the_checklist_writes_nothing_and_starts_nothing(tmp_path):
     out = tmp_path / "out"
     with NtfySink() as sink:

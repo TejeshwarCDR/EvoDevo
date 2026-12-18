@@ -6,6 +6,7 @@ import pytest
 
 from evodevo.campaign import replay_check
 from evodevo.evaluation.ppo_runner import PPOTaskResult
+from tests.data_requirements import needs_original_manifest
 
 ORIGINAL = Path("results/campaign/20260930T044002Z")
 
@@ -48,6 +49,7 @@ def fake_pool(monkeypatch):
     return FakePool
 
 
+@needs_original_manifest
 def test_identical_values_pass_and_every_training_gets_its_own_core_and_directory(fake_pool, tmp_path, capsys):
     status = replay_check.main(["--output-dir", str(tmp_path), "--cpus", "0,2,4"])
     assert status == 0
@@ -60,17 +62,20 @@ def test_identical_values_pass_and_every_training_gets_its_own_core_and_director
     assert pool.n_workers == 3 and [slot[0] for slot in pool.plan.slots] == [0, 2, 4]  # K=1 + K=2 trainings
 
 
+@needs_original_manifest
 def test_one_ulp_of_drift_is_a_mismatch(fake_pool, tmp_path):
     fake_pool.drift = 1e-12
     assert replay_check.main(["--output-dir", str(tmp_path)]) == 1
     assert json.loads((tmp_path / "compare.json").read_text())["all_identical"] is False
 
 
+@needs_original_manifest
 def test_replay_needs_one_cpu_per_training(fake_pool, tmp_path, capsys):
     assert replay_check.main(["--output-dir", str(tmp_path), "--cpus", "0,2"]) == 2
     assert "need 3 CPUs" in capsys.readouterr().err
 
 
+@needs_original_manifest
 def test_output_directories_are_unique_per_training(monkeypatch, fake_pool, tmp_path):
     seen = []
     original = FakePool.submit_ppo_task

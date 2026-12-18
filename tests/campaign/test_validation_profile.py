@@ -7,8 +7,10 @@ from evodevo.campaign.plan import CampaignPlan, VALIDATION_STAMP
 from evodevo.evaluation.ppo_runner import PPOTask, validation_task_metadata
 from evodevo.experiments.benchmark import BenchmarkConfig, CAMPAIGN_VALIDATION
 from evodevo.parallel import worker_pool
+from tests.data_requirements import needs_final_estimate
 
 
+@needs_final_estimate
 def test_validation_profile_is_full_grid_and_embeds_timing_inputs():
     config = BenchmarkConfig.from_yaml("evodevo/experiments/configs/campaign_validation.yaml")
     plan = CampaignPlan.from_benchmark(config)

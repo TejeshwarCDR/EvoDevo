@@ -3,6 +3,7 @@ from pathlib import Path
 
 from evodevo.campaign.plan import CampaignPlan
 from evodevo.experiments.benchmark import BenchmarkConfig
+from tests.data_requirements import needs_final_estimate
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +31,7 @@ def test_equivalence_normalization_removes_only_operational_fields():
     }
 
 
+@needs_final_estimate
 def test_real_ppo_mini_profile_is_the_required_step6_and_step9_matrix():
     config = BenchmarkConfig.from_yaml(
         str(ROOT / "evodevo/experiments/configs/campaign_mini_validation.yaml")
@@ -47,6 +49,7 @@ def test_real_ppo_mini_profile_is_the_required_step6_and_step9_matrix():
     assert all(phase.aggregation == "max" for phase in plan.phases)
 
 
+@needs_final_estimate
 def test_resilience_profile_preserves_arms_phases_and_k():
     config = BenchmarkConfig.from_yaml(
         str(ROOT / "evodevo/experiments/configs/campaign_resilience_validation.yaml")

@@ -12,6 +12,7 @@ from evodevo.campaign import amend2
 from evodevo.campaign.plan import CampaignPlan, DecisionRecordError
 from evodevo.campaign.units import plan_units
 from evodevo.experiments.benchmark import BenchmarkConfig
+from tests.data_requirements import needs_original_manifest, skip_without_original_manifest
 
 CONFIGS = Path("evodevo/experiments/configs")
 ORIGINAL = Path("results/campaign/20260930T044002Z")
@@ -23,6 +24,7 @@ PRODUCTION_IDS = ["ObstacleTraverser-v1:s0-4", "reeval:ObstacleTraverser-v1:s0-4
 
 @pytest.fixture(scope="module")
 def production():
+    skip_without_original_manifest()
     benchmark = BenchmarkConfig.from_yaml(str(CONFIGS / "campaign_a2.yaml"))
     return benchmark, CampaignPlan.from_benchmark(benchmark)
 
@@ -107,6 +109,7 @@ def test_plan_hash_covers_the_phase_list_and_is_stable_through_the_manifest(prod
     assert dataclasses.replace(plan, phases=plan.phases[:3]).config_hash != plan.config_hash
 
 
+@needs_original_manifest
 def test_original_campaign_plan_hash_is_unchanged_on_the_real_manifest():
     """benchmark.yaml with seeds 0-4 still hashes to the original manifest's config_hash."""
     manifest = json.loads((ORIGINAL / "manifest.json").read_text())
@@ -247,6 +250,7 @@ def test_a_version_mismatch_refuses_the_launch_even_for_a_test_rehearsal(monkeyp
     assert any("stable-baselines3" in r for r in refusals)
 
 
+@needs_original_manifest
 def test_the_rehearsal_has_the_production_phase_structure_at_tiny_budgets():
     plan = CampaignPlan.from_benchmark(BenchmarkConfig.from_yaml(str(CONFIGS / "campaign_a2_rehearsal.yaml")))
     assert plan.amendment2["label"] == "TEST"

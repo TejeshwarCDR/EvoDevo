@@ -12,6 +12,7 @@ import pytest
 
 from evodevo.campaign.production import WORKER_CPUS, placement
 from evodevo.parallel.topology import detect_topology
+from tests.data_requirements import needs_final_estimate
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,6 +70,7 @@ def test_run_script_dry_run_writes_nothing_and_prints_everything(tmp_path):
     assert "CALENDAR from launch" in out
 
 
+@needs_final_estimate
 def test_dry_run_of_a_non_campaign_design_shows_no_calendar(tmp_path):
     config = tmp_path / "small.yaml"
     config.write_text(

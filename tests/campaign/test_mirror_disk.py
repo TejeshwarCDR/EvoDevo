@@ -16,6 +16,7 @@ from evodevo.campaign import mirror as mirror_module
 from evodevo.campaign.alerts import AlertManager
 from evodevo.campaign.dashboard import collect, render
 from evodevo.campaign.mirror import DeviceResolutionError, check_mirror_location, physical_disks, sync
+from tests.data_requirements import needs_final_estimate
 
 REPO_ROOT = str(Path(__file__).resolve().parents[2])
 
@@ -137,6 +138,7 @@ def test_same_disk_override_is_a_permanent_dashboard_warning(tmp_path):
     assert "WARNING: --allow-same-disk-mirror" in render(collect(str(tmp_path)))
 
 
+@needs_final_estimate
 def test_cli_refuses_same_disk_mirror_and_override_is_recorded(tmp_path):
     """Refusal path (the only permitted use of --allow-same-disk-mirror)."""
     if shutil.which("findmnt") is None or shutil.which("lsblk") is None:
