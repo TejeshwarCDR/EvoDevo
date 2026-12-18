@@ -17,6 +17,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import posixpath
 import re
 import subprocess
 import sys
@@ -51,6 +52,9 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$", re.M)
 EXPLICIT_ANCHOR = re.compile(r"<a\s[^>]*?(?:id|name)=\"([^\"]+)\"", re.I)
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.M | re.S)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
+# Repository pages on GitHub reached with "../../<route>" from the branch root
+# (badges and links that must not name the repository owner).
+GITHUB_ROUTES = {"actions", "issues", "pulls", "security", "releases", "discussions"}
 
 
 def tracked_files() -> set[str]:
@@ -107,6 +111,9 @@ def check_file(name: str, tracked: set[str]) -> list[str]:
         if path_part.startswith("/"):
             problems.append(f"{name}: absolute link {target!r}; use a relative path")
             continue
+        escaped = posixpath.normpath(posixpath.join(posixpath.dirname(name), path_part)).split("/")
+        if escaped[:2] == ["..", ".."] and len(escaped) > 2 and escaped[2] in GITHUB_ROUTES:
+            continue  # GitHub repository route, resolved by github.com
         resolved = (source.parent / path_part).resolve() if path_part else source
         try:
             relative = resolved.relative_to(REPO).as_posix()
