@@ -1,0 +1,46 @@
+# Ruff covers only the non-frozen Python that the release owns.
+# Frozen paths (results-producing code, launch scripts, records) must never be
+# linted or formatted: their bytes are hashed by the registration records.
+# Pinned version: requirements-tools.txt. Run: make lint
+line-length = 120
+target-version = "py310"
+respect-gitignore = true
+
+# Only these paths are checked when ruff runs without arguments.
+include = [
+    "evodevo/analysis/final/**/*.py",
+    "scripts/release/**/*.py",
+    "scripts/ci/**/*.py",
+    "scripts/setup/**/*.py",
+    "tests/analysis_final/**/*.py",
+    "tests/extension/test_a3_release_replay.py",
+    "tests/release/**/*.py",
+]
+
+# Never touch these, even when named on the command line.
+force-exclude = true
+extend-exclude = [
+    "evodevo/core",
+    "evodevo/encoders",
+    "evodevo/morphology",
+    "evodevo/evaluation",
+    "evodevo/evolution",
+    "evodevo/campaign",
+    "evodevo/experiments",
+    "external",
+    "results",
+    "scripts/campaign",
+    "scripts/win",
+    "docs",
+]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# The formatter owns line length; long string literals are left intact.
+ignore = ["E501"]
+
+[lint.isort]
+known-first-party = ["evodevo"]
+
+[format]
+quote-style = "preserve"
