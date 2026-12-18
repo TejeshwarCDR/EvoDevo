@@ -63,7 +63,10 @@ working on an existing one.
 | `make test-direct` / `make test-nca` / `make test-rule-based` | One method's tests only |
 | `make inspect-direct` / `make inspect-nca` / `make inspect-rule-based` | PPO-free characterization of one encoder's prior over morphologies |
 | `make benchmark` | Cross-method comparison run |
-| `make docs` | Sanity-check the documentation set exists |
+| `make docs` | Check Markdown links, anchors and the documentation index |
+| `make doctor` | Check Python, the pinned libraries, the simulator and host tools |
+| `make lint` / `make format` | Lint or format the non-frozen Python (ruff, pinned) |
+| `make release-check` | Run every release gate and print a PASS/FAIL table |
 | `make clean` | Remove caches/build artifacts |
 
 ## Scientific integrity
@@ -97,8 +100,9 @@ Keep release documentation and analysis changes separate from code and records u
 Run the full suite from the pinned environment. The focused targets help during development. [Install and verify](REPRODUCE.md#install-and-verify).
 
 ```sh
-nice -n 10 make test PYTHON=.venv/bin/python
+nice -n 10 make test
 nice -n 10 make results-check
+make release-check
 ```
 
 Update release results by regenerating the artifacts and refreshing the README from the summary. Include provenance IDs for any result claim. Label exploratory analyses EXPLORATORY, keep tests within their registered tasks and stages, and use “no detectable difference at this sample size” for non-significant results. [Results and provenance](docs/results/README.md).

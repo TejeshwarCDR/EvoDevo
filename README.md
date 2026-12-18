@@ -1,6 +1,27 @@
 # Grown, Not Drawn: developmental vs direct encodings for evolving soft-robot bodies
 
+[![CI](../../actions/workflows/release-ci.yml/badge.svg?branch=release)](../../actions/workflows/release-ci.yml)
+[![Code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue.svg)](LICENSE)
+[![Data licence: CC BY 4.0](https://img.shields.io/badge/data%20licence-CC%20BY%204.0-lightgrey.svg)](LICENSE-DATA.md)
+[![Python 3.10](https://img.shields.io/badge/python-3.10-blue.svg)](REPRODUCE.md#install-and-verify)
+
 Can developmental encodings help evolution find effective soft-robot bodies? We compare direct voxel genomes, neural cellular automata and local developmental rules in one EvoGym and PPO pipeline. Encoders produce bodies, while shared code checks morphology validity, counts every genome submitted for evaluation and matches evolutionary budgets, controller settings and fitness aggregation within each task. A validity-filtered direct arm tests the contribution of validity during initialization and mutation.
+
+## Quickstart
+
+```sh
+bash scripts/setup/bootstrap.sh   # pinned Python 3.10 environment in .venv (Windows: scripts\setup\bootstrap.ps1)
+make doctor                       # check Python, the pinned libraries and the simulator
+make test                         # run the test suite
+```
+
+To verify the published results, download the [data package](DATA.md) and run `make results-check DATA=<data root>`. Every step is in [REPRODUCE.md](REPRODUCE.md).
+
+**Cite** this work with the metadata in [CITATION.cff](CITATION.cff) (GitHub: *Cite this repository*); see [Citation and licence](#citation-and-licence).
+
+## Status and headline results
+
+The block below is generated from [`docs/results/results_summary.json`](docs/results/results_summary.json); every number carries its provenance ID `[P:…]`.
 
 <!-- results:begin -->
 
@@ -76,20 +97,6 @@ Can developmental encodings help evolution find effective soft-robot bodies? We 
 
 K is the number of PPO trainings per valid genome. E1 includes a separate monotone contrast on Walker-v0 and UpStepper-v0 seeds 0–4. [Experiment designs and registered stages](docs/experiments.md).
 
-## Quickstart
-
-Bootstrap the pinned environment for your OS, then check the simulator and run the tests. [Install and verify](REPRODUCE.md#install-and-verify).
-
-```sh
-. .venv/bin/activate
-python -c "import evogym.envs, gymnasium, stable_baselines3; print('Simulator and PPO dependencies import')"
-nice -n 10 make test PYTHON=python
-```
-
-## Reproduce the results
-
-Download the analysis inputs and regenerate the reports, tables and figures. [Data package](DATA.md) · [Reproduction commands](REPRODUCE.md).
-
 ## Repository map
 
 | Path | Contents |
@@ -98,7 +105,10 @@ Download the analysis inputs and regenerate the reports, tables and figures. [Da
 | [`evodevo/evolution/`](evodevo/evolution/) and [`evodevo/evaluation/`](evodevo/evaluation/) | Search and controller fitness |
 | [`evodevo/experiments/`](evodevo/experiments/) and [`evodevo/campaign/`](evodevo/campaign/) | Configurations and campaign execution |
 | [`evodevo/analysis/final/`](evodevo/analysis/final/) | Release analysis and README generator |
-| [`docs/`](docs/README.md) and [`tests/`](tests/) | Documentation and tests |
+| [`scripts/setup/`](scripts/setup/) | Bootstrap and environment check (`make doctor`) |
+| [`scripts/release/`](scripts/release/) and [`scripts/ci/`](scripts/ci/) | Release gates (`make release-check`), data package, anonymous export |
+| [`scripts/campaign/`](scripts/campaign/) and [`scripts/win/`](scripts/win/) | Campaign launchers (Linux, native Windows); frozen |
+| [`docs/`](docs/README.md) and [`tests/`](tests/) | Documentation index and tests |
 
 The pre-registration chain runs from the original decisions and analysis protocol through the extension and amendments. [Registration history](docs/preregistration.md) · [Threats to validity](docs/threats_to_validity.md).
 
