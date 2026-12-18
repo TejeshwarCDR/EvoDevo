@@ -9,7 +9,7 @@ You need CPython 3.10 (the registered runs used 3.10.20), Git and about 6 GB of 
 ### Linux and macOS
 
 ```sh
-bash scripts/setup/bootstrap.sh    # creates .venv; add --tools for the release-check tools
+bash scripts/setup/bootstrap.sh    # creates .venv (--tools also creates .tools-venv; later: --tools-only)
 make doctor                        # Python, pinned libraries, simulator, host tools, data
 make test                          # full suite: 0 failures expected; skips list their reason
 ```
@@ -22,7 +22,8 @@ By default the bootstrap installs the EvoGym 2.0.0 wheel from PyPI. `--simulator
 powershell -ExecutionPolicy Bypass -File scripts\setup\bootstrap.ps1
 $env:PYTHONUTF8 = "1"                       # UTF-8 mode, as on the registered Windows platform
 .venv\Scripts\python.exe scripts\setup\doctor.py
-.venv\Scripts\python.exe -m pytest
+.venv\Scripts\python.exe -m pytest -m "not slow" tests/core tests/morphology tests/evaluation tests/evolution   # quick check
+.venv\Scripts\python.exe -m pytest           # full suite
 ```
 
 Windows uses the PyPI EvoGym wheel, like the Amendment 3.2a lab2 machine. The native Windows runbook covers the launcher and its operator prerequisites. [Windows setup](docs/campaign_prep/a3/WINDOWS_SETUP.md).
@@ -35,7 +36,7 @@ To install by hand, follow [`scripts/setup/bootstrap.sh`](scripts/setup/bootstra
 
 ## Regenerate the analysis
 
-Verify and extract the package as described in [DATA.md](DATA.md). The commands below assume you extracted it into `campaign_data/` at the repository root; otherwise replace `./campaign_data` with its path. With the pinned environment active (`source .venv/bin/activate`), use the extracted root as the input. Add additional transferred campaign roots after they pass the registered arrival checks.
+Verify and extract the package as described in [DATA.md](DATA.md). The commands below assume you extracted it into `campaign_data/` at the repository root; otherwise replace `./campaign_data` with its path. With the pinned environment active (`source .venv/bin/activate`), use the extracted root as the input. Further campaign roots (E2, E3) are added only after they pass the [arrival checks](docs/campaign_prep/a3/ANALYSIS_NOTE_A3_3a.md#arrival-checks-for-transferred-campaigns); [Campaign status](docs/results/pending.md) lists them.
 
 ```sh
 results_out=$(mktemp -d)
@@ -54,6 +55,7 @@ To check the committed snapshot in `docs/results/`, run `nice -n 10 make results
 This standalone command launches a new direct Walker-v0 experiment with the shipped single-run configuration and seed. It copies the config to a scratch directory and sends all output there. This is a small-scale run, not an E1 run: the single-run configuration inherits 5,000 PPO steps per training from [`configs/shared`](evodevo/experiments/configs/shared), and it takes roughly half an hour on one core. Add `--surrogate` to the last command for a run of a few seconds with the physics-free evaluator. The E1 budgets and PPO steps are in [`campaign_a2.yaml`](evodevo/experiments/configs/campaign_a2.yaml); at those settings one arm on one task takes days, which is why E1 ran as a campaign.
 
 ```sh
+source .venv/bin/activate     # Windows: .venv\Scripts\activate
 run_dir=$(mktemp -d)
 python - "$run_dir" <<'PY'
 from pathlib import Path
@@ -68,7 +70,7 @@ PY
 nice -n 10 python -m evodevo.experiments.run_experiment --config "$run_dir/walker.yaml" --seed 0
 ```
 
-To replay a single archived PPO training with the recorded body and fitness, use the campaign replay entry point. This read-only comparison requires the original campaign at the repository layout, a clean tree, compatible CPU affinity and the recorded simulator. The output directory is new. For the repository layout, extract the data package into the repository root instead (`python -m zipfile -e evodevo-data.zip .`): `results/campaign/` is git-ignored, so the tree stays clean and `--data .` then works for the analysis too.
+To replay a single archived PPO training with the recorded body and fitness, use the campaign replay entry point. This read-only comparison requires the original campaign at the repository layout, one free CPU per training (`--cpus`, default `0,2,4`) and the recorded simulator. The output directory is new. For the repository layout, extract the data package into the repository root instead (`python -m zipfile -e evodevo-data.zip .`): `results/campaign/` is git-ignored, so the tree stays clean and `--data .` then works for the analysis too.
 
 ```sh
 nice -n 10 python -m evodevo.campaign replay --campaign results/campaign/20260930T044002Z \
@@ -86,12 +88,17 @@ campaign_root=$(mktemp -d)
 nice -n 10 python -m evodevo.campaign --config evodevo/experiments/configs/campaign_a2.yaml \
   --campaign-id reproduce-a2 --output-root "$campaign_root" --cpu-profile unpinned \
   --workers 1 --no-mirror --dry-run
+```
+
+Registered lab machine only (see below):
+
+```sh
 sudo nice -n 10 bash scripts/campaign/run_production_campaign.sh \
   --config evodevo/experiments/configs/campaign_a2.yaml --campaign-id reproduce-a2 \
   --output-root "$campaign_root" --mirror-dir "$EVO_REPLAY_MIRROR"
 ```
 
-Set `EVO_REPLAY_MIRROR` to a separate writable mirror root on the reproduction machine. The production wrapper needs root because a root-held guardian fixes the CPU power controls for the whole run (turbo, frequency caps, RAPL power limits) and restores them when the scheduler stops; it also refuses any invoking account other than the lab's registered one. It is therefore runnable only on a machine that matches the registered lab; elsewhere, use the dry run and the replay above. The production wrapper requires the registered power controls and local notification configuration. The original E1 campaign (`20260930T044002Z`, seeds 0–4 of Walker and UpStepper) was launched from [`benchmark.yaml`](evodevo/experiments/configs/benchmark.yaml) with seeds 0–4; a test checks that this still yields the manifest's recorded plan hash. For E2 or E3 use the registered platform launcher and plan, including the campaign-specific capacity, cutoff and acceptance checks. [Linux launcher](scripts/campaign/run_a3_campaign.sh) · [Windows launcher](scripts/win/evodevo.ps1) · [Registered decisions](docs/preregistration.md).
+Set `EVO_REPLAY_MIRROR` to a separate writable mirror root on the reproduction machine. The production wrapper needs root because a root-held guardian fixes the CPU power controls for the whole run (turbo, frequency caps, RAPL power limits) and restores them when the scheduler stops; it also refuses any invoking account other than the lab's registered one. It is therefore runnable only on a machine that matches the registered lab; elsewhere, use the dry run and the replay above. It also needs the local notification configuration. The original E1 campaign (`20260930T044002Z`, seeds 0–4 of Walker and UpStepper) was launched from [`benchmark.yaml`](evodevo/experiments/configs/benchmark.yaml) with seeds 0–4; a test checks that this still yields the manifest's recorded plan hash. For E2 or E3 use the registered platform launcher and plan, including the campaign-specific capacity, cutoff and acceptance checks. [Linux launcher](scripts/campaign/run_a3_campaign.sh) · [Windows launcher](scripts/win/evodevo.ps1) · [Registered decisions](docs/preregistration.md).
 
 The E1 campaign manifests record the wall time from `started_at` to `ended_at`. The original campaign spans 23 days, 10:06:34. Amendment 2 spans 41 days, 21:02:46. These are elapsed campaign times rounded to the nearest second, including pause time. The data package preserves both manifests. [Data package](DATA.md).
 

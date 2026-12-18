@@ -7,7 +7,7 @@
 [![Data licence: CC BY 4.0](https://img.shields.io/badge/data%20licence-CC%20BY%204.0-lightgrey.svg)](LICENSE-DATA.md)
 [![Python 3.10](https://img.shields.io/badge/python-3.10-blue.svg)](REPRODUCE.md#install-and-verify)
 
-Can developmental encodings help evolution find effective soft-robot bodies? We compare direct voxel genomes, neural cellular automata and local developmental rules in one EvoGym and PPO pipeline. Encoders produce bodies, while shared code checks morphology validity, counts every genome submitted for evaluation and matches evolutionary budgets, controller settings and fitness aggregation within each task. A validity-filtered direct arm tests the contribution of validity during initialization and mutation.
+Can developmental encodings help evolution find effective soft-robot bodies? We compare direct voxel genomes, neural cellular automata and local developmental rules in one EvoGym and PPO pipeline. Encoders produce bodies, while shared code checks morphology validity, counts every genome submitted for evaluation and matches evolutionary budgets, controller settings and fitness aggregation within each task. A validity-filtered direct arm (`direct_v`, experiment E2, PENDING) is registered to test the contribution of validity during initialization and mutation.
 
 ## Quickstart
 
@@ -23,7 +23,7 @@ To verify the published results, get the [data package](DATA.md) (its archive li
 
 ## Status and headline results
 
-The artifact supports the claims of the experiments marked COMPLETE below; PENDING experiments are added in later versions. The block below is generated from [`docs/results/results_summary.json`](docs/results/results_summary.json); every number carries its provenance ID `[P:…]`.
+The artifact supports the claims of the experiments marked COMPLETE below; PENDING experiments are added in later versions. Experiment ids, campaign ids (`a3-lab`, `a3-lab-wx`, `a3-lab2`) and amendment labels are defined in [Experiments](docs/experiments.md) and [Registration history](docs/preregistration.md). The block below is generated from [`docs/results/results_summary.json`](docs/results/results_summary.json); every number carries its provenance ID `[P:…]`.
 
 <!-- results:begin -->
 

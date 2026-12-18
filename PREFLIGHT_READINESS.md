@@ -1,3 +1,5 @@
+> **Historical · 2026-12-18.** Generated before the original campaign launched (September 2026) and kept as a record; see [Status and headline results](README.md#status-and-headline-results) for the current state.
+
 # EvoDevo Pre-Flight Readiness
 
 Generated 2026-09-21T02:46:06.668473+00:00 by `python -m evodevo.preflight.readiness`.

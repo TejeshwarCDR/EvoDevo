@@ -67,7 +67,7 @@ The machine-readable records sit next to these files (`*_DECISIONS.json`, `a3_re
 
 - [Reproduction guide](../REPRODUCE.md)
 - [Data package](../DATA.md)
-- [Linux lab environment report (Amendment 2 recorded versions)](../ENVIRONMENT_REPORT.md)
+- [Linux lab environment report (2026-09-19; the recorded library versions the Amendment 2 launch checks compare against)](../ENVIRONMENT_REPORT.md)
 - [Mac environment record](campaign_prep/a3/ENV_MAC.md)
 - [Commit hash map](provenance/COMMIT_HASH_MAP.md)
 

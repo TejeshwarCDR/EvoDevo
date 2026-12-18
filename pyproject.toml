@@ -15,6 +15,7 @@ readme = "README.md"
 requires-python = "==3.10.*"
 license = "MIT"
 license-files = ["LICENSE"]
+# Named authors are in CITATION.cff and AUTHORS.md; this file stays in the anonymous export.
 authors = [{ name = "The EvoDevo authors" }]
 classifiers = [
     "Programming Language :: Python :: 3.10",
