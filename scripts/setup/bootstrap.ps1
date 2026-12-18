@@ -25,7 +25,8 @@ function Invoke-Checked([string]$Exe, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $Exe $($Arguments -join ' ')" }
 }
 
-$launcher = $Python.Split(" ")
+# A path to an interpreter may contain spaces; otherwise split "py -3.10" into launcher and arguments.
+if (Test-Path -LiteralPath $Python -PathType Leaf) { $launcher = @($Python) } else { $launcher = $Python.Split(" ") }
 $pyExe = $launcher[0]
 $pyArgs = @($launcher | Select-Object -Skip 1)
 $version = & $pyExe @pyArgs -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
