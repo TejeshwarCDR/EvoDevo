@@ -29,7 +29,9 @@ def test_ties_and_holm():
 
 
 def test_scipy_cross_check():
-    scipy = pytest.importorskip("scipy.stats")
+    scipy = pytest.importorskip(
+        "scipy.stats", reason="optional cross-check against SciPy, which the pinned environment does not include"
+    )
     a, b = list(range(10)), list(range(8, 18))
     u, p, _ = stats.mw_registered(a, list(range(10, 20)))
     normal = scipy.mannwhitneyu(a, list(range(10, 20)), method="asymptotic", use_continuity=False)
