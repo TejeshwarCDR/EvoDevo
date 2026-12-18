@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/setup/bootstrap.sh [--python PYTHON] [--simulator wheel|source] [--venv DIR] [--tools]
+Usage: scripts/setup/bootstrap.sh [--python PYTHON] [--simulator wheel|source] [--venv DIR] [--tools | --tools-only]
 
 Creates DIR (default .venv) with the exact library versions of the registered
 lab environment (scripts/win/requirements-windows.txt), PyTorch 2.14.0 and
@@ -17,6 +17,7 @@ EvoGym 2.0.0, then prints the next commands.
                        Linux lab (needs Git, CMake and a C++ compiler)
   --venv DIR           environment directory (default: .venv); must not exist
   --tools              also create .tools-venv with requirements-tools.txt
+  --tools-only         create only .tools-venv (for an existing .venv)
                        (ruff, codespell, detect-secrets, cffconvert)
 
 Example:
@@ -28,6 +29,7 @@ PYTHON=python3.10
 SIMULATOR=wheel
 VENV=.venv
 TOOLS=0
+TOOLS_ONLY=0
 EVOGYM_COMMIT=f63c649c688adda1accad5f86731aad96606388a
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -35,6 +37,7 @@ while [[ $# -gt 0 ]]; do
     --simulator) SIMULATOR="$2"; shift 2 ;;
     --venv) VENV="$2"; shift 2 ;;
     --tools) TOOLS=1; shift ;;
+    --tools-only) TOOLS_ONLY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) printf 'Unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
   esac
@@ -52,7 +55,21 @@ case "$version" in
   3.10.*) printf 'bootstrap: WARNING: Python %s; the registered runs used 3.10.20. Pins install, but results may differ in the last digits.\n' "$version" >&2 ;;
   *) fail "Python $version found; Python 3.10 is required. Pass --python /path/to/python3.10." ;;
 esac
-[[ -e "$VENV" ]] && fail "$VENV already exists. Remove it or choose another --venv."
+make_tools() {
+  if [[ -e .tools-venv ]]; then
+    printf '>> .tools-venv exists; leaving it unchanged\n'
+  else
+    printf '>> creating .tools-venv with the pinned release tools\n'
+    "$PYTHON" -m venv .tools-venv
+    nice -n 10 .tools-venv/bin/python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-tools.txt
+  fi
+}
+if [[ "$TOOLS_ONLY" -eq 1 ]]; then
+  make_tools
+  printf '>> done: .tools-venv is ready for make release-check\n'
+  exit 0
+fi
+[[ -e "$VENV" ]] && fail "$VENV already exists. Remove it, choose another --venv, or pass --tools-only for the release tools alone."
 
 case "$(uname -s)" in
   Darwin) TORCH=(torch==2.14.0) ;;
@@ -93,13 +110,7 @@ else
 fi
 
 if [[ "$TOOLS" -eq 1 ]]; then
-  if [[ -e .tools-venv ]]; then
-    printf '>> .tools-venv exists; leaving it unchanged\n'
-  else
-    printf '>> creating .tools-venv with the pinned release tools\n'
-    "$PYTHON" -m venv .tools-venv
-    nice -n 10 .tools-venv/bin/python -m pip install --no-cache-dir --disable-pip-version-check -r requirements-tools.txt
-  fi
+  make_tools
 fi
 
 "$PY" -c "import evogym.envs, gymnasium, stable_baselines3, torch; print('imports ok: torch', torch.__version__)"

@@ -102,7 +102,7 @@ results-check:
 # ---------------------------------------------------------------- release tooling
 # Creates .venv (pinned lab libraries, PyTorch, EvoGym wheel) and .tools-venv.
 bootstrap:
-	bash scripts/setup/bootstrap.sh --tools
+	if [ -e .venv ]; then bash scripts/setup/bootstrap.sh --tools-only; else bash scripts/setup/bootstrap.sh --tools; fi
 
 # Checks Python, the pinned libraries, the simulator, host tools and data.
 doctor:

@@ -15,7 +15,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup\bootstrap.ps1
 param(
     [string]$Python = "py -3.10",
     [string]$Venv = ".venv",
-    [switch]$Tools
+    [switch]$Tools,
+    [switch]$ToolsOnly
 )
 $ErrorActionPreference = "Stop"
 Set-Location (Resolve-Path "$PSScriptRoot\..\..")
@@ -35,7 +36,14 @@ if (-not $version.StartsWith("3.10.")) { throw "Python $version found; Python 3.
 if ($version -ne "3.10.20") {
     Write-Warning "Python $version; the registered runs used 3.10.20. Pins install, but results may differ in the last digits."
 }
-if (Test-Path $Venv) { throw "$Venv already exists. Remove it or pass another -Venv." }
+function New-ToolsVenv {
+    if (Test-Path ".tools-venv") { Write-Host ">> .tools-venv exists; leaving it unchanged"; return }
+    Write-Host ">> creating .tools-venv with the pinned release tools"
+    Invoke-Checked $pyExe ($pyArgs + @("-m", "venv", ".tools-venv"))
+    Invoke-Checked ".tools-venv\Scripts\python.exe" @("-m", "pip", "install", "--no-cache-dir", "-r", "requirements-tools.txt")
+}
+if ($ToolsOnly) { New-ToolsVenv; Write-Host ">> done: .tools-venv is ready"; exit 0 }
+if (Test-Path $Venv) { throw "$Venv already exists. Remove it, pass another -Venv, or pass -ToolsOnly for the release tools alone." }
 
 Write-Host ">> creating $Venv with Python $version"
 Invoke-Checked $pyExe ($pyArgs + @("-m", "venv", $Venv))
@@ -49,11 +57,7 @@ Invoke-Checked $py ($pip + @("--index-url", "https://download.pytorch.org/whl/cp
 Write-Host ">> installing the EvoGym 2.0.0 wheel"
 Invoke-Checked $py ($pip + @("--only-binary=:all:", "evogym==2.0.0"))
 
-if ($Tools -and -not (Test-Path ".tools-venv")) {
-    Write-Host ">> creating .tools-venv with the pinned release tools"
-    Invoke-Checked $pyExe ($pyArgs + @("-m", "venv", ".tools-venv"))
-    Invoke-Checked ".tools-venv\Scripts\python.exe" @("-m", "pip", "install", "--no-cache-dir", "-r", "requirements-tools.txt")
-}
+if ($Tools) { New-ToolsVenv }
 
 Invoke-Checked $py @("-c", "import evogym.envs, gymnasium, stable_baselines3, torch; print('imports ok: torch', torch.__version__)")
 Write-Host ">> done. Next (UTF-8 mode, as on the registered Windows platform):"
