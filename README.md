@@ -14,16 +14,16 @@ Can developmental encodings help evolution find effective soft-robot bodies? We 
 ```sh
 bash scripts/setup/bootstrap.sh   # pinned Python 3.10 environment in .venv (Windows: scripts\setup\bootstrap.ps1)
 make doctor                       # check Python, the pinned libraries and the simulator
-make test                         # run the test suite
+make test                         # full suite: about 30–50 min; `make test-core` takes about 1.5 min
 ```
 
-To verify the published results, download the [data package](DATA.md) and run `make results-check DATA=<data root>` (about 40 seconds). Every step is in [REPRODUCE.md](REPRODUCE.md).
+To verify the published results, get the [data package](DATA.md) (its archive link is PENDING until the v1.0.0 deposit) and run `make results-check DATA=<data root>` (about 40 seconds). Every step is in [REPRODUCE.md](REPRODUCE.md).
 
 **Cite** this work with the metadata in [CITATION.cff](CITATION.cff) (GitHub: *Cite this repository*); see [Citation and licence](#citation-and-licence).
 
 ## Status and headline results
 
-The block below is generated from [`docs/results/results_summary.json`](docs/results/results_summary.json); every number carries its provenance ID `[P:…]`.
+The artifact supports the claims of the experiments marked COMPLETE below; PENDING experiments are added in later versions. The block below is generated from [`docs/results/results_summary.json`](docs/results/results_summary.json); every number carries its provenance ID `[P:…]`.
 
 <!-- results:begin -->
 

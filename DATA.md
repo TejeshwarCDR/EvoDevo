@@ -37,6 +37,8 @@ Generate the reports from the extracted root with [the reproduction commands](RE
 
 ## Build the package
 
+*Maintainer only:* building the package needs the campaign mirrors and the private `release.local.yaml`.
+
 Copy [the release-local example](release.local.yaml.example) to an ignored private `release.local.yaml` and check that it contains the sensitive literals used in the campaigns. From the maintainer's checkout, preview the compressed size and part count with the following command. Drop `--dry-run` to write the parts and SHA-256 manifest into the sibling `release_artifacts/` directory.
 
 ```sh

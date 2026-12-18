@@ -29,7 +29,7 @@ Windows uses the PyPI EvoGym wheel, like the Amendment 3.2a lab2 machine. The na
 
 ### What to expect
 
-`make test` runs about 2,300 tests and takes about 30 minutes on an Apple-silicon Mac and about 50 minutes on a GitHub-hosted Ubuntu runner; long subprocess tests print nothing for minutes at a time. For a check in under a minute, run `make test-core` (shared core, surrogate evaluator only). Tests that need hardware or tools the machine lacks (the lab's 28-CPU hybrid layout, util-linux `setsid`, `/proc`, PowerShell, `tmux`) or the campaign data skip with a precise reason (`pytest -rs` lists them). The simulator wheel and the source build can differ in the last digits of PPO fitness; the paper discloses the measured lab2 difference. Importing EvoGym prints `Using Evolution Gym Simulator v2.2.5`: that is the simulator core's own version string inside the EvoGym 2.0.0 package, not a different package. A `pkg_resources` deprecation warning from a dependency is harmless. [Required disclosures](docs/results/paper_facts.md#required-disclosures) · [Mac environment record](docs/campaign_prep/a3/ENV_MAC.md) · [Linux lab setup record](docs/LAB_MACHINE_SETUP.md).
+`make test` runs about 2,300 tests and takes about 30 minutes on an Apple-silicon Mac and about 50 minutes on a GitHub-hosted Ubuntu runner; long subprocess tests print nothing for minutes at a time. For a check of about a minute and a half, run `make test-core` (shared core, surrogate evaluator only). Tests that need hardware or tools the machine lacks (the lab's 28-CPU hybrid layout, util-linux `setsid`, `/proc`, PowerShell, `tmux`) or the campaign data skip with a precise reason (`pytest -rs` lists them). The simulator wheel and the source build can differ in the last digits of PPO fitness; the paper discloses the measured lab2 difference. Importing EvoGym prints `Using Evolution Gym Simulator v2.2.5`: that is the simulator core's own version string inside the EvoGym 2.0.0 package, not a different package. A `pkg_resources` deprecation warning from a dependency is harmless. [Required disclosures](docs/results/paper_facts.md#required-disclosures) · [Mac environment record](docs/campaign_prep/a3/ENV_MAC.md) · [Linux lab setup record](docs/LAB_MACHINE_SETUP.md).
 
 To install by hand, follow [`scripts/setup/bootstrap.sh`](scripts/setup/bootstrap.sh): it is a short, commented list of `pip install --no-deps` commands. To import `evodevo` from outside the repository root, also run `.venv/bin/python -m pip install --no-deps -e .` ([`pyproject.toml`](pyproject.toml) declares the package but no dependencies; the lock file stays the single source of versions).
 
@@ -75,9 +75,11 @@ nice -n 10 python -m evodevo.campaign replay --campaign results/campaign/2026093
   --item Walker-v0:direct:0:28 --output-dir "$(mktemp -d)"
 ```
 
+The replay runs one full-length training of the recorded size (1,000,000 PPO steps for this Walker item, 200 times the single-run example above), so let it run unattended. It ends with `ALL BIT-IDENTICAL` when every replayed fitness equals the recorded one, and `REPLAY MISMATCH` otherwise. Bit-identity needs the recorded Linux build: `bash scripts/setup/bootstrap.sh --simulator source` on Linux, which installs `torch==2.14.0+cpu` and EvoGym from commit `f63c649c`. With the default wheel install, or on macOS or Windows, expect `REPLAY MISMATCH` in the last digits; that is the documented build difference, not a broken artifact. Without the data package in the repository root the command stops with a `FileNotFoundError` naming `results/campaign/20260930T044002Z/manifest.json`.
+
 ## Rerun a campaign
 
-In a separate pinned checkout and output directory, run the campaign's matching configuration and platform. Check the plan first. The dry run reads the original campaign's manifest, so it needs the data package extracted into the repository root as described above. Launching the real command requires the registered production environment and operator controls. Existing lab checkouts continue to use their current registered branch.
+In a separate pinned checkout and output directory, run the campaign's matching configuration and platform. Check the plan first. The dry run reads the original campaign's manifest, so it needs the data package extracted into the repository root as described above; without it the command stops with a `FileNotFoundError` naming that manifest. Its launch checks compare the installed versions with the recorded ones, so outside the Linux source build (`--simulator source`) it reports `LAUNCH CHECKS: WOULD BE REFUSED`; the printed plan is still the registered one. Launching the real command requires the registered production environment and operator controls. Existing lab checkouts continue to use their current registered branch.
 
 ```sh
 campaign_root=$(mktemp -d)
@@ -89,7 +91,7 @@ sudo nice -n 10 bash scripts/campaign/run_production_campaign.sh \
   --output-root "$campaign_root" --mirror-dir "$EVO_REPLAY_MIRROR"
 ```
 
-Set `EVO_REPLAY_MIRROR` to a separate writable mirror root on the reproduction machine. The production wrapper needs root because a root-held guardian fixes the CPU power controls for the whole run (turbo, frequency caps, RAPL power limits) and restores them when the scheduler stops; it also refuses any invoking account other than the lab's registered one. It is therefore runnable only on a machine that matches the registered lab; elsewhere, use the dry run and the replay above. The production wrapper requires the registered power controls and local notification configuration. For E2 or E3 use the registered platform launcher and plan, including the campaign-specific capacity, cutoff and acceptance checks. [Linux launcher](scripts/campaign/run_a3_campaign.sh) · [Windows launcher](scripts/win/evodevo.ps1) · [Registered decisions](docs/preregistration.md).
+Set `EVO_REPLAY_MIRROR` to a separate writable mirror root on the reproduction machine. The production wrapper needs root because a root-held guardian fixes the CPU power controls for the whole run (turbo, frequency caps, RAPL power limits) and restores them when the scheduler stops; it also refuses any invoking account other than the lab's registered one. It is therefore runnable only on a machine that matches the registered lab; elsewhere, use the dry run and the replay above. The production wrapper requires the registered power controls and local notification configuration. The original E1 campaign (`20260930T044002Z`, seeds 0–4 of Walker and UpStepper) was launched from [`benchmark.yaml`](evodevo/experiments/configs/benchmark.yaml) with seeds 0–4; a test checks that this still yields the manifest's recorded plan hash. For E2 or E3 use the registered platform launcher and plan, including the campaign-specific capacity, cutoff and acceptance checks. [Linux launcher](scripts/campaign/run_a3_campaign.sh) · [Windows launcher](scripts/win/evodevo.ps1) · [Registered decisions](docs/preregistration.md).
 
 The E1 campaign manifests record the wall time from `started_at` to `ended_at`. The original campaign spans 23 days, 10:06:34. Amendment 2 spans 41 days, 21:02:46. These are elapsed campaign times rounded to the nearest second, including pause time. The data package preserves both manifests. [Data package](DATA.md).
 
@@ -98,7 +100,7 @@ The E1 campaign manifests record the wall time from `started_at` to `ended_at`. 
 One command runs every release gate in order and prints a PASS/FAIL/SKIP table: the frozen-path gate, the identity and attribution scan, ruff, codespell, the link and docs-index checks, the test suite, the results check, the anonymous-export scan, detect-secrets and `cffconvert`.
 
 ```sh
-bash scripts/setup/bootstrap.sh --tools    # only if .tools-venv is missing
+bash scripts/setup/bootstrap.sh --tools-only   # once: creates .tools-venv next to .venv
 make release-check DATA=./campaign_data    # about 35 minutes with the test suite
 ```
 
@@ -106,7 +108,7 @@ Without the data the results gate is skipped with a notice; without the private 
 
 ## Release artifacts
 
-Use the checked, ignored local configuration described in [the example](release.local.yaml.example). Run from the release checkout.
+*Maintainer only:* these commands need the private `release.local.yaml`, so they cannot run outside the maintainer's checkout. Use the checked, ignored local configuration described in [the example](release.local.yaml.example). Run from the release checkout.
 
 ```sh
 nice -n 10 python scripts/release/make_anonymous_export.py release

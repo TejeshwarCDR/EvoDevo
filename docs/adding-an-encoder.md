@@ -1,7 +1,7 @@
 # Adding a new encoder
 
-This project treats each genome-to-body representation (direct, NCA, and
-eventually rule-based) as an isolated plugin behind one frozen contract:
+This project treats each genome-to-body representation (direct, NCA and
+rule-based) as an isolated plugin behind one frozen contract:
 `evodevo.encoders.base.Encoder`. The contract is central and stable so that
 team members can work on different encodings without colliding — you should
 never need to touch shared pipeline code to make your encoder work.
