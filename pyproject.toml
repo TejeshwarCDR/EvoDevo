@@ -1,0 +1,28 @@
+# Package metadata only. The pinned environment comes from scripts/setup/bootstrap.sh and the
+# lock file scripts/win/requirements-windows.txt (REPRODUCE.md), so no dependencies are declared
+# here: install with `pip install --no-deps -e .` into that environment.
+# Tool settings live in pytest.ini and ruff.toml.
+
+[build-system]
+requires = ["setuptools==80.10.2"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evodevo"
+version = "1.0.0"
+description = "Developmental and direct encodings for evolving soft-robot bodies in EvoGym"
+readme = "README.md"
+requires-python = "==3.10.*"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "The EvoDevo authors" }]
+classifiers = [
+    "Programming Language :: Python :: 3.10",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[tool.setuptools.packages.find]
+include = ["evodevo*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.yaml", "*.json"]

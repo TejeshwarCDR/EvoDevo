@@ -63,7 +63,8 @@ inspect-rule-based:
 # identical conditions (evodevo/experiments/benchmark.py), followed by
 # report generation (evodevo/analysis/report.py) into
 # results/BENCHMARK_REPORT.md. SURROGATE=1 uses the fast physics-free
-# evaluator instead of real PPO.
+# evaluator instead of real PPO. It overwrites tracked historical outputs under results/
+# (frozen in a release checkout), so run it on a scratch branch or copy.
 benchmark:
 	@echo ">> make benchmark: running the three-way benchmark (SURROGATE=$(SURROGATE))"
 	$(PYTHON) -m evodevo.experiments.benchmark --config evodevo/experiments/configs/benchmark.yaml $(BENCHMARK_FLAGS)
