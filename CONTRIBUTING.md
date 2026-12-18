@@ -77,6 +77,19 @@ mechanism to "just get a run working" -- if a fairness check is blocking
 you, that means the comparison you're about to run isn't a fair one yet,
 and the fix is a discussion, not a bypass.
 
+## Frozen code and records
+
+The registered results were produced by a fixed code base and pre-registered decision records. These paths are frozen byte for byte on `release`: do not edit, format, lint, rename or move them.
+
+- Results-producing code: `evodevo/core/`, `evodevo/encoders/`, `evodevo/morphology/`, `evodevo/evaluation/`, `evodevo/evolution/`, `evodevo/campaign/`, `evodevo/experiments/`, and `external/`.
+- Campaign launch scripts: `scripts/campaign/*.sh` and `scripts/win/*`.
+- Recorded results: `results/`.
+- Registration records: `docs/decisions.md`, `docs/final_decisions.md`, `docs/analysis-protocol.md`, `docs/campaign_prep/ext/PREREGISTRATION_EXT.md`, `docs/campaign_prep/**/AMENDMENT_*.md`, every `*_DECISIONS.json`, `a3_registration.json`, the A3 ledgers, `MAC_ORIGINAL_COPY_MANIFEST.json`, `ENV_MAC.md`, `ANALYSIS_NOTE_A3_3a.md` and `a3_analysis_note.json`.
+
+The A3 decision records also hash every other `evodevo/**/*.py` file. A change anywhere under `evodevo/` makes `a3_alloc` record verification fail unless the change is in `evodevo/analysis/final/` and its digest is refreshed in `evodevo/extension/a3_release_replay.json` (see `scripts/release/refresh_replay.py`). Put new tooling under `scripts/`.
+
+`python scripts/release/release_check.py --only frozen` verifies that the frozen paths match the registered `amend3` branch apart from the one dated pointer line in `AMENDMENT_3_3.md`. Document a problem in a frozen file instead of changing it.
+
 ## Research release workflow
 
 Keep release documentation and analysis changes separate from code and records used to produce registered results. Preserve campaign inputs and registration history. Explain documented deviations with their registration and evidence. Keep credentials, local paths and machine-specific configuration out of contributions.
