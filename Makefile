@@ -1,8 +1,10 @@
 .PHONY: test test-core test-direct test-nca test-rule-based \
         inspect-direct inspect-nca inspect-rule-based \
-        benchmark docs clean
+        benchmark docs clean bootstrap doctor lint format spell links release-check
 
-PYTHON := python3
+# The repository environment created by scripts/setup/bootstrap.sh, if present.
+PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+TOOLS ?= .tools-venv/bin
 
 # SURROGATE=1 runs `make benchmark` with the fast, physics-free surrogate
 # evaluator instead of real PPO (see evodevo/evaluation/ppo_runner.py).
@@ -68,13 +70,12 @@ benchmark:
 	@echo ">> make benchmark: generating results/BENCHMARK_REPORT.md"
 	$(PYTHON) -m evodevo.analysis.report --root results/runs --output results/BENCHMARK_REPORT.md --figures-dir results/figures
 
-# Sanity-checks that the expected documentation set exists and lists it.
-# There is no generated-docs build step in this project.
+# Checks the documentation: local links and anchors, and that docs/README.md
+# lists every document exactly once. There is no generated-docs build step.
 docs:
-	@echo ">> make docs: checking the documentation set"
-	@for f in README.md CONTRIBUTING.md docs/adding-an-encoder.md docs/module-ownership.md docs/decisions.md; do \
-		if [ -f "$$f" ]; then echo "  [ok] $$f"; else echo "  [MISSING] $$f"; fi; \
-	done
+	@echo ">> make docs: checking links and the documentation index"
+	$(PYTHON) scripts/ci/check_links.py
+	$(PYTHON) scripts/ci/check_docs_index.py
 
 # Removes caches and build artifacts. Never touches external/ (nested,
 # independently-versioned checkouts), .venv/, or results/.
@@ -96,3 +97,32 @@ results:
 
 results-check:
 	nice -n 10 $(RESULTS_PYTHON) -m evodevo.analysis.final check --data $(DATA) --against "$(RESULTS_DIR)"
+
+# ---------------------------------------------------------------- release tooling
+# Creates .venv (pinned lab libraries, PyTorch, EvoGym wheel) and .tools-venv.
+bootstrap:
+	bash scripts/setup/bootstrap.sh --tools
+
+# Checks Python, the pinned libraries, the simulator, host tools and data.
+doctor:
+	$(PYTHON) scripts/setup/doctor.py
+
+# Lints and checks formatting of the non-frozen Python only (see ruff.toml).
+lint:
+	$(TOOLS)/ruff check
+	$(TOOLS)/ruff format --check
+
+format:
+	$(TOOLS)/ruff check --fix
+	$(TOOLS)/ruff format
+
+spell:
+	$(PYTHON) scripts/release/release_check.py --only codespell
+
+links: docs
+
+# Every release gate in order, with a PASS/FAIL table. Without the analysis
+# data (CI), the results check is skipped with a notice. Example:
+#   make release-check DATA=~/campaign_data
+release-check:
+	nice -n 10 $(PYTHON) scripts/release/release_check.py --data $(DATA)

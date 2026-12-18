@@ -1,0 +1,60 @@
+<#
+.SYNOPSIS
+Create the pinned Python environment (.venv) on native Windows.
+
+.DESCRIPTION
+Installs the exact library versions of the registered lab environment
+(scripts\win\requirements-windows.txt), PyTorch 2.14.0+cpu and the EvoGym 2.0.0
+wheel into a new virtual environment, then prints the next commands.
+The registered runs used CPython 3.10.20.
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File scripts\setup\bootstrap.ps1
+.venv\Scripts\python.exe scripts\setup\doctor.py
+#>
+param(
+    [string]$Python = "py -3.10",
+    [string]$Venv = ".venv",
+    [switch]$Tools
+)
+$ErrorActionPreference = "Stop"
+Set-Location (Resolve-Path "$PSScriptRoot\..\..")
+
+function Invoke-Checked([string]$Exe, [string[]]$Arguments) {
+    & $Exe @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $Exe $($Arguments -join ' ')" }
+}
+
+$launcher = $Python.Split(" ")
+$pyExe = $launcher[0]
+$pyArgs = @($launcher | Select-Object -Skip 1)
+$version = & $pyExe @pyArgs -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+if ($LASTEXITCODE -ne 0) { throw "Python not found. Install CPython 3.10 (3.10.20 recommended) or pass -Python." }
+if (-not $version.StartsWith("3.10.")) { throw "Python $version found; Python 3.10 is required. Pass -Python." }
+if ($version -ne "3.10.20") {
+    Write-Warning "Python $version; the registered runs used 3.10.20. Pins install, but results may differ in the last digits."
+}
+if (Test-Path $Venv) { throw "$Venv already exists. Remove it or pass another -Venv." }
+
+Write-Host ">> creating $Venv with Python $version"
+Invoke-Checked $pyExe ($pyArgs + @("-m", "venv", $Venv))
+$py = Join-Path $Venv "Scripts\python.exe"
+$pip = @("-m", "pip", "install", "--no-deps", "--no-cache-dir", "--disable-pip-version-check")
+
+Write-Host ">> installing the pinned lab libraries"
+Invoke-Checked $py ($pip + @("-r", "scripts\win\requirements-windows.txt"))
+Write-Host ">> installing PyTorch"
+Invoke-Checked $py ($pip + @("--index-url", "https://download.pytorch.org/whl/cpu", "torch==2.14.0+cpu"))
+Write-Host ">> installing the EvoGym 2.0.0 wheel"
+Invoke-Checked $py ($pip + @("--only-binary=:all:", "evogym==2.0.0"))
+
+if ($Tools -and -not (Test-Path ".tools-venv")) {
+    Write-Host ">> creating .tools-venv with the pinned release tools"
+    Invoke-Checked $pyExe ($pyArgs + @("-m", "venv", ".tools-venv"))
+    Invoke-Checked ".tools-venv\Scripts\python.exe" @("-m", "pip", "install", "--no-cache-dir", "-r", "requirements-tools.txt")
+}
+
+Invoke-Checked $py @("-c", "import evogym.envs, gymnasium, stable_baselines3, torch; print('imports ok: torch', torch.__version__)")
+Write-Host ">> done. Next:"
+Write-Host "   $py scripts\setup\doctor.py"
+Write-Host "   $py -m pytest"
