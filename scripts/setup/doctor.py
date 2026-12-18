@@ -115,7 +115,11 @@ def check_tools() -> None:
     if (tools / ("ruff.exe" if sys.platform == "win32" else "ruff")).exists():
         report("PASS", "release tools", ".tools-venv present")
     else:
-        report("INFO", "release tools", "no .tools-venv; `make release-check` needs bootstrap.sh --tools")
+        report(
+            "INFO",
+            "release tools",
+            "no .tools-venv; `make release-check` needs it: run `bash scripts/setup/bootstrap.sh --tools-only`",
+        )
 
 
 def check_repository() -> None:
