@@ -34,7 +34,8 @@ def test_run_script_dry_run_writes_nothing_and_prints_everything(tmp_path):
     try:
         placement(detect_topology(), len(WORKER_CPUS))
     except ValueError as error:
-        pytest.skip(f"Thermal projection requires the registered lab topology: {error}")
+        pytest.skip("This test asserts the registered lab hybrid CPU layout (worker 17 on cpu 25, "
+                    f"scheduler on cpus 26-27); this machine's topology differs: {error}")
     output_root, mirror = tmp_path / "campaigns", tmp_path / "mirror"
     output_root.mkdir()
     mirror.mkdir()

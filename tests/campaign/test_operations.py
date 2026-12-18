@@ -698,7 +698,9 @@ def test_stop_idempotently_removes_dead_scheduler_pid(tmp_path):
     assert not pid_file.exists()
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="Legacy launcher requires Linux host tooling")
+@pytest.mark.skipif(sys.platform != "linux",
+                    reason="run_campaign.sh needs util-linux `setsid --wait` and `script -f -c` "
+                           "(absent on macOS and Windows)")
 def test_launcher_starts_and_cleans_tiny_surrogate_campaign():
     import shutil
     import tempfile

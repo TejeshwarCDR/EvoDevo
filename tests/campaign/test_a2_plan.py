@@ -229,7 +229,9 @@ def test_recorded_versions_name_every_library_the_amendment_requires():
     assert amend2.RECORDED_VERSIONS["evogym_commit"].startswith("f63c649c")
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="Production requires Linux CPU builds")
+@pytest.mark.skipif(sys.platform != "linux",
+                    reason="Amendment 2 recorded the Linux lab build (torch 2.14.0+cpu, evogym from commit "
+                           "f63c649c); macOS and Windows install other builds of the same versions")
 def test_installed_versions_equal_the_recorded_ones_on_this_machine():
     assert amend2.version_problems(amend2.RECORDED_VERSIONS) == []
 
